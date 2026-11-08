@@ -1,0 +1,44 @@
+# --- Secrets & credentials (Playbook §6.2) ---
+# .gitignore는 보조 수단이다. Commit 전 `git diff --cached` 확인을 대체하지 않는다.
+.env
+.env.*
+!.env.example
+# 개인 키 형식. 공개 인증서(*.crt)는 제외하지 않는다.
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+# kubeconfig: 문서(예: kubeconfig-guide.md)는 무시되지 않도록 파일명을 구체화한다.
+kubeconfig
+kubeconfig.yaml
+kubeconfig.yml
+*.kubeconfig
+k3s.yaml
+*.token
+secrets/
+
+# --- Claude Code local settings ---
+.claude/settings.local.json
+
+# --- Go ---
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+coverage.*
+go.work
+go.work.sum
+vendor/
+
+# --- Experiment raw dumps (정제 전 원본은 커밋하지 않는다) ---
+*.raw.log
+*.pcap
+
+# --- OS / Editor ---
+.DS_Store
+.idea/
+.vscode/
+*.swp
