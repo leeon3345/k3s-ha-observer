@@ -3,6 +3,12 @@
 아키텍처 설계 문서를 두는 곳이다. 아래 항목은 아직 결정되지 않았다.
 각 항목은 Planning·Design에서 대안을 비교하고 ADR로 기록한 뒤 사람이 승인해 확정한다. AI가 임의로 확정하지 않는다.
 
+## 설계 문서
+
+- [requirements-analysis.md](requirements-analysis.md) — 요구사항 분석, 인프라 확인 항목, ADR 로드맵 (Draft)
+- [ADR-001](../decisions/ADR-001-observer-architecture.md) — Observer 전체 아키텍처 (Proposed)
+- [adr-001-review-log.md](adr-001-review-log.md) — ADR-001 설계 검토·트러블슈팅 기록
+
 ## 미결정 항목
 
 | 항목 | 메모 |
@@ -21,6 +27,8 @@
 | Agent 개발·배포 위치 | `observer-dev` restricted 정책과 hostPath 필요성 충돌 (Playbook §7.3) |
 | AI ServiceAccount 구성 | Level 1·2 단일 또는 분리 (Playbook §7.6) |
 | metrics-server 의존 여부 | Playbook §2 |
+| Playbook §7.1 Namespace 정책 | Online Boutique가 `default`에 있음(기준선). 앱 이전 또는 정책 수정은 보안·권한 정책 변경으로 별도 승인 |
+| 반복 가능한 트래픽 발생 수단 | loadgenerator 미배포. 보너스 L1/L3 증빙과 부하 상태 측정(Hub 자원·QoS 값)에 필요 |
 
 ## Go 개발 기준 후보 (미확정)
 
