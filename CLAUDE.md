@@ -32,6 +32,7 @@ Playbook 전체를 읽지 말고, 작업에 필요한 섹션만 읽는다(§0, �
 - 구현 → 테스트 보고 → 변경 파일·Diff 보고 → 사람 검토 → 승인 후 Commit → `git status` 보고 → 별도 승인 후 Push. (§5)
 - `git add .` / `git add -A` 금지. 관련 파일만 경로를 지정해 Stage한다. (§5)
 - 강제 Push와 공유된 이력 재작성 금지. Commit 전 `git diff --cached`로 시크릿을 확인한다. (§5)
+- ADR은 `docs/adr-NNN-<slug>`, Task는 `task/NNN-<slug>`, 정책 문서는 `docs/<slug>` 브랜치에서 작업하고 PR로 `main`에 머지한다. 머지는 사람이 한다. (§5.1)
 
 ## 보안 (Playbook §6, §7)
 
