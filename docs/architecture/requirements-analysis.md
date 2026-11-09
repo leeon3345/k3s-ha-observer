@@ -96,7 +96,7 @@
 
 | ADR | 주제 | 선행 | 상태 |
 |---|---|---|---|
-| 001 | Observer 전체 아키텍처 — 컴포넌트 분해, 실행 단위, 전송 방향, 중앙 컴포넌트 배치 | — | Proposed (초안 작성됨) |
+| 001 | Observer 전체 아키텍처 — 컴포넌트 분해, 실행 단위, 전송 방향, 중앙 컴포넌트 배치 | — | Accepted |
 | 002 | Probe 전략 — L4 TCP / L7 HTTP·gRPC Health / 업무 호출, Probe 출발지(E4), 주기·Timeout | 001 | 미작성 |
 | 003 | Node·Container 메트릭 수집 경로 — kubelet Summary(`nodes/stats`) / cgroup 직접 / metrics-server | 001 | 미작성 |
 | 004 | Kubernetes API 사용 — LIST/WATCH(Informer) vs Polling, Watch 주체 | 001 | 미작성 |
