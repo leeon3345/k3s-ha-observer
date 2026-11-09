@@ -1,6 +1,6 @@
 # ADR-001: Observer 전체 아키텍처 — 컴포넌트 분해, 실행 단위, 데이터 흐름, Hub 배치
 
-- Status: Proposed
+- Status: Accepted (2026-11-10, Human)
 - Date: 2026-11-10
 - Deciders: Human (최종), AI (초안)
 - Related: [requirements-analysis.md](../architecture/requirements-analysis.md), [cluster-baseline.md](../baseline/cluster-baseline.md), [adr-001-review-log.md](../architecture/adr-001-review-log.md), 후속 ADR-002~010
@@ -42,7 +42,7 @@
 
 ## Decision
 
-권장안 (Proposed — 사람이 `Accepted`로 바꾸기 전에는 구현 근거로 쓰지 않는다)
+결정 (Accepted, 2026-11-10)
 
 | | 결정 | 근거 | 트레이드오프 |
 |---|---|---|---|
