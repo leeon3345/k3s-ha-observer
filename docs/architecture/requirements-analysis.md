@@ -102,7 +102,7 @@
 | 004 | Kubernetes API 사용 — LIST/WATCH(Informer) vs Polling, Watch 주체 | 001 | 미작성 |
 | 005 | Heartbeat와 노드 장애 판정 — Unreachable/Suspected 규칙 | 001, 004 | 미작성 |
 | 006 | Detection Engine — 상태 전이, 임계값, 중복 억제, 복구, 근거 | 002, 003, 005 | 미작성 |
-| 007 | Storage와 보존 | 001 | 미작성 |
+| 007 | Storage와 보존 | 001 | Proposed (초안 작성됨. 외부 관리형 PostgreSQL) |
 | 008 | Agent 권한 — RBAC, PSA, NetworkPolicy, 개발·배포 Namespace | 002, 003, 004 | 미작성 |
 | 009 | Dashboard 구현 방식 | 006, 007 | 미작성 |
 | 010 | 개발 언어(Go)·빌드·이미지 배포 | — | 미작성 (Go는 지시됨, 이미지 배포 경로가 미정) |
