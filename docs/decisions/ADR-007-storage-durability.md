@@ -1,6 +1,6 @@
 # ADR-007: Storage와 데이터 내구성
 
-- Status: Proposed
+- Status: Accepted (2026-11-10, Human)
 - Date: 2026-11-10
 - Deciders: Human (최종), AI (초안)
 - Related: [ADR-001](ADR-001-observer-architecture.md) D1·D3·D4 (Accepted), [adr-001-review-log.md](../architecture/adr-001-review-log.md) DR-2·DR-4, [adr-007-review-log.md](../architecture/adr-007-review-log.md), [ADR-010](ADR-010-go-build-image.md) (TLS·Secret 영향), 후속 ADR-005·006·008·009·011
@@ -124,7 +124,7 @@ Hub(ADR-001 D1)가 받는 데이터를 어디에, 얼마나 오래, 어떤 내�
 
 ### 결정 기록 (U1~U6)
 
-U1~U3는 2026-11-10에 처음 결정한 뒤, 같은 날 계층형 내구성으로 바꾸면서 다시 정했다(review-log §10). U4는 자동 스냅샷 제외로 해소됐다. U5·U6은 미결이다.
+U1~U3는 2026-11-10에 처음 결정한 뒤, 같은 날 계층형 내구성으로 바꾸면서 다시 정했다(review-log §10). U4는 자동 스냅샷 제외로 해소됐다. U5·U6은 2026-11-10에 사람이 결정했다(review-log §11).
 
 | ID | 쟁점 | 결정 또는 AI 제안 |
 |---|---|---|
@@ -132,8 +132,8 @@ U1~U3는 2026-11-10에 처음 결정한 뒤, 같은 날 계층형 내구성으�
 | U2 | 상태 전이의 동시 저장 | **결정:** 대상 행 `SELECT … FOR UPDATE`는 상태 전이·Incident 저장(D3-3)에만 쓴다. 여러 대상은 ID 정렬 순서로 잠근다. 메트릭 저장(D3-2)은 삽입만 하고 고유 키로 보호한다. 단일 writer 큐는 두지 않는다 |
 | U3 | 메모리와 DB 중 무엇이 기준인가 | **결정(재결정):** 실시간 상태는 Hub 메모리, 이력·재시작 복구는 DB가 기준이다. 판정은 메모리에서 먼저 하고 DB 기록이 뒤따른다. 순서는 seq와 행 잠금으로 정하고, NTP/chrony는 시각 오차 완화용이다. UTC `observed_at`·`received_at`·`committed_at`을 구분한다 |
 | U4 | 자동 스냅샷 크기 | **해소:** 자동 스냅샷을 두지 않는다(D1·D5) |
-| U5 | 클러스터 데이터(Pod·노드 이름, IP, 판정 수치)가 외부 제공자로 나감 | 미결. 과제 범위에서 허용할지 사람이 확인한다. 요청 본문·헤더 값을 저장하지 않는 원칙(D4) 유지 |
-| U6 | 무료 요금제에 백업이 없을 때 | 미결. 실험 증거 파일(D5) 외에 실험일마다 사람이 `pg_dump`로 Incident·K4를 내려받는 안. 제공자 선정 결과(V-P P4)에 따라 결정 |
+| U5 | 클러스터 데이터(Pod·노드 이름, IP, 판정 수치)가 외부 제공자로 나감 | **결정: 허용.** 대상은 과제용 클러스터이고, 나가는 값은 Pod·노드 이름, Pod IP, 판정 수치뿐이다. 요청 본문·헤더 값(Cookie 등)을 저장하지 않는 원칙(D4)을 유지한다. IP 마스킹 같은 추가 처리는 하지 않는다 |
+| U6 | 무료 요금제에 백업이 없을 때 | **결정(조건부 규칙):** 선정한 제공자에 자동 백업이 없으면(V-P P4) 실험일마다 사람이 `pg_dump`로 Incident·K4 테이블을 내려받는다. 백업이 있으면 실험 증거 번들(D5)로 충분하다. 어느 쪽을 적용하는지는 제공자 선정 때 review-log에 기록한다. 덤프 파일은 저장소에 커밋하지 않는다 |
 
 ## Consequences
 
@@ -149,8 +149,9 @@ U1~U3는 2026-11-10에 처음 결정한 뒤, 같은 날 계층형 내구성으�
 - **ADR-001은 고치지 않는다.** ADR-001 D3의 "메모리 저장소의 200 = 현재 Hub 프로세스가 수락함" 정의를 그대로 따르고, DB는 그 뒤의 2차 영속으로 이 ADR에서 정한다.
 - 무료 DB 요금제는 용량·컴퓨팅·일시중지·백업 조건이 제공자별로 다르다(V-P). 저장을 10초 단위로 묶어도 DB는 계속 깨어 있으므로, 월 컴퓨팅 시간에 한도가 있는 요금제는 과제 기간 중 멈출 수 있다(P2).
 - 1분 요약과 자동 스냅샷을 빼서 집계 작업과 스냅샷 크기 관리가 없어졌다. 대신 실험 후 6시간 안에 번들을 내려받는 절차를 지켜야 한다.
-- **ADR-010에 영향이 있다.** "Secret 없음"은 이미지 배포 범위로 좁히고, TLS 메모의 "외부 HTTPS 호출 안 함"은 외부 DB TLS 연결(시스템 CA 사용)로 고쳐야 한다. PostgreSQL 드라이버(예: 순수 Go `pgx`) 추가는 ADR-010 라이브러리 정책에 따라 Task에 이유를 적는다.
+- **ADR-010에 영향이 있다(2026-11-10 반영).** ADR-010의 "Secret 없음"을 이미지 Pull 범위로 좁히고, TLS 메모에 외부 DB TLS 연결(시스템 CA 사용)과 CA 묶음 확인 항목을 추가했다. PostgreSQL 드라이버(예: 순수 Go `pgx`) 추가는 ADR-010 라이브러리 정책에 따라 Task에 이유를 적는다.
 - **README**: (필수) 외부 DB 연결 문자열 Secret 설정 절차, `200 OK`의 의미와 손실 범위. (선택) 기능 확인용으로 클러스터 밖 Docker Compose PostgreSQL에 붙이는 경로. 클러스터 안에 DB를 추가하면 3GB VM 자원을 더 쓰고 Hub 노드 장애 요구도 보여주지 못하므로 쓰지 않는다.
+- **제공자를 고르지 못할 때**: V-P에서 모든 후보가 탈락하면 DB 관련 Task를 `BLOCKED`로 두고 사람에게 저장 방식 재결정을 요청한다(Playbook §3). 결정이 바뀌면 새 ADR로 이 ADR을 대체한다. DB는 2차 저장이므로 그동안에도 수집·탐지·대시보드는 메모리만으로 동작한다(`storage degraded`).
 - 되돌리기 비용: 중간. Hub 저장소 계층, flusher, SQL 스키마, 외부 자격 증명·네트워크 설정이 필요하다.
 
 ## Security & Permission Impact
@@ -159,7 +160,7 @@ U1~U3는 2026-11-10에 처음 결정한 뒤, 같은 날 계층형 내구성으�
 - **DB 자격 증명**: `observer-system`의 Secret에 둔다. 사람이 만들고 관리한다(Playbook §6.2, Level 3). 실제 값은 저장소에 넣지 않는다. AI 계정은 Secret을 읽지 않는다(Playbook §7.2).
 - **TLS**: 외부 DB 연결은 서버 인증서를 검증하는 모드(PostgreSQL `sslmode=verify-full`)로 연다. distroless static 이미지의 CA 번들을 쓰거나, 제공자 CA를 ConfigMap으로 마운트한다(TASK에서 확인).
 - **NetworkPolicy**: 표준 NetworkPolicy는 IP(`ipBlock`)로만 egress를 허용하고 도메인 이름으로는 허용할 수 없다([Network Policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/)). 제공자 IP가 바뀌거나 고정 IP가 없으면 "Hub → 0.0.0.0/0, DB 포트"처럼 넓게 열어야 한다. 최종 정책은 ADR-008.
-- **외부로 나가는 데이터**: Pod·노드 이름, Pod IP, 판정 수치. 요청 본문·헤더 값(Cookie 등)은 저장하지 않는다(미결 U5).
+- **외부로 나가는 데이터**: Pod·노드 이름, Pod IP, 판정 수치. 요청 본문·헤더 값(Cookie 등)은 저장하지 않는다(U5: 허용).
 - 내보내기 API의 노출 범위(port-forward / NodePort)는 ADR-009에서 정한다.
 
 ## Verification
@@ -229,7 +230,8 @@ U1~U3는 2026-11-10에 처음 결정한 뒤, 같은 날 계층형 내구성으�
 3. 접수 응답 의미(`AcceptedVolatile`, 200 ≠ DB 저장), 비동기 메트릭 저장과 `PERSIST_GAP`, 상태 전이 트랜잭션과 `저장 대기` (D3)
 4. 증거 번들 API와 구조화 로그 (D4)
 5. 재시작 동작, 실험 전 번들 + 실험 후 6시간 안 번들 저장 절차 (D5)
-6. U1~U3 재결정, U4 해소. U5·U6 미결 유지
+6. U1~U3 재결정, U4 해소, U5 허용, U6 조건부 규칙
+7. 제공자 전원 탈락 시 처리(Consequences): Task `BLOCKED` 후 사람 재결정
 
 ## 교차 검증 질문
 

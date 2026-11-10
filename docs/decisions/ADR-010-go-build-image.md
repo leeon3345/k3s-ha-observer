@@ -1,9 +1,9 @@
 # ADR-010: 개발 언어·빌드·이미지 배포
 
-- Status: Proposed
+- Status: Accepted (2026-11-10, Human)
 - Date: 2026-11-10
 - Deciders: Human (최종), AI (초안)
-- Related: [ADR-001](ADR-001-observer-architecture.md) D2 (Accepted), [requirements-analysis.md](../architecture/requirements-analysis.md) §3 쟁점 5, [adr-010-review-log.md](../architecture/adr-010-review-log.md), [docs/architecture/README.md](../architecture/README.md) "Go 개발 기준 후보", 후속 ADR-004(client-go 여부)·ADR-008(Agent 권한)·ADR-011(netlink 라이브러리)
+- Related: [ADR-001](ADR-001-observer-architecture.md) D2 (Accepted), [requirements-analysis.md](../architecture/requirements-analysis.md) §3 쟁점 5, [adr-010-review-log.md](../architecture/adr-010-review-log.md), [docs/architecture/README.md](../architecture/README.md) "Go 개발 기준 후보", 후속 ADR-004(client-go 여부)·ADR-008(Agent 권한)·ADR-011(netlink 라이브러리), [ADR-007](ADR-007-storage-durability.md)(외부 DB 자격 증명·TLS)
 
 ## Context
 
@@ -90,8 +90,9 @@ ADR-001 D2는 `cmd/agent`·`cmd/hub` 두 바이너리와 단일 이미지를 정
 
 ### TLS 메모 (CA가 필요한 곳)
 
-- Kubernetes API는 Pod에 마운트되는 `/var/run/secrets/kubernetes.io/serviceaccount/ca.crt`로 검증한다. 시스템 CA는 필요 없다.
+- Kubernetes API는 Pod에 마운트되는 `/var/run/secrets/kubernetes.io/serviceaccount/ca.crt`로 검증한다. 이 연결에는 시스템 CA가 필요 없다.
 - K3s의 kubelet 서빙 인증서는 `k3s-server-ca`가 서명한다([K3s certificate](https://docs.k3s.io/cli/certificate)). SA `ca.crt`가 같은 server CA인지는 **미확인(가정)**이다. ADR-003에서 kubelet을 직접 호출하기로 하면 TASK에서 확인한다.
+- 외부 관리형 PostgreSQL(ADR-007)은 서버 인증서를 검증하며(`sslmode=verify-full`) 연결하므로 **시스템 CA 묶음이 필요하다**. distroless `static` 이미지에는 `ca-certificates`가 들어 있다([distroless base README](https://github.com/GoogleContainerTools/distroless/blob/main/base/README.md)). 실제 포함 여부는 Verification "CA 묶음"에서 확인한다. 제공자 CA를 따로 써야 하면 ADR-007의 방식(ConfigMap 마운트)을 따르고, 이미지에 넣지 않는다.
 
 ## Consequences
 
@@ -104,7 +105,7 @@ ADR-001 D2는 `cmd/agent`·`cmd/hub` 두 바이너리와 단일 이미지를 정
 
 ## Security & Permission Impact
 
-- imagePullSecret과 Secret이 없다.
+- 이미지 Pull용 Secret(imagePullSecret)은 없다. 외부 DB 자격 증명 Secret은 이미지와 무관하며 ADR-007을 따른다(사람이 생성·관리). 이미지와 build-arg·ENV에는 자격 증명을 넣지 않는다(D5).
 - 이미지 기본 사용자는 nonroot(65532)다. Agent의 추가 권한은 Pod `securityContext`에서 정하고 ADR-008·011에서 결정한다. 이미지 쪽에서 권한을 올리지 않는다.
 - 임시 디버그 컨테이너는 사람만 붙인다. AI 계정 권한은 늘리지 않는다.
 - 공개 이미지에는 바이너리 외의 소스·설정·비밀정보가 없어야 한다(D5, Verification).
@@ -117,6 +118,7 @@ ADR-001 D2는 `cmd/agent`·`cmd/hub` 두 바이너리와 단일 이미지를 정
 | 바이너리 속성 | `go version -m <binary>` | `CGO_ENABLED=0`, `GOARCH=arm64`, `-trimpath` |
 | 이미지 플랫폼 | `docker buildx imagetools inspect docker.io/leeon3345/k3s-ha-observer:sha-<SHA>` | `linux/arm64`만 있음 |
 | 이미지 내용 | `docker save` 결과의 파일 목록 | 바이너리 2개와 distroless 기본 파일뿐. `.go`·`.git`·`.env`·`*.key` 없음 |
+| CA 묶음 | `docker save` 결과의 파일 목록 | `/etc/ssl/certs/ca-certificates.crt`가 있음(외부 DB TLS 검증용, ADR-007) |
 | 이미지 메타데이터 | `docker history --no-trunc`, `docker image inspect`(Env·build-arg) | 자격 증명·토큰 값 없음. build-arg는 `GIT_SHA`뿐 |
 | 보조 검사 | `trivy image …@sha256:<digest>` | 결과를 기록. 통과 판정의 근거로 쓰지 않음 |
 | 익명 Pull | 로그아웃 상태에서 `docker pull --platform linux/arm64 …@sha256:<digest>` | 성공 |
