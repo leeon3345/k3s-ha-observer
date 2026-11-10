@@ -8,6 +8,7 @@
 - [requirements-analysis.md](requirements-analysis.md) — 요구사항 분석, 인프라 확인 항목, ADR 로드맵 (Draft)
 - [ADR-001](../decisions/ADR-001-observer-architecture.md) — Observer 전체 아키텍처 (Accepted)
 - [adr-001-review-log.md](adr-001-review-log.md) — ADR-001 설계 검토·트러블슈팅 기록
+- [adr-010-review-log.md](adr-010-review-log.md) — ADR-010 설계 검토·트러블슈팅 기록
 
 ## 미결정 항목
 
