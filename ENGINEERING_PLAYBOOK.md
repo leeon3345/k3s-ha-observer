@@ -78,26 +78,27 @@
 
 1. Claude가 `APPROVED` Task를 구현한다.
 2. 테스트를 실행하고 실제 결과를 보고한다.
-3. 변경 파일 목록과 Git Diff를 보고한다.
-4. 사람이 변경 사항을 검토한다.
-5. 사람의 명시적 승인 후 Claude가 Commit한다.
-6. Commit 결과와 `git status`를 보고한다.
-7. Push는 Commit과 별도로 승인받은 뒤 Claude가 실행한다.
+3. Claude가 관련 파일만 Stage하고 `git diff --cached`를 확인한 뒤 작업 브랜치에 Commit한다. Commit에는 별도 승인이 필요 없다(원격에 반영되지 않으므로).
+4. 변경 파일 목록, Git Diff, Commit 결과와 `git status`를 보고한다.
+5. 사람이 변경 사항을 검토하고 Push를 승인한다.
+6. 승인 후 Claude가 Push, PR 생성, PR 머지를 차례로 실행하고 결과(PR 번호, 머지 커밋, `main` 상태)를 보고한다. Push 승인 한 번이 이 세 동작을 포함한다.
 
 - `git add .` / `git add -A`로 전체를 Stage하지 않는다. 변경 목적과 관련된 파일만 경로를 지정해 Stage한다.
 - Commit 전에 `git diff --cached`로 시크릿과 의도하지 않은 파일 포함 여부를 확인한다. (자동 Secret Scan **[계획]**)
 - 강제 Push(`--force`, `--force-with-lease`, `+refspec`)와 공유된 이력의 재작성은 금지한다.
-- 한 번의 승인은 해당 Commit 또는 Push 한 번에만 유효하다.
+- 한 번의 Push 승인은 승인받은 브랜치의 Push·PR 생성·머지 한 번에만 유효하다. 승인 뒤 Commit을 추가하면 다시 승인받는다.
+- PR이 충돌·검사 실패로 머지되지 않으면 멈추고 보고한다. 충돌 해결이나 재Push는 새 승인으로 한다.
+- Claude는 클라우드 작업 공간의 저장소 복제본에서 Commit·Push한다. 사람의 로컬 저장소는 머지 뒤 `pull`로 맞춘다.
 - Push용 자격 증명은 이 저장소 범위로 제한하고, 노드 접근용 SSH 키와 분리한다.
 
 ### 5.1 브랜치 전략
 
-- `main`에는 사람이 검토하고 머지한 변경만 들어간다. PR 머지는 사람이 한다.
+- `main`에는 사람이 검토하고 승인한 변경만 들어간다. PR 머지는 사람의 Push 승인(§5)을 받은 뒤 Claude가 실행한다.
 - 검토 단위별로 브랜치를 만들고 PR로 `main`에 머지한다.
 
 | 작업 | 브랜치 | 비고 |
 |---|---|---|
-| ADR 작성·수정 | `docs/adr-NNN-<slug>` | `Proposed` 상태로 머지할 수 있다. `Accepted` 전환은 사람이 별도 Commit 또는 PR로 한다 |
+| ADR 작성·수정 | `docs/adr-NNN-<slug>` | `Proposed` 상태로 머지할 수 있다. `Accepted` 전환은 사람이 결정하고, Claude는 그 결정을 내용 수정과 분리된 Commit으로 기록한다(`Accepted (날짜, Human)`) |
 | Task 구현 | `task/NNN-<slug>` | 필수. PR에 테스트 결과와 Acceptance Criteria별 증거를 남긴다(§9) |
 | 정책 문서 변경 (Playbook, CLAUDE.md 등) | `docs/<slug>` | §13에 따라 사람이 승인한다 |
 | 오탈자 등 사소한 문서 수정 | `main` 직접 Commit 허용 | 의미가 바뀌는 수정은 제외한다 |
