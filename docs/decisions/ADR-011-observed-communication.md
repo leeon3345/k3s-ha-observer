@@ -60,10 +60,15 @@
 - **매핑은 Hub가 한다**: Hub가 K8s API의 Pod·Service·EndpointSlice 캐시로 IP를 workload(Deployment)·Service로 바꾼다(조회 방식은 ADR-004). Agent에는 K8s API 권한을 주지 않는다.
 - **Service 경유 (실측 확인)**: 호출한 Pod가 있는 노드에서는 orig 목적지가 Service ClusterIP(10.43.x)로, reply 출발지가 DNAT 뒤 실제 백엔드로 보인다(실측: `10.42.0.27 → 10.43.0.1:443`, reply `192.168.64.11:6443`). 그래서 한 항목에서 `client → Service ClusterIP`(orig, 관측)와 실제 응답한 백엔드(reply, 관측)를 함께 얻는다. 화면의 Edge는 `호출 workload → 백엔드 workload`로 두고, 거친 Service는 Edge 속성(`via_service`)으로 붙인다. `Service → 백엔드`는 패킷이 따로 오간 구간이 아니라 DNAT 해석이므로, 따로 그리면 **파생**으로 표시한다.
 - **노드 사이 중복 (실측 확인)**: 다른 노드의 Pod를 호출하면 받는 쪽 노드에도 항목이 생기고, 거기서는 orig 목적지가 이미 DNAT된 Pod IP로 보인다(실측: 호출 쪽 master-2 `10.42.1.26:55644 → 10.43.74.79:7000`, 받는 쪽 master-1 `10.42.1.26:55644 → 10.42.0.26:7000`, 둘 다 reply 출발지 `10.42.0.26:7000`). 두 항목의 orig tuple이 다르므로 5-tuple로는 합칠 수 없다.
-  - **기본 규칙(제안): 출발 노드 항목만 Edge 원천으로 쓴다.** 연결마다 첫 번째로 지나는 노드의 항목 하나만 쓰고, 다른 노드의 같은 연결 항목은 버린다. 그러면 노드 사이 병합 자체가 필요 없다.
-    - Pod 출발 연결: orig 출발지 IP가 그 노드의 Pod 대역(`spec.podCIDR`)에 속하는 항목. 실측에서 frontend(`10.42.1.26`, master-2)의 연결은 master-2 항목이 해당하고, master-1의 같은 연결 항목(orig 출발지가 다른 노드 Pod)은 버린다(DR-8·DR-9와 일치).
-    - 외부 진입: orig 목적지가 그 노드 IP(NodePort)이고 orig 출발지가 Pod·노드 대역 밖인 항목. 이 항목의 존재는 V12로 확인한다.
-    - 이 규칙이 기대는 가정은 "출발 노드에 항목이 반드시 생긴다"는 것이다. 노드 사이 호출은 실측(DR-8)으로 확인했고, 같은 노드 호출은 V1, 외부 진입은 V12로 확인한다.
+  - **기본 중복 제거 정책: 출발 노드 항목만 인정한다 (채택 권고, 전제 검증 대기 — V1·V12).** 연결마다 첫 번째로 지나는 노드의 항목 하나만 Edge 원천으로 쓰고, 다른 노드의 같은 연결 항목은 버린다. 노드 사이 tuple 일치에 기대는 병합이 필요 없어진다. 분류는 아래 순서로 하고, 앞 규칙에 걸리면 뒤 규칙은 보지 않는다.
+    1. **Pod 출발 (우선)**: orig 출발지 IP가 그 노드의 Pod 대역(`spec.podCIDR`)에 속하는 항목. 목적지가 ClusterIP·Pod IP·NodePort 중 무엇이든 이 규칙으로 분류한다. 실측에서 frontend(`10.42.1.26`, master-2)의 연결은 master-2 항목이 해당하고, master-1의 같은 연결 항목(orig 출발지가 다른 노드 Pod)은 버린다(DR-8·DR-9와 일치).
+       - Pod가 NodePort를 부를 때도 이 규칙이 우선이라 외부 진입으로 이중 집계되지 않는다. 자기 노드 IP:NodePort면 그 노드에서 DNAT되어 백엔드가 보인다. 다른 노드 IP:NodePort면 출발 노드에서는 아직 DNAT 전이라 reply 출발지가 그 노드 IP:NodePort로 보일 것으로 본다(**추론**, V12 (c)). 이때 Hub는 `노드 IP:NodePort → Service`로 매핑해 `Pod → Service`(백엔드 미상) Edge로 표시하고, 실제 DNAT가 일어난 노드의 항목은 버린다.
+    2. **외부 진입**: 1에 걸리지 않고, orig 출발지가 클러스터 밖(Pod CIDR·Service CIDR·노드 IP가 아님)이며, orig 목적지가 그 노드 IP이고 목적지 포트가 실제 Service NodePort인 항목. Hub가 Service의 `spec.ports[].nodePort`와 Node 주소를 대조해 판정한다. "목적지가 노드 IP"만으로는 API 서버(6443)·kubelet(10250)·hostPort 같은 노드 포트와 구분되지 않는다.
+       - `externalTrafficPolicy`에 따라 전달 방식이 다르다([Source IP](https://kubernetes.io/docs/tutorials/services/source-ip/)). `Cluster`(기본)는 다른 노드 백엔드로 보낼 때 출발지를 바꾸고(SNAT), `Local`은 받은 노드의 백엔드로만 보낸다. 받은 노드 항목의 orig tuple에는 두 경우 모두 원래 클라이언트 주소가 남을 것으로 본다(conntrack 의미에서 추론). 실제 정책 값과 항목은 V12로 확인한다.
+       - LoadBalancer(ServiceLB)·Ingress(traefik) 경로는 이번 범위 밖이다. 이 클러스터는 `svclb-frontend-external`이 Pending이라 NodePort 30349만 쓴다(기준선 #4). 그 경로를 쓰면 진입이 svclb·traefik Pod 출발 연결로 보여 1번 규칙에 걸릴 것으로 본다(추론).
+    3. **그 밖**: 노드 IP·`10.42.N.1` 출발(인프라), 다른 노드 Pod 출발, `10.42.N.0` 출발 항목은 Edge 원천으로 쓰지 않는다.
+  - **남는 위험**: 출발 노드에 항목이 없거나 그 노드의 수집기가 보고하지 않으면, 그 연결은 백엔드 노드 항목으로 대신 만들지 않으므로 **누락된다**. 오합산·중복을 줄이는 대신 일부 관측을 포기하는 선택이다. 보고서 한계에 적는다. Hub는 보고가 끊긴 노드의 수집기를 "수집 중단"으로 표시해, 그 노드에서 나가는 Edge의 `IDLE`(트래픽 없음)과 구분한다.
+  - 이 정책의 전제는 "출발 노드에 항목이 반드시 생긴다"이다. 노드 사이 Pod 호출은 실측(DR-8)으로 확인했고, 같은 노드 Pod 호출은 V1, 외부 NodePort 진입과 Pod의 NodePort 호출은 V12로 확인한다.
   - **후보 키(V12 전까지 확정 아님): `(프로토콜, reply 출발지 IP:port, reply 목적지 IP:port)`**. 출발 노드 규칙을 교차 확인하거나, 그 규칙이 실패할 때 노드 사이 병합에 쓴다. reply tuple이 경로 위 노드들에서 같다는 것은 conntrack 의미에서 추론한 것이다. 받는 쪽 항목의 reply 목적지 `10.42.1.26:55644`만 확인했고, 호출 쪽은 발췌에서 생략됐다. V12에서 양쪽 노드의 전체 tuple을 비교해 확인한다.
   - 이전 초안의 `(orig 출발지, reply 출발지)` 키는 SNAT이 있으면 깨진다. NodePort 진입은 받은 노드 항목의 orig 출발지가 외부 주소이고, 백엔드 노드 항목은 SNAT 뒤 주소(`10.42.0.0`)다.
   - **노드 안 연결 식별**: conntrack ID는 그 노드 커널 안에서만 의미가 있고, 항목이 사라진 뒤 다시 쓰일 수 있다(커널 구현 의존, V16에서 확인). 장기 전역 식별자로 쓰지 않는다. 연결 식별은 `(노드, 수집기 실행 세대, conntrack ID, orig·reply tuple 전체)`로 하고, 관측 시각(처음·마지막)을 함께 둔다. 수집기 실행 세대는 수집기가 시작할 때마다 바뀌는 값(시작 시각 등)이다.
@@ -72,7 +77,7 @@
   - 노드 IP(예: `192.168.64.11`): API 서버, etcd 피어(2379·2380), kubelet(10250), hostNetwork Pod.
   - **각 노드 Pod 대역의 게이트웨이 주소(`10.42.N.1`, 노드 `cni0` 주소)**: 실측에서 kubelet Readiness Probe가 노드 IP가 아니라 이 주소로 나타났다(`10.42.0.1 → 10.42.0.25:8080` 등). 노드별 Pod CIDR은 Node 객체의 `spec.podCIDR`에서 얻는다.
   - 주 Agent의 Probe(D3): 주 Agent가 일반 Pod면 Hub가 Agent Pod IP로 걸러낸다. hostNetwork면 출발지가 노드 IP이고, 같은 노드 Pod를 Probe할 때는 `10.42.N.1`로 보일 수 있으므로 위 두 규칙으로 걸러진다.
-- **외부 진입 표시 (실측 발견)**: Mac에서 master-1 NodePort로 보낸 요청이 master-2의 frontend에 출발지 `10.42.0.0`으로 나타났다. NodePort 트래픽을 받은 노드가 출발지를 자기 flannel VXLAN 주소(Pod 대역의 `.0`)로 바꿔 보낸 것으로 본다(**해석, 미확인**: `ip -4 addr show flannel.1`로 확인). 그래서 출발지 `10.42.N.0`은 앱 Pod가 아니라 "외부 → (노드 N 경유) → 대상" 진입 Edge로 분류한다. 숨기지 않고 토폴로지의 진입점으로 보여 주는 것을 제안한다(AI 제안, 사람 미확정). **이 분류는 V11 확인 전까지 가설이다.** V12에서 NodePort를 받은 노드의 항목(orig 출발지 = 외부 주소, `SRC_NAT`)이 확인되면 외부 진입은 그 항목으로 표시하고, `10.42.N.0` 규칙은 그 항목이 없을 때의 보조 규칙으로 낮춘다.
+- **외부 진입 표시 (실측 발견)**: Mac에서 master-1 NodePort로 보낸 요청이 master-2의 frontend에 출발지 `10.42.0.0`으로 나타났다. NodePort 트래픽을 받은 노드가 출발지를 자기 flannel VXLAN 주소(Pod 대역의 `.0`)로 바꿔 보낸 것으로 본다(**해석, 미확인**: `ip -4 addr show flannel.1`로 확인). 출발 노드 정책에서는 외부 진입 Edge를 NodePort를 받은 노드의 항목(위 2번)으로 만들고, 백엔드 노드의 `10.42.N.0` 출발 항목은 그 연결의 중복이므로 **Edge로 만들지 않는다.** 이 해석(**V11 확인 전까지 가설**)은 인프라·진단 표시에만 쓴다. 외부 진입은 숨기지 않고 토폴로지의 진입점으로 보여 주는 것을 제안한다(AI 제안, 사람 미확정).
 - **활성 판정 (실측 반영)**: `ESTABLISHED` 항목의 남은 timeout은 패킷이 오갈 때마다 최대값으로 다시 설정된다(실측: 20초 사이 활발한 연결은 86,396 → 86,396으로 유지, 쉬는 연결은 86,395 → 86,375로 감소). 이 클러스터의 최대값은 커널 기본값(432,000초)이 아니라 **86,400초**였다. kube-proxy가 이 sysctl을 기본 24시간으로 설정하기 때문으로 보인다([kube-proxy `--conntrack-tcp-timeout-established`](https://kubernetes.io/docs/reference/command-line-tools-reference/kube-proxy/)). 그래서 수집기는 최대값을 고정하지 않고 시작할 때 `/proc/sys/net/netfilter/nf_conntrack_tcp_timeout_established`에서 읽는다. "최대값 − 남은 timeout ≤ 60초"이면 최근 활성으로 본다. 이 값은 "그 연결에서 최근 패킷이 오갔다"는 근사치일 뿐, 성공한 앱 요청의 증거가 아니다. TCP keepalive나 HTTP/2 PING도 timeout을 갱신할 수 있다(V13). 화면에는 "최근 활동"으로 표기하고 "요청 성공"으로 쓰지 않는다.
 - **동적 갱신 (L3)**: 정적 목록 없이 덤프마다 Edge를 만들고 갱신한다. 마지막 관측 후 10분이 지나면 `IDLE`, 연결 항목이 사라지면 `GONE`이다. 보존·상한은 ADR-007 K7(1차 메모리 최대 1,000개, 2차 DB 주기 저장)을 따른다. 화면의 노드(서비스)는 관측된 Edge에서 나온다. K8s 메타데이터에만 있는 서비스는 "메타데이터상 존재"로 구분해서 표시한다.
 
@@ -148,6 +153,7 @@ Edge는 실제 호출이 있어야 생긴다. 실측 때 Mac에서 NodePort(3034
 ## Consequences
 
 - L1·L3: 덤프와 매핑만으로 Edge 그래프를 만들 수 있다. 앱 무수정 조건을 지킨다.
+- 출발 노드 정책 때문에 출발 노드에 항목이 없거나 그 노드 수집기가 멈춘 연결은 누락된다(D2 남는 위험). 보고서 한계에 적는다.
 - L2: RTT는 능동 Probe에서만 나온다. 관측 출처의 지표는 연결 수와 실패 시도 신호뿐이다. 보고서에 이 구분을 명시한다.
 - 인프라 연결(kubelet Probe, etcd, API 서버)과 외부 진입 연결이 conntrack 항목의 대부분을 차지한다(실측: master-1 첫 20줄이 모두 인프라, master-2 첫 20줄 중 19줄이 외부 진입 `TIME_WAIT`). 필터가 틀리면 그래프가 인프라 Edge로 채워지므로 D2 분류 규칙(`.1` 게이트웨이, `.0` VXLAN, 노드 IP)을 테스트로 고정한다.
 - E4(연결 차단)
@@ -186,7 +192,7 @@ Edge는 실제 호출이 있어야 생긴다. 실측 때 Mac에서 NodePort(3034
 | V9 | 부하 | 10초 덤프 중 수집기 `kubectl top pod` 1시간 | 메모리·CPU 기록. 예산은 ADR-001의 Agent 64Mi 제안을 기준으로 ADR-008에서 정함 | ⏳ |
 | V10 | 인프라·진입 분류 | 노드 IP·`10.42.N.1`·`10.42.N.0`·주 Agent Probe 출발 항목을 넣은 단위 테스트 + 실데이터 | 기본 화면에 인프라 Edge 0개, 외부 진입은 진입 Edge로 표시 | ⏳ |
 | V11 | `10.42.N.0` 해석 | 노드에서 `ip -4 addr show flannel.1` (Level 4) | 주소가 `10.42.N.0`이면 VXLAN 주소로 확정 | ⏳ |
-| V12 | 흐름 키·NodePort 진입 | NodePort를 받은 노드에서 `conntrack -L -p tcp --src-nat`, 백엔드 노드에서 같은 연결 조회(전체 tuple 출력) | 받은 노드: orig 출발지 = 외부 주소인 항목이 있음(출발 노드 규칙의 외부 진입). 양쪽 노드의 전체 tuple을 나란히 기록하고, reply tuple(출발지·목적지)이 같으면 후보 키 확정. Pod 간 연결도 호출 쪽·받는 쪽 전체 tuple 비교 | ⏳ |
+| V12 | 외부 진입·NodePort·후보 키 | (a) `kubectl get svc frontend-external -o jsonpath='{.spec.type} {.spec.externalTrafficPolicy} {.spec.ports[*].nodePort}'` (b) Mac에서 NodePort 요청 중, 받은 노드에서 `conntrack -L -p tcp --dport 30349`, 백엔드 노드에서 같은 연결 조회(전체 tuple) (c) 테스트 Pod에서 자기 노드 IP:30349와 다른 노드 IP:30349로 요청하고 출발 노드·DNAT 노드 항목 조회 | (a) 정책 값 기록 (b) 받은 노드에 orig 출발지 = 외부 주소, 목적지 = 노드 IP:30349인 항목이 있음. 양쪽 전체 tuple을 나란히 기록하고 reply tuple이 같으면 후보 키 확정 (c) 출발 노드 항목의 orig 출발지가 Pod IP라 1번 규칙으로 분류되고, 외부 진입으로 이중 집계되지 않음. 다른 노드 NodePort일 때 reply 출발지 값 기록 | ⏳ |
 | V13 | 활성 판정 과대 | 트래픽을 멈추고 5분 동안 30초 간격으로 frontend 연결의 남은 timeout 조회 | 줄어들면 keepalive 영향 없음. 최대값으로 유지되면 "최근 활동"이 keepalive로 갱신됨 → 새 연결 수 등으로 기준 보완 | ⏳ |
 | V14 | 수집기 권한 | 테스트 Pod(사람, Level 3, `netshoot` 이미지)에 D5와 같은 보안 설정: (a) UID 0, `drop: [ALL]` + `NET_ADMIN`, `allowPrivilegeEscalation: false`, RO rootfs, seccomp `RuntimeDefault`, 토큰 미마운트 (b) (a)와 같되 UID 65532 | (a) 덤프·sysctl 읽기 성공 (b) 권한 오류(예상). `/proc/self/status`의 `CapEff` 기록. (b)가 성공하면 nonroot로 바꿈 | ⏳ |
 | V15 | 짧은 연결 누락·중복 세기 | 정상 종료와 RST 종료를 섞어 N회 요청, conntrack ID 기준 새 연결 수와 비교(V4 확장) | 정상 종료는 N과 일치. RST 종료 누락률 기록. 같은 `TIME_WAIT` 항목이 여러 덤프에 보여도 1로 셈 | ⏳ |
@@ -196,7 +202,7 @@ Edge는 실제 호출이 있어야 생긴다. 실측 때 Mac에서 NodePort(3034
 
 0. D0: 선택지 A(실제 통신 관측 유지) — 사람이 결정. 선택지 B의 채점 인정 여부는 미결 U-B
 1. D1: conntrack netlink 10초 주기 덤프를 L1·L3 원천으로 사용. 이벤트 구독은 조건부 보완(주기 단축 → 혼합안)
-2. D2: Edge 방향, Hub 매핑, 출발 노드 항목만 쓰는 규칙(제안), 후보 키 `(프로토콜, reply tuple)`(V12 전 미확정), 노드 안 연결 식별 `(노드, 실행 세대, ID, tuple)`, Service는 `via_service` 속성(파생 표시), 인프라 분리(노드 IP·`10.42.N.1`), 외부 진입 분류(`10.42.N.0`, V11 전까지 가설), 활성 판정은 "최근 활동" 근사
+2. D2: Edge 방향, Hub 매핑, 기본 중복 제거 정책 = 출발 노드 항목만 인정(Pod 출발 우선 → 외부 진입은 실제 NodePort·외부 출발지만, 채택 권고·V1·V12 전제 검증 대기), 누락 위험과 "수집 중단" 구분, 후보 키 `(프로토콜, reply tuple)`(V12 전 미확정), 노드 안 연결 식별 `(노드, 실행 세대, ID, tuple)`, Service는 `via_service` 속성(파생 표시), 인프라 분리(노드 IP·`10.42.N.1`), 외부 진입 분류(`10.42.N.0`, V11 전까지 가설), 활성 판정은 "최근 활동" 근사
 3. D3: L2는 "관측"과 "능동 Probe"를 출처 필드로 구분. `CLOSE`는 오류 지표로 쓰지 않음. 새 연결 수는 conntrack ID 기준, 응답 없는 시도는 연속 두 덤프 기준, Probe RTT는 "Agent 발 TCP 연결 RTT"로 한정
 4. D4: `ti-mo/conntrack` 사용(대안 `vishvananda/netlink`) + 읽기 전용 래퍼
 5. D5: 전용 conntrack 수집기 분리, 최소화안과 잔여 위험을 ADR-008의 전제로 넘김 (트래픽 수단 D6은 별도로 사람이 결정)
