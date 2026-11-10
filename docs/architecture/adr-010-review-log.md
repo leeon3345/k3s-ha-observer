@@ -20,6 +20,7 @@
 |---|---|---|
 | 11-10 | 검토 (사람·AI) | Go 안정 버전, Distroless 디버깅, Alpine·Trivy 대안, 공개 이미지의 정보 보호 검토 |
 | 11-10 | 후속 검토 (사람) | 임시 컨테이너 권한·수명, nonroot Pod의 디버그 제약, 공개 디버그 이미지 Pull, TASK-001 진단 범위, Online Boutique 셸 확인 검토 |
+| 11-10 | ADR-007 정합 (AI) | 외부 DB 채택(ADR-007)에 맞춰 Secret·TLS 문구 수정, CA 묶음 검증 추가(DR-8) |
 
 ## 3. 설계 쟁점별 기록
 
@@ -32,6 +33,7 @@
 | DR-5 | 공개 저장소의 디버그 이미지를 observer-dev에서만 쓰면 외부에서 가져갈 수 없음 | Namespace는 클러스터 내부 배포 위치를 제한할 뿐 공개 레지스트리 이미지 다운로드를 제한하지 않음. 별도 디버그 이미지도 공개 이미지 Pull 제한에 포함됨 | Docker Hub 공개 저장소 특성과 ADR-010 D5 검토 | 디버그 이미지에도 비밀정보를 넣지 않는다. SHA 태그·digest·캐시로 반복 Pull을 줄이며, observer-dev 전용은 운영상 사용 제한으로 기록한다 | ADR-010 D4·D5 검토 |
 | DR-6 | TASK-001 진단 API에 마지막 conntrack 덤프 요약까지 포함 | conntrack 수집 방식과 Agent 권한이 아직 확정되지 않아 구현 시점에 인터페이스를 다시 바꿀 수 있음 | ADR-011의 conntrack 안과 후속 ADR-008 권한 결정이 미승인 | TASK-001에는 버전·Git SHA, 비밀값을 제거한 설정 요약, Hub 연결 상태·마지막 성공 시각, readiness/health 등 기본 정보만 검토한다. conntrack 요약은 관련 ADR 승인 후 별도 Task에서 정한다 | TASK-001 초안, ADR-008·011 후속 |
 | DR-7 | Online Boutique 컨테이너 셸은 당연히 사용할 수 있음 | 이미지에 셸이 없거나 사람의 exec 권한이 없으면 sh 기반 E1/E2 절차가 실패할 수 있음. 실패 원인은 구분해야 함 | 기준선에서 사람이 실행할 확인: kubectl exec -n default deploy/frontend -- sh -c 'echo ok' | 결과와 실패 원인을 baseline에 기록하고 E1·E2 주입 방법 선택에 참고한다. 셸이 없어도 Pod 삭제 등 대체 방법이 가능하므로 실험 불가로 단정하지 않는다 | cluster-baseline.md 갱신 권고 |
+| DR-8 | 이미지·배포에 Secret이 없고, Kubernetes API 외에는 시스템 CA가 필요 없음 | ADR-007이 외부 관리형 PostgreSQL을 채택해 DB 자격 증명 Secret과 `sslmode=verify-full` TLS(시스템 CA)가 생김. 두 ADR을 함께 승인하면 문구가 서로 모순 | ADR-007 Security, distroless base README(`static`에 `ca-certificates` 포함) | Secret 문구를 이미지 Pull 범위로 좁히고 DB Secret은 ADR-007을 따름. TLS 메모에 외부 DB 항목 추가. Verification에 `/etc/ssl/certs/ca-certificates.crt` 확인 추가 | ADR-010 TLS 메모, Security, Verification |
 
 ## 4. 교훈과 프로세스 개선
 

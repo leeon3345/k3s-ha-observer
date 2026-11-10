@@ -10,6 +10,7 @@
 - [adr-001-review-log.md](adr-001-review-log.md) — ADR-001 설계 검토·트러블슈팅 기록
 - [ADR-007](../decisions/ADR-007-storage-durability.md) — 저장소 내구성과 보존 (Proposed)
 - [adr-007-review-log.md](adr-007-review-log.md) — ADR-007 설계 검토·트러블슈팅 기록
+- [ADR-010](../decisions/ADR-010-go-build-image.md) — 개발 언어·빌드·이미지 배포 (Proposed)
 - [adr-010-review-log.md](adr-010-review-log.md) — ADR-010 설계 검토·트러블슈팅 기록
 - [ADR-011](../decisions/ADR-011-observed-communication.md) — 실제 통신 관측 (Proposed)
 - [adr-011-review-log.md](adr-011-review-log.md) — ADR-011 설계 검토·실측 기록
