@@ -17,7 +17,7 @@ Playbook 전체를 읽지 말고, 작업에 필요한 섹션만 읽는다(§0, �
 ## 역할과 승인 (Playbook §3, §4)
 
 - Planning은 대안·트레이드오프 비교와 ADR 초안, Design은 승인된 방향의 Task화, Development는 `APPROVED` Task 하나의 구현을 맡는다. (§3)
-- `APPROVED` Task만 구현한다. Task를 `APPROVED`, `DONE`, `CANCELLED`로 기록하지 않는다. (§4)
+- `APPROVED` Task만 구현한다. `APPROVED`·`DONE`·`CANCELLED`는 사람이 결정하고, Claude는 사람의 명시적 결정이 있을 때만 별도 Commit으로 기록한다(`(날짜, Human)`). 스스로 판단해 바꾸지 않는다. (§4)
 - 새로운 기술 결정이나 범위 변경이 필요하면 멈추고 Task를 `BLOCKED`로 표시한 뒤 사람에게 확인한다. (§3)
 - AI가 작성한 ADR은 초안이며, 사람이 `Accepted`로 승인하기 전에는 구현 근거로 쓰지 않는다. (§3)
 - 아키텍처와 기술 스택은 AI가 확정하지 않는다. 미결정 항목은 [docs/architecture/README.md](docs/architecture/README.md)에 있다. (§3)
@@ -41,10 +41,19 @@ Playbook 전체를 읽지 말고, 작업에 필요한 섹션만 읽는다(§0, �
 - AI 전용 ServiceAccount가 준비되기 전에는 클러스터에 직접 접근하지 않는다. 사람이 정제해 준 출력만 사용한다. (§7)
 - Playbook, `.claude/` 설정, Hook, Permission 규칙을 임의로 변경하지 않는다. (§6.4)
 
-## 개발 언어
+## 개발 언어와 Go 기준 (ADR-010 Accepted)
 
-- Go 사용이 지시되었으나 ADR로 확정되지 않았다. 언어, Go 개발 기준, Module 경로, `go.mod` 생성 시점은 [docs/architecture/README.md](docs/architecture/README.md)의 미결정 항목이다. (§3)
-- 확정 전에는 Go 코드, `go.mod`, 패키지 구조를 만들지 않는다. (§3, §4)
+- 언어는 Go다. 빌드 툴체인 `go1.27.3`, `go.mod`는 `go 1.27`, Module 경로 `github.com/leeon3345/k3s-ha-observer`. ([ADR-010](docs/decisions/ADR-010-go-build-image.md) D1·D2)
+- 실행 단위는 `cmd/agent`·`cmd/hub` 두 바이너리와 공통 `internal/`, 단일 이미지다. 이 밖으로 나누려면 ADR로 올린다. ([ADR-001](docs/decisions/ADR-001-observer-architecture.md) D2)
+- 빌드는 `CGO_ENABLED=0`, `linux/arm64`, distroless `static-debian12:nonroot`. 이미지와 build-arg·ENV에 자격 증명을 넣지 않는다. (ADR-010 D3~D5)
+- Go 코드, `go.mod`, 패키지 구조는 `APPROVED` Task 안에서만 만든다. `go.mod`는 TASK-001에서 생성한다. (§4)
+- `gofmt`와 Go 공식 관례를 따른다.
+- 오류를 무시하지 않고 명시적으로 처리한다.
+- 장기 실행 프로세스는 `context`로 취소와 종료를 처리한다.
+- 인터페이스는 필요한 범위에서 작게 정의하고, 불필요한 추상화와 디자인 패턴을 피한다.
+- 외부 라이브러리는 표준 라이브러리를 우선하고, 추가할 때는 도입 이유와 대안을 ADR이나 Task에 적는다. `go.sum`을 커밋한다. (ADR-010)
+- 동시성 코드는 공유 상태와 Race Condition에 주의한다. `go test`, 필요시 `go test -race`, `go vet`을 실행한다.
+- Linux에서만 동작하는 코드(netlink, `/proc`)는 빌드 태그로 분리하고 `linux/arm64`에서 테스트한다. (ADR-010 Consequences)
 
 ## 문서 위치
 

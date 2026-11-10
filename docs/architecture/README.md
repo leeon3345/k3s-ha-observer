@@ -1,6 +1,6 @@
 # Architecture
 
-아키텍처 설계 문서를 두는 곳이다. 아래 항목은 아직 결정되지 않았다.
+아키텍처 설계 문서를 두는 곳이다. 아래 "미결정 항목"은 결정되면 결정한 ADR을 함께 적는다.
 각 항목은 Planning·Design에서 대안을 비교하고 ADR로 기록한 뒤 사람이 승인해 확정한다. AI가 임의로 확정하지 않는다.
 
 ## 설계 문서
@@ -19,14 +19,14 @@
 
 | 항목 | 메모 |
 |---|---|
-| 개발 언어 | Go 사용이 지시됨. ADR로 확정 필요. 아래 "Go 개발 기준 후보"와 함께 결정 |
-| Go Module 경로와 `go.mod` 생성 시점 | 후보 `github.com/leeon3345/k3s-ha-observer` (Git remote 기준). 언어 결정 후 확정 |
-| 구성 요소의 실행 단위와 배포 구조 | 단일 바이너리 / 다중 바이너리, 패키지 구조(`cmd/`, `internal/` 등) |
-| Agent ↔ Collector 데이터 전송 방식 | |
+| ~~개발 언어~~ | **결정됨**: Go 1.27.3 ([ADR-010](../decisions/ADR-010-go-build-image.md) D1). Go 기준은 CLAUDE.md로 이동 |
+| ~~Go Module 경로와 `go.mod` 생성 시점~~ | **결정됨**: `github.com/leeon3345/k3s-ha-observer`, `go.mod`는 TASK-001 (ADR-010 D2) |
+| 구성 요소의 실행 단위와 배포 구조 | **일부 결정**: `cmd/agent`·`cmd/hub` 두 바이너리, 단일 이미지(ADR-001 D2, ADR-010 D2). `internal/` 세부 구조는 TASK-001, Agent 권한·배포 위치는 ADR-008 |
+| ~~Agent ↔ Collector 데이터 전송 방식~~ | **결정됨**: Agent → Hub HTTP POST 배치 ([ADR-001](../decisions/ADR-001-observer-architecture.md) D3) |
 | Kubernetes API 사용 방식 | Polling 또는 LIST/WATCH |
 | Probe 조합 | TCP / HTTP / gRPC |
 | Heartbeat 처리 방식 | 노드 장애(E5) 판정과 연결 |
-| Storage 기술과 데이터 구조 | 타임스탬프 기반 저장·조회, 보존 기간 |
+| Storage 기술과 데이터 구조 | **대부분 결정**: 메모리 1차 + 외부 관리형 PostgreSQL 2차, 보존 초기 추정값([ADR-007](../decisions/ADR-007-storage-durability.md)). 제공자 선정은 V-P 확인 후 |
 | Detection Engine 상태 판정 로직 | 임계값, 상태 전이, 중복 억제, Unreachable/Suspected |
 | Dashboard 구현 방식 | One-Screen, 자동 갱신 |
 | Agent 수집 경로와 RBAC | `nodes/proxy` 금지, `nodes/stats` 등 검토 (Playbook §7.7) |
@@ -36,15 +36,6 @@
 | Playbook §7.1 Namespace 정책 | Online Boutique가 `default`에 있음(기준선). 앱 이전 또는 정책 수정은 보안·권한 정책 변경으로 별도 승인 |
 | 반복 가능한 트래픽 발생 수단 | loadgenerator 미배포. 보너스 L1/L3 증빙과 부하 상태 측정(Hub 자원·QoS 값)에 필요 |
 
-## Go 개발 기준 후보 (미확정)
+## Go 개발 기준
 
-언어 ADR이 `Accepted`가 되면 아래 기준을 CLAUDE.md로 옮긴다. 그전에는 규칙으로 적용하지 않는다.
-
-- `gofmt`와 Go 공식 관례를 따른다.
-- 오류를 무시하지 않고 명시적으로 처리한다.
-- 장기 실행 프로세스는 `context`로 취소와 종료를 처리한다.
-- 인터페이스는 필요한 범위에서 작게 정의하고, 불필요한 추상화와 디자인 패턴을 피한다.
-- 외부 라이브러리는 도입 이유와 대안을 검토한 뒤 사용한다.
-- 동시성 코드는 공유 상태와 Race Condition에 주의한다. `go test`, 필요시 `go test -race`, `go vet`을 실행한다.
-- Linux ARM64에서 빌드와 실행을 확인한다.
-- 실행 단위가 확정되기 전에는 Agent, Collector, Detection Engine을 별도 바이너리나 서비스로 나누지 않는다.
+ADR-010이 `Accepted`(2026-11-10)가 되어 Go 개발 기준은 [CLAUDE.md](../../CLAUDE.md) "개발 언어와 Go 기준"으로 옮겼다(2026-11-11).
