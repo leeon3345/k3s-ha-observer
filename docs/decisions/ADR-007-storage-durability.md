@@ -1,6 +1,6 @@
 # ADR-007: Storage와 데이터 내구성
 
-- Status: Proposed
+- Status: Accepted (2026-11-10, Human)
 - Date: 2026-11-10
 - Deciders: Human (최종), AI (초안)
 - Related: [ADR-001](ADR-001-observer-architecture.md) D1·D3·D4 (Accepted), [adr-001-review-log.md](../architecture/adr-001-review-log.md) DR-2·DR-4, [adr-007-review-log.md](../architecture/adr-007-review-log.md), [ADR-010](ADR-010-go-build-image.md) (TLS·Secret 영향), 후속 ADR-005·006·008·009·011

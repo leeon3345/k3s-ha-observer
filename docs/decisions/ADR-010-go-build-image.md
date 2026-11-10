@@ -1,6 +1,6 @@
 # ADR-010: 개발 언어·빌드·이미지 배포
 
-- Status: Proposed
+- Status: Accepted (2026-11-10, Human)
 - Date: 2026-11-10
 - Deciders: Human (최종), AI (초안)
 - Related: [ADR-001](ADR-001-observer-architecture.md) D2 (Accepted), [requirements-analysis.md](../architecture/requirements-analysis.md) §3 쟁점 5, [adr-010-review-log.md](../architecture/adr-010-review-log.md), [docs/architecture/README.md](../architecture/README.md) "Go 개발 기준 후보", 후속 ADR-004(client-go 여부)·ADR-008(Agent 권한)·ADR-011(netlink 라이브러리), [ADR-007](ADR-007-storage-durability.md)(외부 DB 자격 증명·TLS)
