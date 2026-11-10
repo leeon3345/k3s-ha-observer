@@ -1,7 +1,7 @@
 # Task Index
 
 상태 정의와 전환 규칙은 [Playbook §4](../../ENGINEERING_PLAYBOOK.md#4-task-관리)를 따른다.
-`APPROVED`, `DONE`, `CANCELLED`는 사람만 기록한다.
+`APPROVED`, `DONE`, `CANCELLED`는 사람이 결정한다. 사람의 명시적 결정이 있으면 Claude가 별도 Commit으로 기록할 수 있다(`(날짜, Human)` 표기).
 
 | ID | 제목 | 상태 | 관련 ADR | 파일 |
 |---|---|---|---|---|

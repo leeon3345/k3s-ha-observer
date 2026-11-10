@@ -62,15 +62,17 @@
 | 상태 | 의미 | 전환 주체 |
 |---|---|---|
 | `DRAFT` | 작성 중 | AI 또는 사람 |
-| `APPROVED` | 구현 승인 | **사람만** |
+| `APPROVED` | 구현 승인 | **사람 결정** (기록은 Claude 가능, 아래) |
 | `IN_PROGRESS` | 구현 중 | AI |
 | `VERIFYING` | 검증·리뷰 중 | AI |
-| `DONE` | 완료 판정 | **사람만** |
+| `DONE` | 완료 판정 | **사람 결정** (기록은 Claude 가능, 아래) |
 | `BLOCKED` | 결정·변경 승인 대기 | AI 또는 사람 |
-| `CANCELLED` | 중단 | **사람만** |
+| `CANCELLED` | 중단 | **사람 결정** (기록은 Claude 가능, 아래) |
 
 - 기본 흐름: `DRAFT → APPROVED → IN_PROGRESS → VERIFYING → DONE`. 검증 실패 시 `VERIFYING → IN_PROGRESS`로 되돌린다.
-- `APPROVED` 전에는 개발을 시작하지 않는다. AI는 Task에 `APPROVED`, `DONE`, `CANCELLED`를 기록하지 않는다. (강제: PreToolUse Hook **[계획]**)
+- `APPROVED` 전에는 개발을 시작하지 않는다.
+- `APPROVED`·`DONE`·`CANCELLED`는 사람이 결정한다. Claude는 사람이 그 Task와 상태를 지목해 명시적으로 결정한 경우에만 기록한다. Claude가 스스로 판단해 이 상태로 바꾸지 않는다.
+- 결정 기록은 다른 변경과 분리된 Commit으로 남기고, 상태 옆에 `(날짜, Human)`을 적는다. `DONE`은 사람이 §9 증거를 검토한 뒤에만 결정한다.
 - Task는 하나의 검토 가능한 기능 단위로 유지한다. 파일 생성이나 사소한 수정만으로 Task를 만들지 않는다.
 - 완료 Task는 `docs/tasks/completed/`로 옮긴다.
 
