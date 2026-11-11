@@ -6,7 +6,7 @@
 - Branch: `task/001-go-skeleton`
 
 > `APPROVED` 전에는 Go 코드, `go.mod`, 패키지 구조를 만들지 않는다(Playbook §4). 이 문서는 설계 초안이다.
-> 맨 아래 **"승인 전 확인할 질문"**(Q1~Q5)에 답이 나와야 `APPROVED`로 넘길 수 있다.
+> 아래 **"승인 전 확인할 질문"**(Q1~Q5)에 답이 나와야 `APPROVED`로 넘길 수 있다. 외부 리뷰 반영 내역은 맨 끝 "검토 반영 기록"에 있다.
 
 ## Objective
 
@@ -121,7 +121,8 @@ internal/collector/      Hub 수신 핸들러(POST /v1/batches), Agent별 마지
 
 - `hub.state`: `unknown`(아직 시도 전) / `connected`(마지막 시도 성공) / `disconnected`(재시도 가능 실패) / `rejected`(4xx).
 - `last_error_kind`: `dns` / `connect` / `timeout` / `http_status` / `other`. DNS 실패를 따로 분류한다(ADR-001 D3 "DNS 원인의 전송 실패는 별도 원인으로 기록").
-- Hub `/diag`는 같은 공통 필드에 `agents`(Agent별 `agent_id`, `boot_id`, `last_seq`, `agent_version`, `last_recv_time`, `age_seconds`)와 수신·거부 카운터를 더한다.
+- **`last_error`에 오류 원문을 넣지 않는다.** `net/http`의 `*url.Error` 문자열에는 요청 URL이 들어가며, 비밀번호는 `***`로 가려지지만 query는 그대로 남는다(작업 공간 go1.24.7에서 확인: `Post "http://u:***@127.0.0.1:1/v1?token=SECRETQ": dial tcp …`). 그래서 `last_error`에는 `*url.Error`를 벗긴 내부 오류만 넣는다(예: `dial tcp 10.42.0.5:8080: connect: connection refused`). `http_status`이면 상태 코드만 넣는다. 로그에도 같은 규칙을 적용한다.
+- Hub `/diag`는 같은 공통 필드에 `agents`(Agent별 현재 boot의 `agent_id`, `boot_id`, `boot_started_at`, `last_seq`, `agent_version`, `last_recv_time`, `age_seconds`)와 수신·거부·이전 boot 무시 카운터를 더한다.
 
 ### Heartbeat (Q1에서 확인)
 
@@ -133,6 +134,7 @@ internal/collector/      Hub 수신 핸들러(POST /v1/batches), Agent별 마지
   "agent_id": "master-1",
   "boot_id": "4f0c2a…(32 hex)",
   "seq": 42,
+  "boot_started_at": "2026-11-11T03:00:00.000000001Z",
   "agent_time": "2026-11-11T03:00:05.123456789Z",
   "agent_version": "sha-02ce441"
 }
@@ -141,16 +143,35 @@ internal/collector/      Hub 수신 핸들러(POST /v1/batches), Agent별 마지
 | 필드 | 근거 | 규칙 |
 |---|---|---|
 | `schema_version` | ADR-001 D3 "스키마" | `1`만 받는다. 다르면 400(미지원 버전) |
-| `agent_id` | ADR-001 D3 | 빈 값 400 |
-| `boot_id` | ADR-001 D3 | 프로세스 시작마다 `crypto/rand` 16바이트 → 32자 hex. 형식 위반 400 |
+| `agent_id` | ADR-001 D3 | 노드 이름 규칙(소문자·숫자·`-`·`.`, 1~253자). 위반 400 |
+| `boot_id` | ADR-001 D3 | 프로세스 시작마다 `crypto/rand` 16바이트 → 32자 소문자 hex. 위반 400 |
 | `seq` | ADR-001 D3 | boot 안에서 1부터 증가. 0이면 400 |
-| `agent_time` | ADR-001 D3 | RFC 3339. 빈 값 400 |
-| `agent_version` | ADR-001 D2 트레이드오프(롤링 중 버전 공존) | 선택 필드. Hub `/diag`에서 노드별 버전 확인용 |
+| `boot_started_at` | ADR-001 D3 "현재 상태는 가장 최근 boot 기준" | 이 boot의 시작 시각(RFC 3339, Agent 시계). 빈 값 400. 아래 "현재 boot 판정"에 쓴다 |
+| `agent_time` | ADR-001 D3 | RFC 3339. 빈 값 400. **진단용이다.** Heartbeat 신선도는 Hub `recv_time`으로 판정한다(ADR-001 D3) |
+| `agent_version` | ADR-001 D2 트레이드오프(롤링 중 버전 공존) | 선택 필드. 0~64자, `[A-Za-z0-9._+-]`만. 위반 400. Hub `/diag`에 그대로 노출되므로 제한한다 |
 
-- **별도 Heartbeat 경로를 만들지 않고 배치 경로를 그대로 쓴다.** ADR-001 D3이 "전송 자체가 Heartbeat"로 정했으므로, 샘플 없는 배치가 곧 Heartbeat다. TASK-002는 같은 경로·같은 버전에 `samples` 필드를 **추가**한다(같은 버전 안 필드 추가 허용, ADR-001 D3). 경로를 둘로 만들면 나중에 Heartbeat 판정 기준이 둘이 된다.
+- **별도 Heartbeat 경로를 만들지 않고 배치 경로를 그대로 쓴다.** ADR-001 D3이 "전송 자체가 Heartbeat"로 정했으므로, 샘플 없는 배치가 곧 Heartbeat다. 경로를 둘로 만들면 나중에 Heartbeat 판정 기준이 둘이 된다.
+- **샘플 없는 배치에는 `samples` 키를 넣지 않는다.** TASK-002는 같은 경로·같은 `schema_version: 1`에 `samples` 필드를 **추가**한다(같은 버전 안 필드 추가 허용, ADR-001 D3). 호환 규칙: `samples`가 없거나 `[]`이면 샘플 0개로 읽는다. 그래서 TASK-002 Hub는 TASK-001 Agent의 배치를 그대로 받고, TASK-001 Hub는 모르는 필드인 `samples`를 무시한다(배포 순서 Hub → Agent는 ADR-001 D3).
 - 모르는 필드는 무시한다(`DisallowUnknownFields`를 쓰지 않음, ADR-001 D3).
 - 응답: 200 `{"status":"ok"}` — Hub 메모리 표에 반영한 뒤 반환. 의미는 "현재 Hub 프로세스가 수락함"뿐이다(ADR-001 D3 메모리 저장소 문구와 같음). 400 검증 실패, 413 크기 초과, 415 Content-Type 오류, 503 종료 중.
-- 같은 `(agent_id, boot_id)`에서 `seq`가 마지막 값 이하면 200을 주되 현재 상태를 바꾸지 않는다(ADR-001 D3 `lastAppliedSeq`의 최소 형태). 중복 판정·이력 저장은 하지 않는다(TASK-002/ADR-007).
+
+현재 boot 판정 (Hub 메모리 표, `agent_id`마다 현재 boot 하나)
+
+| 들어온 배치 | 처리 | 현재 상태 |
+|---|---|---|
+| 처음 보는 `agent_id` | 새 항목 | 이 boot가 현재 boot |
+| 현재 boot와 같은 `boot_id`, `seq` > 마지막 값 | 갱신 | 바뀜 |
+| 현재 boot와 같은 `boot_id`, `seq` ≤ 마지막 값 | 200, 기록 안 함 | 안 바뀜(ADR-001 D3 `lastAppliedSeq`의 최소 형태) |
+| 다른 `boot_id`, `boot_started_at`이 현재 boot보다 늦음 | 현재 boot 교체 | 새 boot |
+| 다른 `boot_id`, `boot_started_at`이 같거나 이름 | 200, `stale_boot` 카운터 증가 | 안 바뀜. 늦게 도착한 이전 프로세스의 배치가 새 프로세스 상태를 덮지 않는다 |
+
+- `boot_started_at` 비교는 같은 노드의 시계끼리라 노드 간 시계 차이의 영향을 받지 않는다. 노드 시계가 뒤로 크게 바뀌면 새 boot가 이전 boot로 보일 수 있다. 이 경우는 `stale_boot` 카운터로 드러나며, 이 Task에서 따로 처리하지 않는다.
+- 중복 판정·이력 저장은 하지 않는다(TASK-002/ADR-007).
+
+Agent 전송 순서
+
+- Agent는 sender goroutine 하나에서 요청을 하나씩 보낸다. 앞 요청이 끝나거나(응답·오류) timeout(`hub-timeout` 3초 < `interval` 5초)이 지난 뒤에만 다음 요청을 시작하므로, Agent 안에서 요청이 겹치지 않는다.
+- 그래도 Hub에는 역순으로 도착할 수 있다. 클라이언트가 timeout으로 포기한 요청을 Hub가 늦게 처리할 수 있기 때문이다(ADR-001 D3 "이유"). 위 표의 `seq` ≤ 마지막 값 규칙이 이 경우를 처리한다.
 - Agent는 이 Task에서 **재시도하지 않는다**. 실패하면 상태만 갱신하고 다음 주기에 새 `seq`로 보낸다. 그래서 이 Task의 seq 공백은 유실 지표로 쓰지 않는다(유실 집계는 TASK-002).
 
 ## 이미지 빌드
@@ -209,105 +230,159 @@ USER nonroot:nonroot
 | AC1 | `gofmt -l .` 출력이 비어 있음. `go vet ./...`, `go test ./...`, `go test -race ./...` 종료 코드 0 | AI |
 | AC2 | `GOOS=linux GOARCH=arm64 CGO_ENABLED=0` 빌드 성공. `go version -m`에 `CGO_ENABLED=0`, `GOARCH=arm64`, `-trimpath=true`가 보임 | AI(작업 공간 빌드), 사람(이미지 안 바이너리) |
 | AC3 | `/diag`가 `version`·`git_sha`·`go_version`을 돌려줌. ldflags로 넣은 값과 같음(실행 확인) | AI |
-| AC4 | 설정 요약에 비밀값이 없음: URL userinfo·query 가림, 표에 없는 비밀 환경 변수 미출력(테스트) | AI |
+| AC4 | 비밀값이 나가지 않음: 설정 요약의 URL userinfo·query 가림, 표에 없는 비밀 환경 변수 미출력, 전송 오류의 URL query가 `/diag`·로그에 없음(테스트) | AI |
 | AC5 | Agent가 Hub에 Heartbeat를 보내고 Agent `/diag`의 `hub.state=connected`, `last_success_at` 갱신. Hub 중단 시 `disconnected`와 오류 원인이 보임(테스트) | AI |
 | AC6 | SIGTERM 시 readiness 503 → 종료 코드 0, 제한 시간 안 종료(테스트) | AI |
-| AC7 | Heartbeat 검증: 400·413·415·503과 오래된 seq 미반영(테스트) | AI |
+| AC7 | Heartbeat 검증: 400(필드 규칙·`agent_id`·`agent_version` 제한 포함)·413·415·503, 오래된 seq 미반영, 이전 boot 배치가 현재 boot를 덮지 않음(테스트) | AI |
 | AC8 | ADR-010 Verification 행별 결과 (아래 표) | 행마다 다름 |
 
-AC8 — ADR-010 Verification 대응
+AC8 — ADR-010 Verification 대응 (P = 머지 전, H = 머지 후, 아래 Test Plan)
 
 | 행 | 통과 기준 (ADR-010) | 판정 주체 | 근거 단계 |
 |---|---|---|---|
-| Go 버전 | 빌더 `go1.27.3`, `go.mod` `go 1.27` | 사람(빌더 로그), AI(`go.mod`) | H2, A1 |
-| 바이너리 속성 | `CGO_ENABLED=0`, `GOARCH=arm64`, `-trimpath` | AI(작업 공간), 사람(이미지에서 꺼낸 바이너리) | A4, H4 |
-| 이미지 플랫폼 | `linux/arm64`만 있음 | 사람 | H3 |
-| 이미지 내용 | 바이너리 2개와 distroless 기본 파일뿐. `.go`·`.git`·`.env`·`*.key` 없음 | 사람 | H4 |
-| CA 묶음 | `/etc/ssl/certs/ca-certificates.crt` 있음 | 사람 | H4 |
-| 이미지 메타데이터 | 자격 증명·토큰 없음. build-arg는 `GIT_SHA`뿐 | 사람 | H5 |
-| 익명 Pull | 로그아웃 상태 `docker pull --platform linux/arm64 …@sha256:<digest>` 성공 | 사람 | H6 |
-| 실행 | 테스트 Pod 2개(`[agent]`, `[hub]`), 같은 digest, 둘 다 기동해 버전(SHA)을 로그와 진단 API에 출력 | 사람 | H7 |
+| Go 버전 | 빌더 `go1.27.3`, `go.mod` `go 1.27` | 사람(빌더 로그), AI(`go.mod`) | P2·H2, A1 |
+| 바이너리 속성 | `CGO_ENABLED=0`, `GOARCH=arm64`, `-trimpath` | AI(작업 공간), 사람(이미지에서 꺼낸 바이너리) | A4, P3·H4 |
+| 이미지 플랫폼 | `linux/arm64`만 있음 | 사람 | P3(로컬 이미지), H3(레지스트리 index) |
+| 이미지 내용 | 바이너리 2개와 distroless 기본 파일뿐. `.go`·`.git`·`.env`·`*.key` 없음 | 사람 | P3·H4 |
+| CA 묶음 | `/etc/ssl/certs/ca-certificates.crt` 있음 | 사람 | P3·H4 |
+| 이미지 메타데이터 | 자격 증명·토큰 없음. build-arg는 `GIT_SHA`뿐 | 사람 | P3·H4 |
+| 익명 Pull | 로그아웃 상태 `docker pull --platform linux/arm64 …@sha256:<digest>` 성공 | 사람 | H5 |
+| 실행 | 테스트 Pod 2개(`[agent]`, `[hub]`), 같은 digest, 둘 다 기동해 버전(SHA)을 로그와 진단 API에 출력 | 사람 | H6 |
 
 사람이 실행하는 행은 사람이 준 출력으로만 판정한다. 받지 못한 행은 "미실행"으로 남긴다.
 
 ## Test Plan
 
+> Go 패치 버전은 ADR-010 D1을 따른다. Q4 결정으로 ADR-010이 바뀌면 이 문서의 `1.27.3` 표기(A0, H0, Dockerfile, AC8)를 함께 바꾼다.
+
 ### A. AI가 실행 (클라우드 작업 공간, linux/amd64)
 
 | 단계 | 내용 |
 |---|---|
-| A0 | **툴체인 확보**: `go version`이 `go1.27.3`인지 확인. 현재 작업 공간은 go1.24.7이고 `proxy.golang.org`가 막혀 있다(2026-11-11 확인, egress 403). 확보 방법은 Q2 |
+| A0 | **툴체인 확보**: `go version`이 `go1.27.3`인지 확인. 현재 작업 공간은 go1.24.7이고 `proxy.golang.org`가 막혀 있다(2026-11-11 확인, egress 403). 확보 방법은 Q2. `go version`, `go env GOROOT GOVERSION`과 확보 방식(공식 배포본 / 소스 빌드 + 태그 커밋)을 함께 기록한다 |
 | A1 | `go mod edit -json`으로 `Module.Path`·`Go: "1.27"`·`Toolchain` 없음 확인 |
 | A2 | `gofmt -l .`, `go vet ./...`, `go test ./...`, `go test -race ./...` (race는 작업 공간 기본 CGO·gcc로 실행) |
-| A3 | 단위 테스트 범위: `config`(기본값·env·플래그 우선순위·검증 실패·Summary 가림), `wire`(검증 표 테스트), `collector`(200/400/413/415/503, 오래된 seq 미반영, 병렬 POST를 `-race`로), `agent`(httptest 서버로 성공·500·연결 실패, `*net.DNSError` 분류, seq 증가, boot_id 형식), `diag`(healthz/readyz 전환, diag JSON), `cmd/*`의 `run`(context 취소 → 제한 시간 안 nil 반환, 종료 중 readyz 503) |
+| A3 | 단위 테스트 범위: `config`(기본값·env·플래그 우선순위·검증 실패·Summary 가림), `wire`(검증 표 테스트: 필드 규칙, `agent_id`·`agent_version` 길이·문자 제한, `samples` 키 무시), `collector`(200/400/413/415/503, 오래된 seq 미반영, 현재 boot 판정 표의 다섯 경우, 병렬 POST를 `-race`로), `agent`(httptest 서버로 성공·500·연결 실패, `*net.DNSError` 분류, query에 넣은 토큰이 `/diag`·로그에 없음, seq 증가, boot_id 형식, 요청이 겹치지 않음), `diag`(healthz/readyz 전환, diag JSON), `cmd/*`의 `run`(context 취소 → 제한 시간 안 nil 반환, 종료 중 readyz 503) |
 | A4 | `GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X …Version=sha-test123 -X …GitSHA=<40 hex>"` 후 `go version -m`으로 속성 확인 |
 | A5 | 작업 공간용(amd64) 바이너리로 Hub·Agent를 실제로 띄워 `curl /diag`, `/readyz`, SIGTERM 후 종료 코드 확인(AC3·AC5·AC6 실행 증거) |
 
-작업 공간에는 Docker 데몬이 없고 Docker Hub·gcr.io에 접근할 수 없다(2026-11-11 확인). Dockerfile은 사람 빌드(H2)로만 검증된다.
+작업 공간에는 Docker 데몬이 없고 Docker Hub·gcr.io에 접근할 수 없다(2026-11-11 확인). Dockerfile은 사람 빌드(P2·H2)로만 검증된다.
 Linux 전용 코드가 없으므로 arm64에서 따로 테스트하지 않는다(CLAUDE.md "빌드 태그" 규칙 해당 없음).
 
-### H. 사람이 실행
+### 사람 검증의 순서와 승인 범위 (Q5)
 
-빌드는 **머지 후 `main`의 머지 커밋**에서 한다(Q5). 작업 트리가 깨끗해야 SHA가 이미지 내용을 뜻한다.
+| 단계 | 시점 | 이미지 | 외부 게시 |
+|---|---|---|---|
+| H0 | 구현 전 | 베이스 이미지 digest 확인만 | 없음 |
+| P1~P3 | 구현 PR 생성 후, **머지 전** | PR head 커밋으로 Mac에서 `--load` 빌드(로컬에만) | 없음 |
+| H1~H6 | 머지 후 | `main` 머지 커밋으로 빌드해 Docker Hub에 Push | **있음**(공개 저장소) |
 
-**H0 · Mac 터미널 — digest 확보 (구현 전, Q3)**
+- 구현 단계의 Git Push 승인은 **Push·PR 생성까지만** 받는다. P1~P3 결과를 받은 뒤 머지 승인을 따로 받는다. 이 Task만 승인을 둘로 나누는 것이며 Playbook §5를 바꾸지 않는다(승인 범위를 좁혀 받는 것).
+- Docker Hub Push(H2)는 저장소 Git Push와 별개인 공개 게시다. 사람의 Mac 자격 증명으로 사람이 직접 실행하며, 실행 여부는 사람이 정한다. Claude는 Docker Hub에 Push하지 않는다.
+- 머지 커밋과 PR head 커밋의 SHA가 다르므로, P 단계 이미지와 H 단계 이미지는 다른 이미지다. P는 Dockerfile과 이미지 구성을 머지 전에 확인하는 단계이고, 최종 판정은 H 단계 digest로 한다.
+
+**H0 · Mac 터미널 — 베이스 이미지 확인 (구현 전, Q3)**
 
 ```bash
-docker buildx imagetools inspect golang:1.27.3-bookworm | head -5
-docker buildx imagetools inspect golang:1.27.3-trixie   | head -5
-docker buildx imagetools inspect gcr.io/distroless/static-debian12:nonroot | head -5
+docker buildx imagetools inspect golang:1.27.3-bookworm
+docker buildx imagetools inspect golang:1.27.3-trixie
+docker buildx imagetools inspect gcr.io/distroless/static-debian12:nonroot
 ```
 
-- 각 출력의 `Name`과 `Digest`(index digest) 줄, 그리고 `linux/arm64`·`linux/amd64` 플랫폼이 있는지를 알려 준다. 태그가 없으면 오류 메시지 그대로.
+- 세 출력 **전체**를 준다(잘라내지 않음). 태그가 없으면 오류 메시지 그대로.
+- Claude가 기록하는 것: 태그별 index digest(`Digest:` 줄), `linux/arm64`·`linux/amd64` 플랫폼 manifest digest. Dockerfile에는 index digest를 고정한다(빌더는 `$BUILDPLATFORM`, 최종 스테이지는 `linux/arm64`로 BuildKit이 index에서 고른다).
 
-**H1 · Mac 터미널 — 준비**
+**이미지 검사 블록 C** — P3와 H4에서 같은 명령을 쓴다. `REF`만 바꾼다.
+
+```bash
+# 입력: REF(검사할 이미지), BASE(H0에서 확인한 distroless index digest 참조)
+BASE=gcr.io/distroless/static-debian12:nonroot@sha256:<H0 digest>
+W=$(mktemp -d); cd "$W"
+
+# (1) 플랫폼·설정·이력
+docker image inspect "$REF" --format '{{.Os}}/{{.Architecture}} user={{.Config.User}} entrypoint={{json .Config.Entrypoint}} cmd={{json .Config.Cmd}} env={{json .Config.Env}}'
+docker history --no-trunc "$REF"
+
+# (2) 최종 파일시스템: 베이스 대비 추가된 파일 (docker export는 archive 형식과 무관)
+docker pull --platform linux/arm64 "$BASE" >/dev/null
+B=$(docker create --platform linux/arm64 "$BASE" x); docker export "$B" | tar -t | sed 's#^\./##' | sort -u > base.txt; docker rm "$B" >/dev/null
+C=$(docker create --platform linux/arm64 "$REF" agent); docker export "$C" | tar -t | sed 's#^\./##' | sort -u > rootfs.txt
+docker cp "$C":/usr/local/bin/agent ./agent && docker cp "$C":/usr/local/bin/hub ./hub; docker rm "$C" >/dev/null
+comm -13 base.txt rootfs.txt          # 기대: usr/local/bin/agent, usr/local/bin/hub (디렉터리 항목이 더 나올 수 있음)
+grep -xE 'usr/local/bin/(agent|hub)|etc/ssl/certs/ca-certificates.crt' rootfs.txt
+
+# (3) 레이어 단위 목록: 지운 파일도 레이어에는 남으므로 따로 본다. OCI(blobs/)·기존(<id>/layer.tar) 형식 모두 처리
+docker save "$REF" -o img.tar && mkdir x && tar -xf img.tar -C x
+find x -type f -exec sh -c 'tar -tf "$1" 2>/dev/null' _ {} \; | sed 's#^\./##' | sort -u > layers.txt
+wc -l base.txt rootfs.txt layers.txt
+grep -cE '\.go$|(^|/)\.git(/|$)|(^|/)\.env|\.key$|\.pem$|kubeconfig|(^|/)go\.(mod|sum)$|(^|/)docs/' rootfs.txt layers.txt   # 둘 다 0
+
+# (4) 바이너리 속성
+go version -m ./agent | grep -E 'go1\.|CGO_ENABLED|GOARCH|GOOS|-trimpath|-ldflags'
+go version -m ./hub   | grep -E 'go1\.|CGO_ENABLED|GOARCH|GOOS|-trimpath'
+cd - >/dev/null
+```
+
+- 통과: 플랫폼 `linux/arm64`, user `nonroot:nonroot`, entrypoint 없음, Env에 `PATH`(distroless 기본)만, 베이스 대비 추가 파일이 두 바이너리뿐, CA 묶음 있음, 금지 패턴 0, `-ldflags`에는 `Version`·`GitSHA` 값만.
+- `docker history`·Env에 비밀값이 보이면 출력 대신 "비밀값 보임 — 어느 줄"만 알려 준다.
+
+**P1 · Mac 터미널 — PR head 준비 (머지 전)**
+
+```bash
+cd ~/Desktop/분산시스템/k3s-ha-observer
+git fetch origin && git checkout --detach origin/task/001-go-skeleton
+git status --short                     # 비어 있어야 함
+git rev-parse HEAD                     # PR에 적힌 head SHA와 같아야 함
+go version && go mod verify
+```
+
+**P2 · Mac 터미널 — 로컬 빌드 (Push 없음)**
+
+```bash
+set -o pipefail
+SHA=$(git rev-parse HEAD); TAG=sha-${SHA:0:7}
+docker buildx build --platform linux/arm64 --provenance=false --sbom=false \
+  --build-arg GIT_SHA=$SHA -t k3s-ha-observer:pr-$TAG --load --progress=plain . 2>&1 | tee /tmp/t001-p-build.log
+BUILD_EXIT=$?; echo "build exit=$BUILD_EXIT"
+grep -E 'go version go' /tmp/t001-p-build.log
+```
+
+**P3 · Mac 터미널 — 로컬 이미지 검사**: `REF=k3s-ha-observer:pr-$TAG` 로 블록 C 실행. 끝나면 `git checkout main`.
+
+→ P1~P3 결과를 받으면 Claude가 PR에 기록하고 **머지 승인**을 요청한다.
+
+**H1 · Mac 터미널 — 머지 후 준비**
 
 ```bash
 cd ~/Desktop/분산시스템/k3s-ha-observer
 git checkout main && git pull --ff-only && git status --short   # 출력이 비어 있어야 함
-go version                                                       # go1.27.3
-go mod verify                                                    # ADR-010 라이브러리 정책
+go version && go mod verify
 ```
 
-**H2 · Mac 터미널 — 빌드·Push**
+**H2 · Mac 터미널 — 빌드·Docker Hub Push (공개 게시, 사람이 실행)**
 
 ```bash
+set -o pipefail
 SHA=$(git rev-parse HEAD); TAG=sha-${SHA:0:7}; IMG=docker.io/leeon3345/k3s-ha-observer
-docker buildx build --platform linux/arm64 --build-arg GIT_SHA=$SHA \
-  -t $IMG:$TAG --push --progress=plain . 2>&1 | tee /tmp/t001-build.log
-grep -E 'go version go|naming to|pushing manifest|writing image' /tmp/t001-build.log
-echo "exit=${pipestatus[1]}"
+docker buildx build --platform linux/arm64 --provenance=false --sbom=false \
+  --build-arg GIT_SHA=$SHA -t $IMG:$TAG --push --progress=plain . 2>&1 | tee /tmp/t001-build.log
+BUILD_EXIT=$?; echo "build exit=$BUILD_EXIT"
+grep -E 'go version go|pushing manifest|exporting manifest list' /tmp/t001-build.log
 ```
 
-**H3 · Mac 터미널 — 플랫폼·digest**
+- `--provenance=false --sbom=false`: buildx는 Push할 때 기본으로 attestation manifest(`unknown/unknown` 플랫폼)를 index에 붙인다. 그러면 ADR-010 "`linux/arm64`만 있음" 기준과 어긋나고, provenance 설정에 따라 build-arg가 메타데이터에 남을 수 있다. P2와 같은 옵션을 써서 두 단계 결과를 비교할 수 있게 한다.
+
+**H3 · Mac 터미널 — 레지스트리 플랫폼·digest**
 
 ```bash
 docker buildx imagetools inspect $IMG:$TAG
 ```
 
-**H4 · Mac 터미널 — 이미지 내용·CA·바이너리 속성**
+- 출력 전체를 준다. Claude는 index digest와 `linux/arm64` manifest digest를 구분해 기록한다. Manifest·테스트 Pod에는 index digest를 쓴다.
 
-```bash
-DIGEST=<H3의 Digest>
-docker pull --platform linux/arm64 $IMG@$DIGEST
-mkdir -p /tmp/t001 && docker save $IMG:$TAG -o /tmp/t001/img.tar      # digest 참조 save는 Docker 버전에 따라 실패할 수 있어 tag 사용
-cd /tmp/t001 && tar -xf img.tar && for l in $(find blobs -type f); do tar -tf "$l" 2>/dev/null; done | sort -u > files.txt
-grep -E 'usr/local/bin/(agent|hub)$|etc/ssl/certs/ca-certificates.crt' files.txt
-grep -Ec '\.go$|\.git/|\.env|\.key$|\.pem$|kubeconfig' files.txt     # 0이어야 함
-CID=$(docker create --platform linux/arm64 $IMG@$DIGEST agent) && docker cp $CID:/usr/local/bin/agent ./agent && docker rm $CID
-go version -m ./agent | grep -E 'go1|CGO_ENABLED|GOARCH|trimpath'
-```
+**H4 · Mac 터미널 — 게시된 이미지 검사**: `DIGEST=<H3 index digest>; REF=$IMG@$DIGEST; docker pull --platform linux/arm64 $REF` 후 블록 C 실행.
 
-**H5 · Mac 터미널 — 메타데이터**
-
-```bash
-docker history --no-trunc $IMG@$DIGEST
-docker image inspect $IMG@$DIGEST --format '{{json .Config.Env}} {{json .Config.User}}'
-```
-
-- 비밀값이 보이면 출력 대신 "비밀값 보임 — 어느 줄"만 알려 준다.
-
-**H6 · Mac 터미널 — 익명 Pull**
+**H5 · Mac 터미널 — 익명 Pull**
 
 ```bash
 docker logout
@@ -316,7 +391,7 @@ docker pull --platform linux/arm64 $IMG@$DIGEST; echo "exit=$?"
 docker login    # 끝나고 다시 로그인
 ```
 
-**H7 · master-1 VM 셸 — 실행 (테스트 Pod 2개, `observer-dev`)**
+**H6 · master-1 VM 셸 — 실행 (테스트 Pod 2개, `observer-dev`, 머지 후 index digest)**
 
 `kubectl`은 master-1에서 평소 쓰는 방식(예: `sudo k3s kubectl`)으로 바꿔 실행한다.
 
@@ -403,30 +478,52 @@ kubectl -n observer-dev delete pod t001-hub t001-agent    # 정리
 
 ## Expected Evidence
 
-- AI 단계: 명령, 종료 코드, 실제 출력 발췌(A0~A5). `go version -m` 출력. `/diag` 응답 원문.
-- 사람 단계: H0~H7에서 사람이 준 출력 그대로. 이미지 tag와 index digest. 받지 못한 단계는 "미실행".
-- 사람 결과는 머지 후 이 문서의 "Evidence" 절에 별도 Commit으로 기록한다(새 Push 승인 필요, Playbook §5).
+- AI 단계: 명령, 종료 코드, 실제 출력 발췌(A0~A5). 툴체인 확보 방식. `go version -m` 출력. `/diag` 응답 원문.
+- 사람 단계: H0, P1~P3, H1~H6에서 사람이 준 출력 그대로. 이미지 tag, index digest와 `linux/arm64` manifest digest(구분). 받지 못한 단계는 "미실행".
+- P 단계 결과는 머지 전에 PR 설명(또는 이 문서)에 기록한다. H 단계 결과는 머지 후 이 문서의 "Evidence" 절에 별도 Commit으로 기록한다(새 Push 승인 필요, Playbook §5).
 - `DONE`은 사람이 이 증거를 검토한 뒤 결정한다(Playbook §4).
 
 ## Security Considerations
 
-- 이미지·build-arg·ENV에 자격 증명 없음. build-arg는 `GIT_SHA` 하나이고 40자 hex로 검증한다(ADR-010 D5).
-- 진단 API는 허용 목록 요약만 출력한다. 진단 포트에 인증이 없으므로 비밀값을 절대 내보내지 않는 것을 테스트로 고정한다.
+- 이미지·build-arg·ENV에 자격 증명 없음. build-arg는 `GIT_SHA` 하나이고 40자 hex로 검증한다. attestation을 끄므로 provenance에 build-arg가 남지 않는다(ADR-010 D5).
+- 진단 API는 허용 목록 요약만 출력한다. 진단 포트에 인증이 없으므로 비밀값을 내보내지 않는 것을 테스트로 고정한다. 전송 오류는 URL을 뺀 내부 오류만 노출한다.
+- Hub `/diag`에 Agent가 보낸 문자열(`agent_id`, `agent_version`)이 그대로 나가므로 길이·문자를 제한한다. 클러스터 안 누구나 수신 경로에 POST할 수 있다는 점(인증·NetworkPolicy 없음)은 이 Task에서 해결하지 않는다(ADR-008·Playbook §8 이후).
 - 테스트 Pod는 nonroot, 권한 상승 금지, capability 전부 제거, 읽기 전용 루트, SA 토큰 미마운트. 클러스터 권한 변경 없음.
-- AI는 클러스터·노드에 접근하지 않는다. H7은 사람이 실행한다(Playbook §7).
+- Docker Hub Push는 사람이 실행한다. AI는 클러스터·노드·레지스트리에 접근하지 않는다(Playbook §6.2, §7).
 
 ## 승인 전 확인할 질문
 
 | # | 질문 | 권장안 | 이유 |
 |---|---|---|---|
-| Q1 | Heartbeat 스키마(위 "Heartbeat")와 경로 `POST /v1/batches`를 이대로 정해도 되는가? | 이대로 | ADR-001 D3 필드만 쓰고 `agent_version` 하나만 더했다. 배치 경로를 Heartbeat로 같이 써서 TASK-002가 필드 추가만 하면 된다 |
-| Q2 | 클라우드 작업 공간에서 go1.27.3을 어떻게 확보하는가? `proxy.golang.org`가 막혀 있다 | (a) 사람이 claude.ai 설정(Capabilities)에서 `proxy.golang.org` 허용 → `GOTOOLCHAIN=go1.27.3`로 공식 배포본 사용. 안 되면 (b) GitHub의 `go1.27.3` 태그 소스를 작업 공간의 go1.24.7로 부트스트랩 빌드(`go version`은 go1.27.3이지만 공식 배포 바이너리와 같은 파일은 아님. 부트스트랩 버전 요건은 **가정**이라 A0에서 확인) | (c) go1.24.7로 테스트하는 방법은 `go 1.27` 지시어 때문에 쓸 수 없다. 어느 쪽이든 "Go 버전" 행의 최종 증거는 빌더 이미지 로그(H2)다 |
-| Q3 | 빌더 태그와 digest: H0 출력을 줄 수 있는가? | H0 실행 후 digest 전달 | 작업 공간에서 Docker Hub·gcr.io에 접근할 수 없어 AI가 태그 존재(ADR-010 가정)와 digest를 확인할 수 없다 |
-| Q4 | **go1.27.4**(2026-11-10, 표준 라이브러리·툴체인 보안 수정 12건 사전 공지)를 반영하는가? | TASK-001은 Accepted된 go1.27.3으로 진행하고, 상향은 별도 `docs/` 브랜치에서 ADR-010 D1·Verification과 CLAUDE.md 값을 고친 뒤 빌더 태그·digest만 바꾼다 | `go.mod`는 `go 1.27` 그대로라 코드에는 영향이 없다. 지금 바꾸면 Accepted ADR과 정책 문서가 같이 바뀌어야 해서 이 Task 범위를 넘는다. 다만 공개 이미지라 상향을 오래 미루지 않는 것이 좋다 |
-| Q5 | 사람 검증(H2~H7)을 머지 후 `main`에서 하는가? | 머지 후 `main` 머지 커밋에서 빌드 | Push 승인 한 번이 Push·PR·머지를 포함하므로(Playbook §5) 머지 전 빌드 단계가 없다. 결과는 별도 Commit으로 이 문서에 기록하고, 실패하면 같은 Task 브랜치 이름으로 고친다 |
+| Q1 | Heartbeat 스키마(위 "Heartbeat")와 경로 `POST /v1/batches`, 현재 boot 판정 규칙을 이대로 정해도 되는가? | 이대로 | ADR-001 D3 필드에 `boot_started_at`(현재 boot 판정)과 `agent_version`(버전 공존 확인)만 더했다. 샘플 없는 배치는 `samples` 키를 생략하고, TASK-002가 같은 버전에 필드를 추가한다 |
+| Q2 | 클라우드 작업 공간에서 go1.27.3을 어떻게 확보하는가? `proxy.golang.org`가 막혀 있다 | (a) 사람이 claude.ai 설정(Capabilities)에서 `proxy.golang.org` 허용 → `GOTOOLCHAIN=go1.27.3`로 공식 배포본 사용. 안 되면 (b) GitHub `go1.27.3` 태그(커밋 `2aae1000ea1d4b28923b96db28acf4e3b99d6aff`, `git ls-remote`로 확인) 소스를 작업 공간의 go1.24.7로 부트스트랩 빌드 | (b)의 `go version`은 go1.27.3이지만 공식 배포 바이너리와 같은 파일은 아니므로 증거에 "소스 빌드"로 구분해 적는다. go1.24 계열로 부트스트랩할 수 있다는 점은 외부 검토 의견과 같지만 작업 공간에서 공식 문서를 열 수 없어, A0의 빌드 성공으로 확인한다. (c) go1.24.7로 테스트하는 방법은 `go 1.27` 지시어 때문에 쓸 수 없다. "Go 버전" 행의 최종 증거는 빌더 로그(P2·H2)다 |
+| Q3 | H0 출력 전체를 줄 수 있는가? | H0 실행 후 전체 출력 전달 | 작업 공간에서 Docker Hub·gcr.io에 접근할 수 없어 AI가 태그 존재(ADR-010 가정), 플랫폼, digest를 확인할 수 없다 |
+| Q4 | **go1.27.4**(2026-11-10, 표준 라이브러리·툴체인 보안 수정 12건)를 첫 공개 이미지 전에 반영하는가? | **반영한다.** 먼저 별도 `docs/` 브랜치에서 ADR-010 D1·Verification과 CLAUDE.md의 버전 값을 고쳐 사람이 승인하고, 그 뒤 이 Task의 `1.27.3` 표기(A0, H0, Dockerfile, AC8)를 1.27.4로 바꾼다 | 이 프로젝트는 `net/http` 서버를 공개 이미지로 내보내므로, 알려진 보안 수정이 빠진 툴체인으로 첫 이미지를 만들 이유가 작다. `go.mod`는 `go 1.27` 그대로라 코드 영향은 없다. 다만 Task만 바꾸면 Accepted ADR과 어긋나므로 ADR·정책 문서를 먼저 고친다. 이 세션은 ADR·CLAUDE.md를 고치지 않으며, 사람이 지시하면 별도 브랜치로 진행한다 |
+| Q5 | 사람 검증을 머지 전(P: 로컬 빌드·검사)과 머지 후(H: 공개 Push·Pull·실행)로 나누고, 구현 PR의 머지 승인을 Push 승인과 따로 받는가? | 나눈다 | 머지 후에만 검증하면 Dockerfile과 이미지 구성이 검증 없이 `main`에 들어간다. P 단계는 공개 게시 없이 Mac에서만 하므로 외부 영향이 없다 |
 
 부가 설계 판단(질문은 아니지만 검토 바람)
 
 - `Version`은 `sha-<7자리>`로 `GIT_SHA`에서 만든다. 별도 `VERSION` build-arg를 두면 ADR-010 Verification "build-arg는 `GIT_SHA`뿐"과 어긋나기 때문이다. 대신 버전 값이 SHA와 겹친다. 이미지 태그와 같은 문자열이라 로그에서 이미지와 바로 맞춰 볼 수 있다는 장점이 있다.
 - Agent readiness를 Hub 연결과 분리했다(위 "HTTP"). Hub 장애 시 Agent가 재시작되거나 NotReady가 되지 않게 하려는 것이다.
 - ADR-001 D1 panic middleware는 이 Task에 넣지 않았다. 보호할 공유 상태 임계 구역이 아직 없어서, 지금 넣으면 형식만 있는 코드가 된다.
+- buildx attestation(provenance·SBOM)을 끈다(H2 메모). 공급망 증빙이 필요해지면 ADR-010 기준을 고쳐서 다시 켠다.
+
+## 검토 반영 기록
+
+2026-11-11 외부 리뷰(Codex) 지적을 검증한 결과다.
+
+| 지적 | 판정 | 근거·조치 |
+|---|---|---|
+| Dockerfile에 `mkdir -p /out` 필요 | 반영 안 함 | `go build -o`는 없는 상위 디렉터리를 만든다. 작업 공간에서 `go build -o /tmp/obt/out/nested/agent .` 실행 결과 종료 코드 0, 파일 생성 확인 |
+| H4 파일 목록이 `blobs/`만 가정 | 반영 | 블록 C: `docker export`로 최종 파일시스템을 베이스와 비교하고, `docker save` 레이어 목록은 archive 형식과 무관하게 모든 파일을 연다 |
+| H2 `pipestatus`가 `grep` 상태를 읽음 | 반영 | `set -o pipefail` 후 파이프라인 직후 `$?` 저장 |
+| H0 `head -5`가 플랫폼을 잘라냄 | 반영 | 출력 전체를 받는다 |
+| 머지 전 검증 단계 필요, 공개 Push 승인 범위 명시 | 반영 | P1~P3 추가, 구현 PR은 머지 승인을 따로 받음, Docker Hub Push는 사람이 실행 |
+| Q1: `samples` 표현, `agent_time` 용도, boot 전환 규칙 | 반영 | `samples` 생략 규칙, `agent_time`은 진단용, `boot_started_at`과 현재 boot 판정 표 |
+| Q3: index digest와 arm64 digest 구분 | 반영 | H0·H3·Expected Evidence |
+| Q4: 1.27.4를 첫 공개 이미지 전에 반영, ADR 먼저 | 반영 | 권장안 변경(이전 권장: 1.27.3으로 진행 후 상향) |
+| Q5: 머지 전 기본 검증 | 반영 | 위 P 단계 |
+| `agent_version` 제한, 오류 원문 노출 | 반영 | 길이·문자 제한. 오류는 URL 뺀 내부 오류만(작업 공간에서 `*url.Error`가 query를 그대로 남기는 것을 확인) |
+| Agent 요청 직렬화 조건 명시 | 반영 | "Agent 전송 순서" |
+| ADR-010이 저장소에서 `Proposed`로 보임 | 사실 아님 | `main`(`02ce441`)과 이 브랜치의 ADR-010은 `Accepted (2026-11-10, Human)`(커밋 `48b4232`). 리뷰에 쓴 로컬 사본이 그 이전 상태로 보인다 |
+| (추가) buildx attestation | 반영 | 리뷰에는 없었으나 플랫폼 기준과 충돌해 `--provenance=false --sbom=false` 추가 |
