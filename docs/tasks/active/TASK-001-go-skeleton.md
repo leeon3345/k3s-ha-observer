@@ -6,7 +6,7 @@
 - Branch: `task/001-go-skeleton`
 
 > `APPROVED` 전에는 Go 코드, `go.mod`, 패키지 구조를 만들지 않는다(Playbook §4). 이 문서는 설계 초안이다.
-> 아래 **"승인 전 확인할 질문"**(Q1~Q6)에 답이 나와야 `APPROVED`로 넘길 수 있다. **선행 조건**: Q4를 반영한다면 ADR-010·CLAUDE.md 개정 PR이 먼저 머지되고, 이 문서의 Go 버전 표기를 그에 맞춘 뒤 `APPROVED`로 넘긴다(현재 본문 표기 `1.27.3`은 Accepted된 ADR-010을 따른 값이다). 외부 리뷰 반영 내역은 맨 끝 "검토 반영 기록"에 있다.
+> 아래 **"승인 전 확인할 질문"**(Q1~Q6)에 답이 나와야 `APPROVED`로 넘길 수 있다. **선행 조건(충족)**: Q4에 따른 ADR-010·CLAUDE.md 개정이 PR #16(머지 커밋 `a078d7b`)으로 머지되었고, 이 문서의 Go 버전 표기를 `go1.27.4`로 맞췄다. 외부 리뷰 반영 내역은 맨 끝 "검토 반영 기록"에 있다.
 
 ## Objective
 
@@ -113,7 +113,7 @@ internal/collector/      Hub 수신 핸들러(POST /v1/batches), Agent별 마지
   "component": "agent",
   "version": "sha-02ce441",
   "git_sha": "02ce441c60ee464a86d3841f94f089c0c13668ea",
-  "go_version": "go1.27.3",
+  "go_version": "go1.27.4",
   "started_at": "2026-11-11T03:00:00Z",
   "boot_id": "4f0c…(32 hex)",
   "config": {"node_name": "master-1", "hub_url": "http://hub:8080", "interval": "5s", "hub_timeout": "3s",
@@ -203,7 +203,7 @@ Agent 전송 순서
 
 ```dockerfile
 # syntax=docker/dockerfile:1
-FROM --platform=$BUILDPLATFORM golang:1.27.3-<배포판>@sha256:<digest> AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.4-<배포판>@sha256:<digest> AS build
 ARG TARGETOS TARGETARCH
 ARG GIT_SHA
 ENV GOTOOLCHAIN=local CGO_ENABLED=0
@@ -224,7 +224,7 @@ USER nonroot:nonroot
 ```
 
 - `GIT_SHA`는 40자 hex만 받는다. 비어 있거나 다른 값이면 빌드가 실패한다. "SHA 없는 이미지"와 "build-arg에 다른 값이 섞이는 것"을 함께 막는다.
-- `GOTOOLCHAIN=local`: 빌더가 다른 툴체인을 내려받지 않게 해서, 빌드 버전이 빌더 이미지의 `go1.27.3`과 같음을 보장한다.
+- `GOTOOLCHAIN=local`: 빌더가 다른 툴체인을 내려받지 않게 해서, 빌드 버전이 빌더 이미지의 `go1.27.4`와 같음을 보장한다.
 - `ENTRYPOINT`는 두지 않는다. Manifest `command: [agent]`/`[hub]`로 고른다(ADR-001 D2). distroless의 `PATH`에 `/usr/local/bin`이 있다.
 - 최종 스테이지에는 `RUN`이 없으므로 arm64 대상이라도 QEMU가 필요 없다.
 - 빌더 배포판은 Q3에서 실제로 있는 태그로 정한다. 둘 다 있으면 `-bookworm`(최종 이미지 debian12와 표기 일치. 정적 바이너리라 동작 차이는 없음).
@@ -263,7 +263,7 @@ AC8 — ADR-010 Verification 대응 (P = 머지 전, H = 머지 후, 아래 Test
 
 | 행 | 통과 기준 (ADR-010) | 판정 주체 | 근거 단계 |
 |---|---|---|---|
-| Go 버전 | 빌더 `go1.27.3`, `go.mod` `go 1.27` | 사람(빌더 로그), AI(`go.mod`) | P2·H2, A1 |
+| Go 버전 | 빌더 `go1.27.4`, `go.mod` `go 1.27` | 사람(빌더 로그), AI(`go.mod`) | P2·H2, A1 |
 | 바이너리 속성 | `CGO_ENABLED=0`, `GOARCH=arm64`, `-trimpath` | AI(작업 공간), 사람(이미지에서 꺼낸 바이너리) | A4, P3·H4 |
 | 이미지 플랫폼 | `linux/arm64`만 있음 → 이 Task의 판정: **실행 가능한 플랫폼 manifest가 `linux/arm64` 하나**. attestation manifest(`unknown/unknown`, `vnd.docker.reference.type=attestation-manifest`)는 플랫폼으로 세지 않는다(Q4에서 ADR-010 문구 정리) | 사람 | P3(로컬 이미지), H3(레지스트리 index) |
 | 이미지 내용 | 바이너리 2개와 distroless 기본 파일뿐. `.go`·`.git`·`.env`·`*.key` 없음 | 사람 | P3·H4 |
@@ -276,13 +276,13 @@ AC8 — ADR-010 Verification 대응 (P = 머지 전, H = 머지 후, 아래 Test
 
 ## Test Plan
 
-> Go 패치 버전은 ADR-010 D1을 따른다. Q4 결정으로 ADR-010이 바뀌면 이 문서의 `1.27.3` 표기(A0, H0, Dockerfile, AC8)를 함께 바꾼다.
+> Go 패치 버전은 ADR-010 D1을 따른다(현재 `go1.27.4`). ADR-010이 다시 바뀌면 이 문서의 버전 표기(A0, H0, Dockerfile, AC8, Q2, `/diag` 예시)를 함께 바꾼다.
 
 ### A. AI가 실행 (클라우드 작업 공간, linux/amd64)
 
 | 단계 | 내용 |
 |---|---|
-| A0 | **툴체인 확보**: `go version`이 `go1.27.3`인지 확인. 현재 작업 공간은 go1.24.7이고 `proxy.golang.org`가 막혀 있다(2026-11-11 확인, egress 403). 확보 방법은 Q2. `go version`, `go env GOROOT GOVERSION`과 확보 방식을 기록한다. 소스 빌드라면 부트스트랩 툴체인 버전(`go1.24.7`)과 소스 태그 커밋도 기록한다. 표준 라이브러리만 쓰므로 모듈 다운로드는 필요 없다 |
+| A0 | **툴체인 확보**: `go version`이 `go1.27.4`인지 확인. 현재 작업 공간은 go1.24.7이고 `proxy.golang.org`가 막혀 있다(2026-11-11 확인, egress 403). 확보 방법은 Q2. `go version`, `go env GOROOT GOVERSION`과 확보 방식을 기록한다. 소스 빌드라면 부트스트랩 툴체인 버전(`go1.24.7`)과 소스 태그 커밋도 기록한다. 표준 라이브러리만 쓰므로 모듈 다운로드는 필요 없다 |
 | A1 | `go mod edit -json`으로 `Module.Path`·`Go: "1.27"`·`Toolchain` 없음 확인 |
 | A2 | `gofmt -l .`, `go vet ./...`, `go test ./...`, `go test -race ./...` (race는 작업 공간 기본 CGO·gcc로 실행) |
 | A3 | 단위 테스트 범위: `config`(기본값·env·플래그 우선순위·검증 실패·Summary 가림), `wire`(검증 표 테스트: 필드 규칙, `agent_id`·`agent_version` 길이·문자 제한, `samples` 키 무시), `collector`(200/400/413/415/503, 현재 boot 판정 표의 여섯 행과 응답 `result`, 미래 `boot_started_at`·`agent_time` 거부와 선점 시도 거부, `max-agents` 초과 503, `agent-expiry` 만료 항목만 비움, `boot-takeover-after` 교체(정상 주기에서는 교체 안 됨·선점 후 공격 중지 시 회복), 시계는 함수 주입으로 테스트, 병렬 POST를 `-race`로), `agent`(httptest 서버로 `applied`→`connected`, `stale_seq`·`stale_boot`→`not_applied`이고 `last_success_at` 유지, 500·연결 실패→`disconnected`, 400→`rejected`, `*net.DNSError` 분류, query에 넣은 토큰이 `/diag`·로그에 없음, seq 증가, boot_id 형식, 요청이 겹치지 않음), `diag`(healthz/readyz 전환, diag JSON), `cmd/*`의 `run`(context 취소 → 제한 시간 안 nil 반환, 종료 중 `/readyz` 503, 종료 중 Hub `POST /v1/batches` 503) |
@@ -307,8 +307,8 @@ Linux 전용 코드가 없으므로 arm64에서 따로 테스트하지 않는다
 **H0 · Mac 터미널 — 베이스 이미지 확인 (구현 전, Q3)**
 
 ```bash
-docker buildx imagetools inspect golang:1.27.3-bookworm
-docker buildx imagetools inspect golang:1.27.3-trixie
+docker buildx imagetools inspect golang:1.27.4-bookworm
+docker buildx imagetools inspect golang:1.27.4-trixie
 docker buildx imagetools inspect gcr.io/distroless/static-debian12:nonroot
 ```
 
@@ -525,9 +525,9 @@ kubectl -n observer-dev delete pod t001-hub t001-agent    # 정리
 | # | 질문 | 권장안 | 이유 |
 |---|---|---|---|
 | Q1 | Heartbeat 스키마, 경로 `POST /v1/batches`, 응답 의미(200 = 수락, `result` = 반영 여부), 현재 boot 판정과 미래 시각 제한(30초)·교체(15초)·`max-agents`(16)·만료(60초)를 이대로 정해도 되는가? | 이대로 | ADR-001 D3 필드에 `boot_started_at`(현재 boot 판정)과 `agent_version`(버전 공존 확인)만 더했다. 샘플 없는 배치는 `samples` 키를 생략하고, TASK-002가 같은 버전에 필드를 추가한다. 200을 반영 여부와 분리해야 TASK-002 Ack 의미(ADR-001 D3)와 맞는다 |
-| Q2 | 클라우드 작업 공간에서 go1.27.3을 어떻게 확보하는가? `proxy.golang.org`가 막혀 있다 | (a) 사람이 claude.ai 설정(Capabilities)에서 `proxy.golang.org` 허용 → `GOTOOLCHAIN=go1.27.3`로 공식 배포본 사용. 안 되면 (b) GitHub `go1.27.3` 태그(커밋 `2aae1000ea1d4b28923b96db28acf4e3b99d6aff`, `git ls-remote`로 확인) 소스를 작업 공간의 go1.24.7로 부트스트랩 빌드 | (b)의 `go version`은 go1.27.3이지만 공식 배포 바이너리와 같은 파일은 아니므로 증거에 "소스 빌드"로 구분해 적는다. go1.24 계열로 부트스트랩할 수 있다는 점은 외부 검토 의견과 같지만 작업 공간에서 공식 문서를 열 수 없어, A0의 빌드 성공으로 확인한다. (c) go1.24.7로 테스트하는 방법은 `go 1.27` 지시어 때문에 쓸 수 없다. "Go 버전" 행의 최종 증거는 빌더 로그(P2·H2)다 |
+| Q2 | 클라우드 작업 공간에서 go1.27.4를 어떻게 확보하는가? `proxy.golang.org`가 막혀 있다 | (a) 사람이 claude.ai 설정(Capabilities)에서 `proxy.golang.org` 허용 → `GOTOOLCHAIN=go1.27.4`로 공식 배포본 사용. 안 되면 (b) GitHub `go1.27.4` 태그(커밋 `7b2881024c95a11ddb86663a616340aa3a88b67f`, `git ls-remote`로 확인) 소스를 작업 공간의 go1.24.7로 부트스트랩 빌드 | (b)의 `go version`은 go1.27.4지만 공식 배포 바이너리와 같은 파일은 아니므로 증거에 "소스 빌드"로 구분해 적는다. go1.24 계열로 부트스트랩할 수 있다는 점은 외부 검토 의견과 같지만 작업 공간에서 공식 문서를 열 수 없어, A0의 빌드 성공으로 확인한다. (c) go1.24.7로 테스트하는 방법은 `go 1.27` 지시어 때문에 쓸 수 없다. "Go 버전" 행의 최종 증거는 빌더 로그(P2·H2)다 |
 | Q3 | H0 출력 전체를 줄 수 있는가? | H0 실행 후 전체 출력 전달 | 작업 공간에서 Docker Hub·gcr.io에 접근할 수 없어 AI가 태그 존재(ADR-010 가정), 플랫폼, digest를 확인할 수 없다 |
-| Q4 | **go1.27.4**(2026-11-10, 표준 라이브러리·툴체인 보안 수정 릴리스. 수정 목록은 [Go 릴리스 기록](https://go.dev/doc/devel/release) 참고)를 첫 공개 이미지 전에 반영하는가? | **반영한다.** 먼저 별도 `docs/` 브랜치에서 ADR-010 D1·Verification과 CLAUDE.md의 버전 값을 고쳐 사람이 승인하고(같은 개정에서 Verification "이미지 플랫폼"을 "실행 가능한 플랫폼은 `linux/arm64` 하나, attestation manifest 제외"로 정리), 그 뒤 이 Task의 `1.27.3` 표기(A0, H0, Dockerfile, AC8)를 1.27.4로 바꾼다 | 이 프로젝트는 `net/http` 서버를 공개 이미지로 내보내므로, 알려진 보안 수정이 빠진 툴체인으로 첫 이미지를 만들 이유가 작다. `go.mod`는 `go 1.27` 그대로라 코드 영향은 없다. 다만 Task만 바꾸면 Accepted ADR과 어긋나므로 ADR·정책 문서를 먼저 고친다. 이 세션은 ADR·CLAUDE.md를 고치지 않으며, 사람이 지시하면 별도 브랜치로 진행한다 |
+| Q4 | **go1.27.4**(2026-11-10, 표준 라이브러리·툴체인 보안 수정 릴리스. 수정 목록은 [Go 릴리스 기록](https://go.dev/doc/devel/release) 참고)를 첫 공개 이미지 전에 반영하는가? | **결정·반영 완료 (2026-11-11, Human).** ADR-010 D1·Verification("Go 버전", "이미지 플랫폼")과 CLAUDE.md 개정을 PR #16(머지 커밋 `a078d7b`)으로 머지했고, 이 문서의 버전 표기를 1.27.4로 맞췄다 | 이 프로젝트는 `net/http` 서버를 공개 이미지로 내보내므로, 알려진 보안 수정이 빠진 툴체인으로 첫 이미지를 만들 이유가 작다. `go.mod`는 `go 1.27` 그대로라 코드 영향은 없다. 다만 Task만 바꾸면 Accepted ADR과 어긋나므로 ADR·정책 문서를 먼저 고친다. 이 세션은 ADR·CLAUDE.md를 고치지 않으며, 사람이 지시하면 별도 브랜치로 진행한다 |
 | Q5 | 사람 검증을 머지 전(P: 로컬 빌드·검사)과 머지 후(H: 공개 Push·Pull·실행)로 나누고, 구현 PR의 머지 승인을 Push 승인과 따로 받는가? | 나눈다 | 머지 후에만 검증하면 Dockerfile과 이미지 구성이 검증 없이 `main`에 들어간다. P 단계는 공개 게시 없이 Mac에서만 하므로 외부 영향이 없다 |
 | Q6 | 인증 없는 수신 경로의 남는 위험(위 "남는 위험": 공격이 계속되는 동안 boot 선점·장애 은폐·표 점유가 지속)을 수용하는가? | **수용하되 범위를 제한한다.** 이 Task 결과물은 `observer-dev` 테스트 Pod로만 실행하고, `observer-system` 배포와 E1~E5 실험 전에 송신자 확인(인증·NetworkPolicy) Task를 둔다 | 인증 방식은 ADR-008(권한)·Playbook §8(NetworkPolicy)과 함께 정해야 하는 새 기술 결정이라 이 Task에서 정하지 않는다. 테스트 Pod는 수 분만 띄우고 지우므로 노출 시간이 짧다 |
 
