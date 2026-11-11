@@ -5,7 +5,7 @@
 
 | ID | 제목 | 상태 | 관련 ADR | 파일 |
 |---|---|---|---|---|
-| — | (등록된 Task 없음) | | | |
+| TASK-001 | Go 모듈·바이너리 골격과 빌드·이미지 경로 1회 통과 | DRAFT | ADR-001, ADR-010 | [active/TASK-001-go-skeleton.md](active/TASK-001-go-skeleton.md) |
 
 ## 파일 규칙
 
