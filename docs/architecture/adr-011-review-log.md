@@ -33,6 +33,7 @@
 | 11-10 | 선택지 비교·ADR 반영 (AI) | 선택지 A·B를 L1~L3 원문과 대조, 사실·가정 구분, D2~D5 검토 의견을 ADR-011 본문에 반영(D0 추가, 흐름 키 교정 등). ADR은 `Proposed` 유지(§8) |
 | 11-11 | 문서 불일치 보정 (사람 검토 → AI 반영) | V1·V2b·V8·D0 표기, 후보 키·연결 식별, KEP 인용, 덤프 누락 표현을 보정. 출발 노드 규칙 제안(§9) |
 | 11-11 | 출발 노드 정책 보완 (사람 검토 → AI 검증·반영) | 분류 우선순위(Pod 출발 → 외부 NodePort), NodePort 판정, Pod의 NodePort 호출 예외, 남는 위험. "채택 권고, 전제 검증 대기"로 기록(§10) |
+| 11-11 | 실측 5차: V14·V12·V1 (다른 AI 세션 실행, 사람 전달) | V14는 관찰만(root 필수 여부 미결), V12 시험한 NodePort 1건 확인, V1 미확인. 결과 반영과 검토 의견, 사람 결정(§11) |
 
 ## 3. 실측 결과와 쟁점
 
@@ -284,4 +285,44 @@ ESTABLISHED src=10.42.1.26 dst=10.42.0.25 sport=45870 dport=8080 src=10.42.0.25 
 | DR-42 | Pod의 NodePort 호출은 Pod 출발로 분류하고 외부 규칙은 외부 출발지에만 | 타당. 우선순위가 없으면 같은 연결이 Pod 출발·외부 진입 양쪽에 걸려 이중 Edge가 됨. 보완 1: 다른 노드 IP:NodePort를 부르면 출발 노드에서는 DNAT 전이라 백엔드가 안 보일 것으로 봄(추론) → `Pod → Service`(백엔드 미상)로 표시. 보완 2: 기존 D2의 `10.42.N.0` 출발 = 외부 진입 규칙은 받은 노드 항목과 같은 연결을 한 번 더 세게 되므로 Edge 생성에서 뺌 | 타당 + 두 가지 보완 | ADR D2 1번·3번, 외부 진입 표시, V12 (c) |
 | DR-43 | 남는 위험: 출발 노드 항목이 없으면 누락. 보고서에 명시 | 타당. 추가로 출발 노드의 수집기가 멈춘 경우도 같은 누락이 생김. 이를 Edge `IDLE`(트래픽 없음)과 구분하지 않으면 화면이 "통신 없음"으로 오해됨 | 타당 + "수집 중단" 표시 추가 | ADR D2 남는 위험, Consequences |
 | DR-44 | "채택 권고, 전제 검증 대기"로 기록 | 타당. 전제(출발 노드에 항목이 생김)는 노드 사이 Pod 호출만 실측됨 | 그대로 기록. V1·V12 통과 후 사람이 확정 | ADR D2, 승인할 항목 2 |
+
+## 11. 실측 5차 반영과 검토 (2026-11-11)
+
+다른 AI 세션이 실행하고 사람이 전달한 결과다. 이 세션은 결과를 반영·검토만 했고 클러스터에 접근하지 않았다.
+
+### 11.1 결과 (관찰)
+
+```text
+# V14: 공통 hostNetwork, drop ALL + add NET_ADMIN, allowPrivilegeEscalation false,
+#      readOnlyRootFilesystem, seccomp RuntimeDefault, 토큰 미마운트, netshoot, conntrack -L -p tcp
+adr011-v14-root     (runAsUser 0)                       Completed  master-3  "203 flow entries have been shown."
+adr011-v14-nonroot  (runAsUser 65532, runAsNonRoot)     Error      master-2  "must be root or get CAP_NET_ADMIN capability"
+
+# V12: Mac → master-1 NodePort 30349, HTTP 200
+master-1  orig 192.168.64.1:49001 -> 192.168.64.11:30349   reply 10.42.1.26:8080 -> 10.42.0.0:49272
+master-2  orig 10.42.0.0:49272   -> 10.42.1.26:8080       reply 10.42.1.26:8080 -> 10.42.0.0:49272
+
+# V1: master-3에서 checkoutservice의 같은 노드 호출 흐름 확인 안 됨(주문 트래픽 없이 조회)
+```
+
+### 11.2 해석과 상태
+
+| 항목 | 상태 | 해석 | 확대 해석 금지 |
+|---|---|---|---|
+| V14 | ⏳ 관찰만 | 사실: UID 0 + `NET_ADMIN`(나머지 제거) Pod는 덤프 성공, 시험한 비루트 Pod는 conntrack 명령 실패. `CapEff`를 기록하지 않아 비루트 Pod에서 `NET_ADMIN`이 유효 권한으로 적용됐는지 모름 | root 필수라고 결론 내리지 않음. 다른 Kubernetes·런타임에 일반화하지 않음 |
+| V12 | ✅ (부분) 시험한 NodePort 사례 1건 | 받은 노드 orig tuple에 외부 클라이언트 주소가 남음(출발 노드 정책의 외부 진입 규칙 근거). 두 노드 reply tuple이 같음. SNAT로 출발지 포트도 바뀜 | 모든 경로에서 reply tuple이 같다는 뜻이 아님. (a)·(c) 미시험 |
+| V1 | ⏳ 미확인 | 조회 시점에 같은 노드 호출 트래픽이 없었음 | 통과로 처리하지 않음 |
+
+### 11.3 쟁점별 기록
+
+| ID | 대상 | 발견 | 근거 | 결론 | 반영 위치 |
+|---|---|---|---|---|---|
+| DR-45 | D5 실행 UID | 시험한 비루트 Pod 실패, UID 0 Pod 성공. 처음 반영본(이 세션)은 "UID 0 확정"으로 적었으나 사람이 과하다고 지적: `CapEff` 미기록이라 비루트에서 권한이 실제로 적용됐는지 모름 | V14, 사람 검토 | **실행 UID는 미결**(잠정 후보 0). UID 0 조건에서 `NET_ADMIN` 외 Capability가 필요 없다는 점만 관찰로 기록. 같은 노드·실제 이미지·`CapEff`·RO rootfs 재시험 후 결정 | ADR D0 보안, D5, Security, V14 |
+| DR-46 | 잔여 위험 표현 | 전달 보고서는 위험을 "노드 conntrack 흐름을 읽을 수 있음"으로 적었으나, `NET_ADMIN`은 읽기 권한이 아님 | D5 잔여 위험, 사람 검토(강화 요청) | 서술 강화: `NET_ADMIN`은 노드 네트워크 설정 변경 권한(규칙·라우팅·인터페이스·conntrack), 결과는 노드 전체 네트워크 장애·경로 변경·정책 우회. UID 0을 쓰게 되면 user namespace를 못 쓰므로 컨테이너 root = 노드 root UID이고, 탈출 시 노드 root로 이어질 수 있음을 추가 | ADR D5 잔여 위험 |
+| DR-47 | V14 시험 설계 | 두 Pod가 다른 노드(master-3·master-2)에서 실행됨. 노드 커널 패치 버전이 다름(`6.8.0-147` / `6.8.0-138`, 기준선). `CapEff`와 RO rootfs의 sysctl 읽기는 기록되지 않음 | 전달 결과, 기준선 | 현재 결과는 관찰 사실로만 남김. 재시험(사람 실행): 수집기 실제 이미지, 같은 노드(`nodeName` 고정), UID 0·비루트 각각 `id`·`CapEff`·`CapPrm`·`CapBnd`·덤프·RO rootfs sysctl 읽기 기록 | ADR V14 |
+| DR-48 | D2 출발 노드 정책 1번 규칙 (사람 동의) | **규칙 결함 발견**: Pod 대역 소속으로 판정하면 `.0`(flannel)·`.1`(`cni0`) 주소가 Pod 대역 안에 있어 kubelet Probe·노드 프로세스 연결이 "Pod 출발"로 잘못 분류됨. 기존 3번 "그 밖" 제외는 1번보다 뒤라 효과가 없음 | V12의 `10.42.0.0` 출발지, DR-5의 `10.42.0.1` | 0번 "먼저 제외" 단계를 추가하고, 1번은 Hub Pod 캐시의 실제 Pod IP(hostNetwork 제외)로 판정. 예외·주소 변경 테스트를 V10에 추가(같은 서브넷 외부 클라이언트, hostNetwork Pod, Pod IP 재사용, 노드 주소 변경, Pod의 NodePort 호출) | ADR D2, V10 |
+| DR-49 | D2 외부 진입 판정 (사람 동의) | 외부 클라이언트(Mac `192.168.64.1`)가 노드와 같은 서브넷에 있음. "노드 대역 밖"을 서브넷으로 판정하면 외부 진입을 놓침 | V12 | 노드 IP는 Node 객체 주소 목록으로 판정 | ADR D2 2번 |
+| DR-50 | V1 확인 방법 | 기준선 배치상 같은 노드 호출은 checkout(master-3) → productcatalog·shipping·email뿐. 주문 트래픽이 있어야 생김 | 기준선 Pod 배치 | V1은 D6 트래픽 결정과 묶어 재시도 | ADR V1, D6 |
+| DR-51 | **절차 (Playbook 준수)** | 전달 보고에 따르면 시험한 AI 세션이 노드 SSH(일회용 공개키를 원격 `authorized_keys`에 추가·제거)와 Pod 생성·삭제를 직접 했다. CLAUDE.md·Playbook은 AI의 노드 SSH, 클러스터·노드 변경, AI 전용 ServiceAccount 준비 전 직접 접근을 금지한다(§7, §7.4, §7.5) | 전달 보고 "정리 상태" | 결과는 기록하되 절차 위반으로 남긴다. **사람 결정(2026-11-11)**: 클러스터 시험은 사람이 실행하고 출력을 전달한다. AI의 노드 SSH를 허용하는 Playbook 개정은 하지 않는다 | 이 로그 |
+| DR-52 | (새 발견) `default` Namespace의 PSA | `hostNetwork` + `NET_ADMIN` + `runAsUser: 0` Pod가 `default`에서 서버 측 dry-run과 실제 생성을 통과함. `default`(Online Boutique 위치)에 PSA `baseline` 이상이 강제되지 않는다는 뜻 | V14 생성 결과 | ADR-008(권한)과 Playbook §7.1 Namespace 정책 검토 항목으로 넘김(사람 동의). 주의: 수집기는 hostNetwork·`NET_ADMIN` 때문에 `restricted`·`baseline`과 충돌하므로 전용 Namespace에 격리하고 필요한 예외만 허용하는 정책을 따로 설계한다. `default`에 정책을 바로 적용할지는 Online Boutique 영향과 함께 ADR-008에서 정한다 | ADR-008 입력 |
 
