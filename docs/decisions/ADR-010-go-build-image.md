@@ -30,16 +30,16 @@ ADR-001 D2는 `cmd/agent`·`cmd/hub` 두 바이너리와 단일 이미지를 정
 
 권장안 (Proposed — 사람이 `Accepted`로 바꾸기 전에는 구현 근거로 쓰지 않는다)
 
-### D1. Go 버전: 안정 지원 버전 패치 1.27.3으로 고정
+### D1. Go 버전: 안정 지원 버전 패치 1.27.4로 고정
 
-- 빌드에 쓰는 정확한 버전은 **`go1.27.3`**이다. 현재 지원되는 메이저는 1.27과 1.26이고, 1.27 계열 최신 패치는 go1.27.3(2026-10-19)이다([Release History](https://go.dev/doc/devel/release)).
+- 빌드에 쓰는 정확한 버전은 **`go1.27.4`**이다. 현재 지원되는 메이저는 1.27과 1.26이고, 1.27 계열 최신 패치는 go1.27.4(2026-11-10, 표준 라이브러리·툴체인 보안 수정)다([Release History](https://go.dev/doc/devel/release)). 승인 당시(2026-11-10) 값은 go1.27.3이었고, 아래 "보안 패치" 규칙에 따라 올렸다(아래 "변경 이력").
 - 버전 표기는 아래처럼 나눈다.
 
 | 위치 | 표기 | 의미 |
 |---|---|---|
 | `go.mod`의 `go` 지시어 | `go 1.27` | 이 모듈이 요구하는 최소 언어 버전. 패치 번호는 쓰지 않는다 |
-| 빌더 이미지 | `golang:1.27.3-<배포판>` + digest 고정 | 실제 빌드에 쓰는 정확한 툴체인. 태그 이름은 TASK-001에서 확인한다(**가정**: Docker Hub 공식 `golang` 이미지에 이 태그가 있음) |
-| Mac 로컬 | `go1.27.3` | 단위 테스트용. 빌더와 같은 버전 |
+| 빌더 이미지 | `golang:1.27.4-<배포판>` + digest 고정 | 실제 빌드에 쓰는 정확한 툴체인. 태그 이름은 TASK-001에서 확인한다(**가정**: Docker Hub 공식 `golang` 이미지에 이 태그가 있음) |
+| Mac 로컬 | `go1.27.4` | 단위 테스트용. 빌더와 같은 버전 |
 
 - 보안 패치가 나오면 빌더 이미지와 로컬 버전만 올린다. `go.mod`의 `go 1.27`은 바꾸지 않는다.
 
@@ -114,9 +114,9 @@ ADR-001 D2는 `cmd/agent`·`cmd/hub` 두 바이너리와 단일 이미지를 정
 
 | 검증 | 방법 | 통과 기준 |
 |---|---|---|
-| Go 버전 | 빌더 스테이지 `go version`, `go.mod` 확인 | 빌더는 `go1.27.3`, `go.mod`는 `go 1.27` |
+| Go 버전 | 빌더 스테이지 `go version`, `go.mod` 확인 | 빌더는 `go1.27.4`, `go.mod`는 `go 1.27` |
 | 바이너리 속성 | `go version -m <binary>` | `CGO_ENABLED=0`, `GOARCH=arm64`, `-trimpath` |
-| 이미지 플랫폼 | `docker buildx imagetools inspect docker.io/leeon3345/k3s-ha-observer:sha-<SHA>` | `linux/arm64`만 있음 |
+| 이미지 플랫폼 | `docker buildx imagetools inspect docker.io/leeon3345/k3s-ha-observer:sha-<SHA>` | 실행 가능한 플랫폼 manifest가 `linux/arm64` 하나뿐. buildx attestation manifest(`unknown/unknown`, 주석 `vnd.docker.reference.type=attestation-manifest`)는 실행 대상이 아니므로 세지 않는다([attestation storage](https://docs.docker.com/build/metadata/attestations/attestation-storage/)). provenance는 기본 `mode=min`(build-arg 값 미포함)을 쓰고 `mode=max`는 쓰지 않는다 |
 | 이미지 내용 | `docker save` 결과의 파일 목록 | 바이너리 2개와 distroless 기본 파일뿐. `.go`·`.git`·`.env`·`*.key` 없음 |
 | CA 묶음 | `docker save` 결과의 파일 목록 | `/etc/ssl/certs/ca-certificates.crt`가 있음(외부 DB TLS 검증용, ADR-007) |
 | 이미지 메타데이터 | `docker history --no-trunc`, `docker image inspect`(Env·build-arg) | 자격 증명·토큰 값 없음. build-arg는 `GIT_SHA`뿐 |
@@ -141,6 +141,16 @@ ADR-001 D2는 `cmd/agent`·`cmd/hub` 두 바이너리와 단일 이미지를 정
 2. 3GB VM 3대·ARM64 환경에서 실제로 실패할 지점은? (예: E5 재스케줄 시 새 노드에 이미지 캐시가 없는 경우, Docker Hub 익명 Pull 제한, 런타임이 `--target`을 지원하지 않는 경우)
 3. 권장안보다 더 단순한 대안은? (예: scratch, 노드별 `ctr import`, 디버그 변형 이미지 없이 2단계까지만 운영)
 4. 확인되지 않았는데 사실처럼 쓴 주장은? (예: `golang:1.27.3` 태그가 있다는 가정, SA `ca.crt`로 kubelet 인증서를 검증할 수 있다는 가정)
+
+## 변경 이력
+
+| 날짜 | 변경 | 근거 |
+|---|---|---|
+| 2026-11-11 | D1 빌드 툴체인 go1.27.3 → **go1.27.4** (빌더 이미지·Mac 로컬·Verification "Go 버전"). `go.mod`의 `go 1.27`은 그대로 | D1 "보안 패치가 나오면 빌더 이미지와 로컬 버전만 올린다". go1.27.4는 2026-11-10 보안 릴리스(Go 보안 사전 공지, `golang/go` 태그 `go1.27.4` = `7b2881024c95a11ddb86663a616340aa3a88b67f`). 첫 공개 이미지를 알려진 보안 수정이 빠진 툴체인으로 만들지 않기 위함(TASK-001 Q4) |
+| 2026-11-11 | Verification "이미지 플랫폼" 통과 기준을 "실행 가능한 플랫폼은 `linux/arm64` 하나, attestation manifest 제외"로 명확히 함 | buildx는 Push 시 기본으로 provenance attestation을 index에 붙인다. 원래 문구("`linux/arm64`만 있음")를 문자 그대로 읽으면 attestation을 끄라는 뜻이 되지만, 이 ADR의 의도는 amd64 등 다른 실행 플랫폼을 만들지 않는 것이다(D3) |
+
+- 상태(`Accepted (2026-11-10, Human)`)는 바꾸지 않는다. 결정(D1~D5)의 내용은 그대로이고, D1이 정한 갱신 규칙을 적용한 것과 검증 문구 정리다.
+- "승인할 항목"과 "교차 검증 질문"의 `1.27.3`은 승인 당시 기록이므로 고치지 않는다.
 
 ## References
 

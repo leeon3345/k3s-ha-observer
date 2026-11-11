@@ -19,7 +19,7 @@
 
 | 항목 | 메모 |
 |---|---|
-| ~~개발 언어~~ | **결정됨**: Go 1.27.3 ([ADR-010](../decisions/ADR-010-go-build-image.md) D1). Go 기준은 CLAUDE.md로 이동 |
+| ~~개발 언어~~ | **결정됨**: Go, 빌드 툴체인 go1.27.4 ([ADR-010](../decisions/ADR-010-go-build-image.md) D1). Go 기준은 CLAUDE.md로 이동 |
 | ~~Go Module 경로와 `go.mod` 생성 시점~~ | **결정됨**: `github.com/leeon3345/k3s-ha-observer`, `go.mod`는 TASK-001 (ADR-010 D2) |
 | 구성 요소의 실행 단위와 배포 구조 | **일부 결정**: `cmd/agent`·`cmd/hub` 두 바이너리, 단일 이미지(ADR-001 D2, ADR-010 D2). `internal/` 세부 구조는 TASK-001, Agent 권한·배포 위치는 ADR-008 |
 | ~~Agent ↔ Collector 데이터 전송 방식~~ | **결정됨**: Agent → Hub HTTP POST 배치 ([ADR-001](../decisions/ADR-001-observer-architecture.md) D3) |
