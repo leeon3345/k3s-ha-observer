@@ -43,7 +43,7 @@ Playbook 전체를 읽지 말고, 작업에 필요한 섹션만 읽는다(§0, �
 
 ## 개발 언어와 Go 기준 (ADR-010 Accepted)
 
-- 언어는 Go다. 빌드 툴체인 `go1.27.3`, `go.mod`는 `go 1.27`, Module 경로 `github.com/leeon3345/k3s-ha-observer`. ([ADR-010](docs/decisions/ADR-010-go-build-image.md) D1·D2)
+- 언어는 Go다. 빌드 툴체인 `go1.27.4`, `go.mod`는 `go 1.27`, Module 경로 `github.com/leeon3345/k3s-ha-observer`. ([ADR-010](docs/decisions/ADR-010-go-build-image.md) D1·D2)
 - 실행 단위는 `cmd/agent`·`cmd/hub` 두 바이너리와 공통 `internal/`, 단일 이미지다. 이 밖으로 나누려면 ADR로 올린다. ([ADR-001](docs/decisions/ADR-001-observer-architecture.md) D2)
 - 빌드는 `CGO_ENABLED=0`, `linux/arm64`, distroless `static-debian12:nonroot`. 이미지와 build-arg·ENV에 자격 증명을 넣지 않는다. (ADR-010 D3~D5)
 - Go 코드, `go.mod`, 패키지 구조는 `APPROVED` Task 안에서만 만든다. `go.mod`는 TASK-001에서 생성한다. (§4)
