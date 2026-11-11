@@ -1,6 +1,6 @@
 # TASK-001: Go 모듈·바이너리 골격과 빌드·이미지 경로 1회 통과
 
-- Status: APPROVED (2026-11-11, Human)
+- Status: IN_PROGRESS (APPROVED 2026-11-11, Human)
 - Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1·D2·D3 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) 전체 (Accepted), [adr-010-review-log.md](../../architecture/adr-010-review-log.md) DR-6
 - Date: 2026-11-11
 - Branch: `task/001-go-skeleton`
