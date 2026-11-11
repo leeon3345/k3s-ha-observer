@@ -1,0 +1,144 @@
+// Command agent is the per-node Agent process: it sends a heartbeat to the Hub
+// on a fixed interval and serves the shared health and diagnostic endpoints.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/leeon3345/k3s-ha-observer/internal/agent"
+	"github.com/leeon3345/k3s-ha-observer/internal/buildinfo"
+	"github.com/leeon3345/k3s-ha-observer/internal/config"
+	"github.com/leeon3345/k3s-ha-observer/internal/diag"
+	"github.com/leeon3345/k3s-ha-observer/internal/wire"
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+
+	if err := run(ctx, os.Args[1:], os.Getenv, os.Stdout); err != nil {
+		fmt.Fprintf(os.Stderr, "agent: %v\n", err)
+		os.Exit(exitCode(err))
+	}
+}
+
+// exitCode maps a run failure to a process exit code: 2 for a configuration
+// error, 1 for anything else including a shutdown that ran out of time
+// (TASK-001 Scope 4 and 7).
+func exitCode(err error) int {
+	if errors.Is(err, config.ErrInvalid) {
+		return 2
+	}
+	return 1
+}
+
+func run(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
+	cfg, err := config.LoadAgent(args, getenv)
+	if err != nil {
+		return err
+	}
+
+	handler := diag.NewLogHandler(stdout, cfg.LogLevel)
+	log := slog.New(handler).With("component", "agent")
+
+	bootID, err := wire.NewBootID()
+	if err != nil {
+		return fmt.Errorf("generate boot id: %w", err)
+	}
+	startedAt := time.Now().UTC()
+	summary := cfg.Summary()
+	log.Info("starting",
+		"version", buildinfo.Version,
+		"git_sha", buildinfo.GitSHA,
+		"go_version", buildinfo.GoVersion(),
+		"boot_id", bootID,
+		"config", summary,
+	)
+
+	sender, err := agent.New(agent.Options{
+		HubURL:        cfg.HubURL,
+		AgentID:       cfg.NodeName,
+		BootID:        bootID,
+		BootStartedAt: startedAt,
+		AgentVersion:  buildinfo.Version,
+		Interval:      cfg.Interval,
+		Timeout:       cfg.HubTimeout,
+		Now:           time.Now,
+		Logger:        log,
+		Client:        &http.Client{Timeout: cfg.HubTimeout},
+	})
+	if err != nil {
+		return fmt.Errorf("%w: %v", config.ErrInvalid, err)
+	}
+
+	ready := diag.NewReadiness()
+	mux := http.NewServeMux()
+	diag.Register(mux, diag.Options{
+		Component: "agent",
+		StartedAt: startedAt,
+		BootID:    bootID,
+		Config:    summary,
+		Readiness: ready,
+		Extra: func() map[string]any {
+			return map[string]any{"hub": sender.Status().View()}
+		},
+	})
+
+	ln, err := net.Listen("tcp", cfg.ListenAddr)
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", cfg.ListenAddr, err)
+	}
+	srv := &http.Server{
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	senderDone := make(chan struct{})
+	go func() {
+		defer close(senderDone)
+		sender.Run(ctx)
+	}()
+
+	ready.Set(true)
+	// The bound address is logged because -listen may name port 0.
+	log.Info("listening", "addr", ln.Addr().String())
+
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- srv.Serve(ln) }()
+
+	select {
+	case err := <-serveErr:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("serve: %w", err)
+		}
+	case <-ctx.Done():
+	}
+
+	// Shutdown order from TASK-001 Scope 7: fail readiness first, then drain
+	// the server and the sender within the timeout.
+	log.Info("shutting down", "timeout", cfg.ShutdownTimeout.String())
+	ready.Set(false)
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("shutdown did not finish within %s: %w", cfg.ShutdownTimeout, err)
+	}
+	select {
+	case <-senderDone:
+	case <-shutdownCtx.Done():
+		return fmt.Errorf("sender did not stop within %s", cfg.ShutdownTimeout)
+	}
+	log.Info("stopped")
+	return nil
+}

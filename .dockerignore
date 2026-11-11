@@ -1,0 +1,16 @@
+# Allow-list: everything is excluded first, then only the build inputs are
+# added back. ADR-010 D5 names .git, docs/, .env*, keys and kubeconfig as
+# things that must stay out of the build context; the leading "*" removes all
+# of them, and a new file cannot be forgotten.
+*
+!go.mod
+!go.sum
+!cmd/**
+!internal/**
+
+# Re-exclude secrets even if one is ever placed inside an allowed directory.
+**/.env*
+**/*.key
+**/*.pem
+**/kubeconfig*
+**/*.kubeconfig
