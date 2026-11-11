@@ -6,7 +6,7 @@
 - Branch: `task/001-go-skeleton`
 
 > `APPROVED` 전에는 Go 코드, `go.mod`, 패키지 구조를 만들지 않는다(Playbook §4). 이 문서는 설계 초안이다.
-> 아래 **"승인 전 확인할 질문"**(Q1~Q5)에 답이 나와야 `APPROVED`로 넘길 수 있다. 외부 리뷰 반영 내역은 맨 끝 "검토 반영 기록"에 있다.
+> 아래 **"승인 전 확인할 질문"**(Q1~Q6)에 답이 나와야 `APPROVED`로 넘길 수 있다. **선행 조건**: Q4를 반영한다면 ADR-010·CLAUDE.md 개정 PR이 먼저 머지되고, 이 문서의 Go 버전 표기를 그에 맞춘 뒤 `APPROVED`로 넘긴다(현재 본문 표기 `1.27.3`은 Accepted된 ADR-010을 따른 값이다). 외부 리뷰 반영 내역은 맨 끝 "검토 반영 기록"에 있다.
 
 ## Objective
 
@@ -84,7 +84,9 @@ internal/collector/      Hub 수신 핸들러(POST /v1/batches), Agent별 마지
 | `OBSERVER_HUB_TIMEOUT` | `-hub-timeout` | `3s` | Agent | 아님 | interval보다 작아야 함(검증) |
 | `OBSERVER_MAX_BODY_BYTES` | `-max-body-bytes` | `65536` | Hub | 아님 | 초과 시 413 |
 | `OBSERVER_MAX_CLOCK_SKEW` | `-max-clock-skew` | `30s` | Hub | 아님 | `boot_started_at`·`agent_time`이 Hub `recv_time`보다 이만큼 넘게 미래면 400 |
-| `OBSERVER_MAX_AGENTS` | `-max-agents` | `16` | Hub | 아님 | Agent 표 항목 상한(노드 3대 기준 여유). 초과한 새 `agent_id`는 503 |
+| `OBSERVER_MAX_AGENTS` | `-max-agents` | `16` | Hub | 아님 | Agent 표 항목 상한(노드 3대 기준 여유). 아래 만료 규칙으로도 자리가 없으면 새 `agent_id`는 503 |
+| `OBSERVER_BOOT_TAKEOVER_AFTER` | `-boot-takeover-after` | `15s` | Hub | 아님 | 현재 boot가 이 시간 동안 `applied`를 받지 못하면 다른 boot가 시작 시각과 관계없이 교체할 수 있다(Agent 주기 5초 × 3) |
+| `OBSERVER_AGENT_EXPIRY` | `-agent-expiry` | `60s` | Hub | 아님 | 표가 가득 찼을 때, 이 시간 넘게 수신이 없는 가장 오래된 항목을 비우고 새 `agent_id`를 넣는다 |
 
 설정 요약(Summary) 규칙
 
@@ -171,17 +173,22 @@ internal/collector/      Hub 수신 핸들러(POST /v1/batches), Agent별 마지
 | 들어온 배치 | 응답 | 현재 상태 |
 |---|---|---|
 | 처음 보는 `agent_id`, 표에 자리 있음 | 200 `applied` | 새 항목. 이 boot가 현재 boot |
-| 처음 보는 `agent_id`, 표가 `max-agents`만큼 참 | 503 `agent_table_full` | 안 바뀜. 카운터 증가 |
+| 처음 보는 `agent_id`, 표가 가득 참, `agent-expiry`(60초) 넘게 수신 없는 항목 있음 | 200 `applied` | 가장 오래된 그 항목을 비우고 새 항목. `evicted` 카운터 증가 |
+| 처음 보는 `agent_id`, 표가 가득 참, 비울 항목 없음 | 503 `agent_table_full` | 안 바뀜. 카운터 증가 |
 | 현재 boot와 같은 `boot_id`, `seq` > 마지막 값 | 200 `applied` | 갱신 |
 | 현재 boot와 같은 `boot_id`, `seq` ≤ 마지막 값 | 200 `stale_seq` | 안 바뀜(ADR-001 D3 `lastAppliedSeq`의 최소 형태). 카운터 증가 |
 | 다른 `boot_id`, `boot_started_at`이 현재 boot보다 늦음 | 200 `applied` | 현재 boot 교체 |
-| 다른 `boot_id`, `boot_started_at`이 같거나 이른 | 200 `stale_boot` | 안 바뀜. 늦게 도착한 이전 프로세스의 배치가 새 프로세스 상태를 덮지 않는다. 카운터 증가 |
+| 다른 `boot_id`, `boot_started_at`이 같거나 이른, 현재 boot의 마지막 `applied`가 `boot-takeover-after`(15초) 이내 | 200 `stale_boot` | 안 바뀜. 늦게 도착한 이전 프로세스의 배치가 새 프로세스 상태를 덮지 않는다. 카운터 증가 |
+| 다른 `boot_id`, `boot_started_at`이 같거나 이른, 현재 boot의 마지막 `applied`가 15초보다 오래됨 | 200 `applied` | 현재 boot 교체. `takeover` 카운터 증가. 현재 boot가 더 이상 보내지 않으면 시작 시각이 이른 boot라도 넘겨받는다 |
 
-- 메모리 상한: `agent_id`마다 현재 boot **한 항목만** 둔다(이전 boot 목록을 쌓지 않음). 전체 항목 수는 `max-agents`로 제한한다. 항목 삭제(오래된 Agent 정리)는 이 Task에서 하지 않는다.
-- 미래 시각 제한의 이유: 인증이 없으므로 클러스터의 다른 Pod가 실제 노드 이름과 먼 미래의 `boot_started_at`을 보내 현재 boot를 차지할 수 있다. 그러면 정상 Agent의 배치가 계속 `stale_boot`이 된다. `recv_time + 30초`를 넘는 값을 거부하면, 이런 선점은 최대 30초 동안만 유효하다.
+- 메모리 상한: `agent_id`마다 현재 boot **한 항목만** 둔다(이전 boot 목록을 쌓지 않음). 전체 항목 수는 `max-agents`로 제한하고, 가득 찼을 때만 `agent-expiry`를 넘긴 항목을 비운다. 주기적인 정리 goroutine은 두지 않는다.
+- 교체 규칙(`boot-takeover-after`)은 정상 상황에서는 동작하지 않는다. 정상 Agent는 5초마다 `applied`를 받으므로, 늦게 도착한 이전 boot 배치는 계속 `stale_boot`이다. 현재 boot가 15초 넘게 조용할 때만 교체가 허용된다.
+- 미래 시각 제한의 효과는 **입력 범위 제한뿐이다.** 인증이 없으므로 클러스터의 다른 Pod가 실제 노드 이름으로 `boot_started_at = recv_time + 30초`(허용 범위 안)를 보내면, 그 시각은 정상 Agent의 현재 boot 시작 시각보다 늦어 현재 boot를 차지한다. 이후 정상 Agent의 배치는 `stale_boot`이 된다. 미래 시각 제한만으로는 이 상태가 끝나지 않는다.
+- 교체 규칙과 만료 규칙을 두면, 공격자가 **보내기를 멈춘 뒤** 15초(boot 선점)·60초(표 자리)가 지나 정상 Agent가 되찾는다. 공격자가 계속 보내는 동안에는 선점과 표 점유가 **계속 유지된다**. Hub 재시작으로도 풀리지만 공격이 계속되면 다시 생긴다.
 
-- `boot_started_at`끼리의 비교는 같은 노드의 시계끼리라 노드 간 시계 차이의 영향을 받지 않는다. 미래 시각 제한만 Hub 시계와 비교하므로, Agent 노드 시계가 Hub보다 30초 넘게 빠르면 정상 Agent도 400을 받는다. 이 경우 Agent `/diag`가 `rejected`로 보여 드러난다. 노드 시계가 뒤로 크게 바뀌면 새 boot가 이전 boot로 보일 수 있다. 이 경우는 Agent `not_applied`와 Hub `stale_boot` 카운터로 드러나며, 이 Task에서 따로 처리하지 않는다.
-- **남는 위험**: 인증이 없으므로 다른 Pod가 이미 죽은 노드 이름으로 정상 형식의 Heartbeat를 보내 장애를 가릴 수 있다. 미래 시각 제한과 항목 상한은 선점과 메모리 고갈만 막는다. 송신자 확인(인증·NetworkPolicy)은 ADR-008·Playbook §8 이후 Task에서 다룬다.
+- `boot_started_at`끼리의 비교는 같은 노드의 시계끼리라 노드 간 시계 차이의 영향을 받지 않는다. 미래 시각 제한만 Hub 시계와 비교하므로, Agent 노드 시계가 Hub보다 30초 넘게 빠르면 정상 Agent도 400을 받는다. 이 경우 Agent `/diag`가 `rejected`로 보여 드러난다. 노드 시계가 뒤로 크게 바뀌어 새 boot가 이전 boot보다 이른 시각을 가지면, 이전 boot(이미 종료)가 15초 동안 `applied`를 받지 못한 뒤 교체 규칙으로 새 boot가 넘겨받는다. 그 사이는 Agent `not_applied`와 Hub `stale_boot` 카운터로 드러난다.
+- **남는 위험 (수용 여부는 Q6)**: 인증이 없으므로 클러스터 안의 Pod는 누구든 (1) 살아 있는 노드의 현재 boot를 계속 차지해 정상 Agent를 `stale_boot`으로 만들 수 있고, (2) 죽은 노드 이름으로 Heartbeat를 보내 장애를 가릴 수 있으며, (3) 가짜 `agent_id`로 표 16자리를 채워 새 Agent에 503을 줄 수 있다. 이 위험은 **일시적이지 않다.** 공격이 계속되는 동안 지속되며, 이 Task의 규칙은 공격이 멈춘 뒤 회복만 보장한다. 송신자 확인(인증·NetworkPolicy)은 ADR-008·Playbook §8 이후 Task에서 다룬다.
+- 그래서 이 Task의 결과물은 **`observer-dev`의 테스트 Pod(H6)로만 실행**하고, `observer-system` 운영 배포와 E1~E5 실험에는 송신자 확인 Task가 끝난 뒤 쓴다(Q6 권장안).
 - 중복 판정·이력 저장은 하지 않는다(TASK-002/ADR-007).
 
 Agent 전송 순서
@@ -248,8 +255,8 @@ USER nonroot:nonroot
 | AC3 | `/diag`가 `version`·`git_sha`·`go_version`을 돌려줌. ldflags로 넣은 값과 같음(실행 확인) | AI |
 | AC4 | 비밀값이 나가지 않음: 설정 요약의 URL userinfo·query 가림, 표에 없는 비밀 환경 변수 미출력, 전송 오류의 URL query가 `/diag`·로그에 없음(테스트) | AI |
 | AC5 | Agent가 Hub에 Heartbeat를 보내고 Agent `/diag`의 `hub.state=connected`, `last_success_at` 갱신. `stale_seq`·`stale_boot` 응답이면 `not_applied`이고 `last_success_at`이 바뀌지 않음. Hub 중단 시 `disconnected`와 오류 원인이 보임(테스트) | AI |
-| AC6 | SIGTERM 시 readiness 503 → 종료 코드 0, 제한 시간 안 종료(테스트) | AI |
-| AC7 | Heartbeat 처리: 400(필드 규칙, `agent_id`·`agent_version` 제한, `boot_started_at`·`agent_time` 미래 시각 초과, `boot_started_at` > `agent_time`)·413·415·503(종료 중, `agent_table_full`). 현재 boot 판정 표의 모든 행이 표대로 응답(`result` 포함)하고 상태를 바꿈/안 바꿈. 미래 시각으로 현재 boot를 선점하는 요청이 거부됨(테스트) | AI |
+| AC6 | SIGTERM 시 `/readyz` 503, Hub 수신 API `POST /v1/batches`도 503(종료 중)을 돌려주고, 종료 코드 0으로 제한 시간 안에 끝남(테스트) | AI |
+| AC7 | Heartbeat 처리: 400(필드 규칙, `agent_id`·`agent_version` 제한, `boot_started_at`·`agent_time` 미래 시각 초과, `boot_started_at` > `agent_time`)·413·415·503(종료 중, `agent_table_full`). 현재 boot 판정 표의 모든 행이 표대로 응답(`result` 포함)하고 상태를 바꿈/안 바꿈. `recv_time + 30초`를 넘는 미래 시각은 거부되고, 허용 범위 안의 선점은 공격 중지 15초 뒤 정상 Agent가 되찾음. 표가 찼을 때 60초 넘게 조용한 항목만 비워짐(테스트, 시각은 주입한 시계로) | AI |
 | AC8 | ADR-010 Verification 행별 결과 (아래 표) | 행마다 다름 |
 
 AC8 — ADR-010 Verification 대응 (P = 머지 전, H = 머지 후, 아래 Test Plan)
@@ -278,7 +285,7 @@ AC8 — ADR-010 Verification 대응 (P = 머지 전, H = 머지 후, 아래 Test
 | A0 | **툴체인 확보**: `go version`이 `go1.27.3`인지 확인. 현재 작업 공간은 go1.24.7이고 `proxy.golang.org`가 막혀 있다(2026-11-11 확인, egress 403). 확보 방법은 Q2. `go version`, `go env GOROOT GOVERSION`과 확보 방식을 기록한다. 소스 빌드라면 부트스트랩 툴체인 버전(`go1.24.7`)과 소스 태그 커밋도 기록한다. 표준 라이브러리만 쓰므로 모듈 다운로드는 필요 없다 |
 | A1 | `go mod edit -json`으로 `Module.Path`·`Go: "1.27"`·`Toolchain` 없음 확인 |
 | A2 | `gofmt -l .`, `go vet ./...`, `go test ./...`, `go test -race ./...` (race는 작업 공간 기본 CGO·gcc로 실행) |
-| A3 | 단위 테스트 범위: `config`(기본값·env·플래그 우선순위·검증 실패·Summary 가림), `wire`(검증 표 테스트: 필드 규칙, `agent_id`·`agent_version` 길이·문자 제한, `samples` 키 무시), `collector`(200/400/413/415/503, 현재 boot 판정 표의 여섯 행과 응답 `result`, 미래 `boot_started_at`·`agent_time` 거부와 선점 시도 거부, `max-agents` 초과 503, 병렬 POST를 `-race`로), `agent`(httptest 서버로 `applied`→`connected`, `stale_seq`·`stale_boot`→`not_applied`이고 `last_success_at` 유지, 500·연결 실패→`disconnected`, 400→`rejected`, `*net.DNSError` 분류, query에 넣은 토큰이 `/diag`·로그에 없음, seq 증가, boot_id 형식, 요청이 겹치지 않음), `diag`(healthz/readyz 전환, diag JSON), `cmd/*`의 `run`(context 취소 → 제한 시간 안 nil 반환, 종료 중 readyz 503) |
+| A3 | 단위 테스트 범위: `config`(기본값·env·플래그 우선순위·검증 실패·Summary 가림), `wire`(검증 표 테스트: 필드 규칙, `agent_id`·`agent_version` 길이·문자 제한, `samples` 키 무시), `collector`(200/400/413/415/503, 현재 boot 판정 표의 여섯 행과 응답 `result`, 미래 `boot_started_at`·`agent_time` 거부와 선점 시도 거부, `max-agents` 초과 503, `agent-expiry` 만료 항목만 비움, `boot-takeover-after` 교체(정상 주기에서는 교체 안 됨·선점 후 공격 중지 시 회복), 시계는 함수 주입으로 테스트, 병렬 POST를 `-race`로), `agent`(httptest 서버로 `applied`→`connected`, `stale_seq`·`stale_boot`→`not_applied`이고 `last_success_at` 유지, 500·연결 실패→`disconnected`, 400→`rejected`, `*net.DNSError` 분류, query에 넣은 토큰이 `/diag`·로그에 없음, seq 증가, boot_id 형식, 요청이 겹치지 않음), `diag`(healthz/readyz 전환, diag JSON), `cmd/*`의 `run`(context 취소 → 제한 시간 안 nil 반환, 종료 중 `/readyz` 503, 종료 중 Hub `POST /v1/batches` 503) |
 | A4 | `GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X …Version=sha-test123 -X …GitSHA=<40 hex>"` 후 `go version -m`으로 속성 확인 |
 | A5 | 작업 공간용(amd64) 바이너리로 Hub·Agent를 실제로 띄워 `curl /diag`, `/readyz`, SIGTERM 후 종료 코드 확인(AC3·AC5·AC6 실행 증거) |
 
@@ -517,11 +524,12 @@ kubectl -n observer-dev delete pod t001-hub t001-agent    # 정리
 
 | # | 질문 | 권장안 | 이유 |
 |---|---|---|---|
-| Q1 | Heartbeat 스키마, 경로 `POST /v1/batches`, 응답 의미(200 = 수락, `result` = 반영 여부), 현재 boot 판정과 미래 시각 제한(30초)·`max-agents`(16)를 이대로 정해도 되는가? | 이대로 | ADR-001 D3 필드에 `boot_started_at`(현재 boot 판정)과 `agent_version`(버전 공존 확인)만 더했다. 샘플 없는 배치는 `samples` 키를 생략하고, TASK-002가 같은 버전에 필드를 추가한다. 200을 반영 여부와 분리해야 TASK-002 Ack 의미(ADR-001 D3)와 맞는다 |
+| Q1 | Heartbeat 스키마, 경로 `POST /v1/batches`, 응답 의미(200 = 수락, `result` = 반영 여부), 현재 boot 판정과 미래 시각 제한(30초)·교체(15초)·`max-agents`(16)·만료(60초)를 이대로 정해도 되는가? | 이대로 | ADR-001 D3 필드에 `boot_started_at`(현재 boot 판정)과 `agent_version`(버전 공존 확인)만 더했다. 샘플 없는 배치는 `samples` 키를 생략하고, TASK-002가 같은 버전에 필드를 추가한다. 200을 반영 여부와 분리해야 TASK-002 Ack 의미(ADR-001 D3)와 맞는다 |
 | Q2 | 클라우드 작업 공간에서 go1.27.3을 어떻게 확보하는가? `proxy.golang.org`가 막혀 있다 | (a) 사람이 claude.ai 설정(Capabilities)에서 `proxy.golang.org` 허용 → `GOTOOLCHAIN=go1.27.3`로 공식 배포본 사용. 안 되면 (b) GitHub `go1.27.3` 태그(커밋 `2aae1000ea1d4b28923b96db28acf4e3b99d6aff`, `git ls-remote`로 확인) 소스를 작업 공간의 go1.24.7로 부트스트랩 빌드 | (b)의 `go version`은 go1.27.3이지만 공식 배포 바이너리와 같은 파일은 아니므로 증거에 "소스 빌드"로 구분해 적는다. go1.24 계열로 부트스트랩할 수 있다는 점은 외부 검토 의견과 같지만 작업 공간에서 공식 문서를 열 수 없어, A0의 빌드 성공으로 확인한다. (c) go1.24.7로 테스트하는 방법은 `go 1.27` 지시어 때문에 쓸 수 없다. "Go 버전" 행의 최종 증거는 빌더 로그(P2·H2)다 |
 | Q3 | H0 출력 전체를 줄 수 있는가? | H0 실행 후 전체 출력 전달 | 작업 공간에서 Docker Hub·gcr.io에 접근할 수 없어 AI가 태그 존재(ADR-010 가정), 플랫폼, digest를 확인할 수 없다 |
 | Q4 | **go1.27.4**(2026-11-10, 표준 라이브러리·툴체인 보안 수정 릴리스. 수정 목록은 [Go 릴리스 기록](https://go.dev/doc/devel/release) 참고)를 첫 공개 이미지 전에 반영하는가? | **반영한다.** 먼저 별도 `docs/` 브랜치에서 ADR-010 D1·Verification과 CLAUDE.md의 버전 값을 고쳐 사람이 승인하고(같은 개정에서 Verification "이미지 플랫폼"을 "실행 가능한 플랫폼은 `linux/arm64` 하나, attestation manifest 제외"로 정리), 그 뒤 이 Task의 `1.27.3` 표기(A0, H0, Dockerfile, AC8)를 1.27.4로 바꾼다 | 이 프로젝트는 `net/http` 서버를 공개 이미지로 내보내므로, 알려진 보안 수정이 빠진 툴체인으로 첫 이미지를 만들 이유가 작다. `go.mod`는 `go 1.27` 그대로라 코드 영향은 없다. 다만 Task만 바꾸면 Accepted ADR과 어긋나므로 ADR·정책 문서를 먼저 고친다. 이 세션은 ADR·CLAUDE.md를 고치지 않으며, 사람이 지시하면 별도 브랜치로 진행한다 |
 | Q5 | 사람 검증을 머지 전(P: 로컬 빌드·검사)과 머지 후(H: 공개 Push·Pull·실행)로 나누고, 구현 PR의 머지 승인을 Push 승인과 따로 받는가? | 나눈다 | 머지 후에만 검증하면 Dockerfile과 이미지 구성이 검증 없이 `main`에 들어간다. P 단계는 공개 게시 없이 Mac에서만 하므로 외부 영향이 없다 |
+| Q6 | 인증 없는 수신 경로의 남는 위험(위 "남는 위험": 공격이 계속되는 동안 boot 선점·장애 은폐·표 점유가 지속)을 수용하는가? | **수용하되 범위를 제한한다.** 이 Task 결과물은 `observer-dev` 테스트 Pod로만 실행하고, `observer-system` 배포와 E1~E5 실험 전에 송신자 확인(인증·NetworkPolicy) Task를 둔다 | 인증 방식은 ADR-008(권한)·Playbook §8(NetworkPolicy)과 함께 정해야 하는 새 기술 결정이라 이 Task에서 정하지 않는다. 테스트 Pod는 수 분만 띄우고 지우므로 노출 시간이 짧다 |
 
 부가 설계 판단(질문은 아니지만 검토 바람)
 
@@ -562,3 +570,11 @@ kubectl -n observer-dev delete pod t001-hub t001-agent    # 정리
 | Q4 "보안 수정 12건" 숫자 | 반영 | 숫자는 보안 사전 공지(CVE 12개)에서 왔고 공식 릴리스 기록과 대조하지 못했다(작업 공간에서 go.dev 접근 불가). 숫자를 빼고 릴리스 기록 링크로 대체 |
 | attestation을 끄지 말고 판정 기준을 "실행 가능한 플랫폼"으로 | 반영 | Docker 문서로 확인: provenance 기본 `mode=min`은 build-arg 값을 넣지 않음, attestation manifest는 `unknown/unknown`·`attestation-manifest` 주석으로 실행 대상 아님. 플래그 제거, AC8 판정 문구 명시, H3에 provenance 검사 추가. ADR-010 문구 정리는 Q4 개정에 포함. SBOM은 기본값(끔) 유지 |
 | H6 `imageID`가 arm64 manifest digest일 수 있음 | 반영 | 두 Pod `imageID`끼리 비교, H3의 어느 digest와 같은지 따로 기록 |
+
+2026-11-11 3차 외부 리뷰
+
+| 지적 | 판정 | 근거·조치 |
+|---|---|---|
+| 미래 시각 제한이 선점을 30초 안에 끝내지 않음. `max-agents`도 점유 가능 | 반영(이전 문구가 틀림) | 허용 범위 안의 `recv_time + 30초`로 선점하면 항목이 만료되지 않아 계속 유지된다. "최대 30초" 문구를 바로잡고, 교체(15초)·만료(60초) 규칙으로 공격 중지 뒤 회복을 보장했다. 공격 중 지속되는 위험은 Q6에서 명시적으로 수용 여부를 정하고, 권장안은 `observer-dev` 테스트 Pod 한정 |
+| Q4 선행 조건이 본문에 반영되지 않음 | 반영 | 본문 `1.27.3`은 Accepted ADR-010을 따른 의도된 값이다. Task만 먼저 바꾸면 ADR과 어긋나므로, 문서 머리에 "ADR-010·CLAUDE.md 개정 PR 머지 → 이 문서 버전 표기 정합화 → `APPROVED`" 순서를 선행 조건으로 명시했다. 개정 PR 자체는 이 Task 범위 밖이라 사람 지시를 받아 별도 브랜치로 진행한다 |
+| 종료 중 수신 API 503 테스트 | 반영 | AC6, A3에 Hub `POST /v1/batches` 503 추가 |
