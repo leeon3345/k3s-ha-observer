@@ -188,6 +188,7 @@ internal/collector/      Hub 수신 핸들러(POST /v1/batches), Agent별 마지
 
 - `boot_started_at`끼리의 비교는 같은 노드의 시계끼리라 노드 간 시계 차이의 영향을 받지 않는다. 미래 시각 제한만 Hub 시계와 비교하므로, Agent 노드 시계가 Hub보다 30초 넘게 빠르면 정상 Agent도 400을 받는다. 이 경우 Agent `/diag`가 `rejected`로 보여 드러난다. 노드 시계가 뒤로 크게 바뀌어 새 boot가 이전 boot보다 이른 시각을 가지면, 이전 boot(이미 종료)가 15초 동안 `applied`를 받지 못한 뒤 교체 규칙으로 새 boot가 넘겨받는다. 그 사이는 Agent `not_applied`와 Hub `stale_boot` 카운터로 드러난다.
 - **남는 위험 (수용 여부는 Q6)**: 인증이 없으므로 클러스터 안의 Pod는 누구든 (1) 살아 있는 노드의 현재 boot를 계속 차지해 정상 Agent를 `stale_boot`으로 만들 수 있고, (2) 죽은 노드 이름으로 Heartbeat를 보내 장애를 가릴 수 있으며, (3) 가짜 `agent_id`로 표 16자리를 채워 새 Agent에 503을 줄 수 있다. 이 위험은 **일시적이지 않다.** 공격이 계속되는 동안 지속되며, 이 Task의 규칙은 공격이 멈춘 뒤 회복만 보장한다. 송신자 확인(인증·NetworkPolicy)은 ADR-008·Playbook §8 이후 Task에서 다룬다.
+- `observer-dev`는 Namespace일 뿐 네트워크 격리가 아니다. NetworkPolicy가 없으므로 다른 Namespace의 Pod도 테스트 Pod에 접근할 수 있다. 따라서 수용 조건은 "사람 한 명이 쓰는 신뢰된 클러스터"이며, Namespace 이름은 실행 위치를 정할 뿐이다.
 - 그래서 이 Task의 결과물은 **`observer-dev`의 테스트 Pod(H6)로만 실행**하고, `observer-system` 운영 배포와 E1~E5 실험에는 송신자 확인 Task가 끝난 뒤 쓴다(Q6 권장안).
 - 중복 판정·이력 저장은 하지 않는다(TASK-002/ADR-007).
 
@@ -199,11 +200,11 @@ Agent 전송 순서
 
 ## 이미지 빌드
 
-`Dockerfile` (요지, digest는 Q3에서 사람이 준 값으로 채운다)
+`Dockerfile` (요지. digest는 H0 결과(아래 "Evidence")의 index digest로 고정했다)
 
 ```dockerfile
 # syntax=docker/dockerfile:1
-FROM --platform=$BUILDPLATFORM golang:1.27.4-<배포판>@sha256:<digest> AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea AS build
 ARG TARGETOS TARGETARCH
 ARG GIT_SHA
 ENV GOTOOLCHAIN=local CGO_ENABLED=0
@@ -218,7 +219,7 @@ RUN go version \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "$LDF" -o /out/agent ./cmd/agent \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "$LDF" -o /out/hub ./cmd/hub
 
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:<digest>
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 COPY --from=build /out/agent /out/hub /usr/local/bin/
 USER nonroot:nonroot
 ```
@@ -227,7 +228,7 @@ USER nonroot:nonroot
 - `GOTOOLCHAIN=local`: 빌더가 다른 툴체인을 내려받지 않게 해서, 빌드 버전이 빌더 이미지의 `go1.27.4`와 같음을 보장한다.
 - `ENTRYPOINT`는 두지 않는다. Manifest `command: [agent]`/`[hub]`로 고른다(ADR-001 D2). distroless의 `PATH`에 `/usr/local/bin`이 있다.
 - 최종 스테이지에는 `RUN`이 없으므로 arm64 대상이라도 QEMU가 필요 없다.
-- 빌더 배포판은 Q3에서 실제로 있는 태그로 정한다. 둘 다 있으면 `-bookworm`(최종 이미지 debian12와 표기 일치. 정적 바이너리라 동작 차이는 없음).
+- 빌더 배포판은 `-bookworm`으로 정했다. H0에서 `-bookworm`·`-trixie` 둘 다 `linux/arm64`·`linux/amd64`가 있음을 확인했고, 둘 다 있으면 `-bookworm`을 쓴다는 규칙(최종 이미지 debian12와 표기 일치, 정적 바이너리라 동작 차이 없음)을 따랐다. ADR-010 D1의 가정("`golang:1.27.x` 태그가 있음")은 H0으로 확인됐다.
 
 `.dockerignore` — **허용 목록 방식**
 
@@ -319,7 +320,7 @@ docker buildx imagetools inspect gcr.io/distroless/static-debian12:nonroot
 
 ```bash
 # 입력: REF(검사할 이미지), BASE(H0에서 확인한 distroless index digest 참조)
-BASE=gcr.io/distroless/static-debian12:nonroot@sha256:<H0 digest>
+BASE=gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 W=$(mktemp -d); cd "$W"
 
 # (1) 플랫폼·설정·이력
@@ -512,6 +513,21 @@ kubectl -n observer-dev delete pod t001-hub t001-agent    # 정리
 - P 단계 결과는 머지 전에 PR 설명(또는 이 문서)에 기록한다. H 단계 결과는 머지 후 이 문서의 "Evidence" 절에 별도 Commit으로 기록한다(새 Push 승인 필요, Playbook §5).
 - `DONE`은 사람이 이 증거를 검토한 뒤 결정한다(Playbook §4).
 
+## Evidence
+
+### H0 · 베이스 이미지 (2026-11-11, 사람이 Mac에서 실행, 출력 원문에서 발췌)
+
+| 이미지 | index digest (Dockerfile 고정값) | `linux/arm64/v8` manifest | `linux/amd64` manifest |
+|---|---|---|---|
+| `golang:1.27.4-bookworm` (**선택**) | `sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea` | `sha256:8d18482ddade3123e2288535ea760ac7027541b54b3e655802327607306f5da9` | `sha256:fb7cceb528b47141eccd9b60bf3cbd27d5ef5f8cf5b7d338bec866da495b50dc` |
+| `golang:1.27.4-trixie` | `sha256:b54b2639de8c1bfe538ec5ffc45f29b1932235ac5f6d63c059853646677112d9` | `sha256:96335ac31f35abde9f40cbb1032e06d8571fc43c51230e9a90e14145debc6199` | `sha256:2cd7e1ebf475c6208122d2b9cefc638d98fcc8dfd8554c8872c9dd0c21f4ac61` |
+| `gcr.io/distroless/static-debian12:nonroot` | `sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab` | `sha256:06c3c14b7fa252d9f4285242d2d665ce3b51f74b02d3c529464f220f2912aecb` | `sha256:52dcfbabb7457ea47c82f6e13af8c8a4a1d9f7b0145142b3ecab20f2b888411d` |
+
+- `golang:1.27.4-*` index는 OCI image index이며, 실행 플랫폼마다 `unknown/unknown` attestation manifest(`vnd.docker.reference.type: attestation-manifest`)가 붙어 있다. AC8 "이미지 플랫폼" 판정 방식과 같은 구조다.
+- `golang:1.27.4-bookworm` arm64 manifest 주석: `org.opencontainers.image.version: 1.27.4-bookworm`, `created: 2026-11-10T18:18:57Z`, `source: https://github.com/docker-library/golang.git#6aa5c5f09346fb65fdefa941a23eb3cb25ba7b1a:1.27/bookworm`.
+- distroless index에는 attestation manifest가 없고 `linux/amd64`·`arm64/v8`·`arm/v7`·`s390x`·`ppc64le` 다섯 플랫폼이 있다.
+- Mac(arm64)의 buildx는 빌더 스테이지에 `linux/arm64/v8` manifest를, 최종 스테이지(`--platform linux/arm64`)에 distroless `linux/arm64/v8` manifest를 고른다.
+
 ## Security Considerations
 
 - 이미지·build-arg·ENV에 자격 증명 없음. build-arg는 `GIT_SHA` 하나이고 40자 hex로 검증한다(ADR-010 D5). provenance는 `mode=min`이라 build-arg 값이 들어가지 않으며, 들어가는 소스 저장소 주소에 자격 증명이 없는지 H3에서 확인한다.
@@ -526,10 +542,10 @@ kubectl -n observer-dev delete pod t001-hub t001-agent    # 정리
 |---|---|---|---|
 | Q1 | Heartbeat 스키마, 경로 `POST /v1/batches`, 응답 의미(200 = 수락, `result` = 반영 여부), 현재 boot 판정과 미래 시각 제한(30초)·교체(15초)·`max-agents`(16)·만료(60초)를 이대로 정해도 되는가? | 이대로 | ADR-001 D3 필드에 `boot_started_at`(현재 boot 판정)과 `agent_version`(버전 공존 확인)만 더했다. 샘플 없는 배치는 `samples` 키를 생략하고, TASK-002가 같은 버전에 필드를 추가한다. 200을 반영 여부와 분리해야 TASK-002 Ack 의미(ADR-001 D3)와 맞는다 |
 | Q2 | 클라우드 작업 공간에서 go1.27.4를 어떻게 확보하는가? `proxy.golang.org`가 막혀 있다 | (a) 사람이 claude.ai 설정(Capabilities)에서 `proxy.golang.org` 허용 → `GOTOOLCHAIN=go1.27.4`로 공식 배포본 사용. 안 되면 (b) GitHub `go1.27.4` 태그(커밋 `7b2881024c95a11ddb86663a616340aa3a88b67f`, `git ls-remote`로 확인) 소스를 작업 공간의 go1.24.7로 부트스트랩 빌드 | (b)의 `go version`은 go1.27.4지만 공식 배포 바이너리와 같은 파일은 아니므로 증거에 "소스 빌드"로 구분해 적는다. go1.24 계열로 부트스트랩할 수 있다는 점은 외부 검토 의견과 같지만 작업 공간에서 공식 문서를 열 수 없어, A0의 빌드 성공으로 확인한다. (c) go1.24.7로 테스트하는 방법은 `go 1.27` 지시어 때문에 쓸 수 없다. "Go 버전" 행의 최종 증거는 빌더 로그(P2·H2)다 |
-| Q3 | H0 출력 전체를 줄 수 있는가? | H0 실행 후 전체 출력 전달 | 작업 공간에서 Docker Hub·gcr.io에 접근할 수 없어 AI가 태그 존재(ADR-010 가정), 플랫폼, digest를 확인할 수 없다 |
+| Q3 | H0 출력 전체를 줄 수 있는가? | **받음 (2026-11-11, Human 실행).** 결과는 "Evidence" 절, Dockerfile 요지에 index digest 고정 | 작업 공간에서 Docker Hub·gcr.io에 접근할 수 없어 AI가 태그 존재(ADR-010 가정), 플랫폼, digest를 확인할 수 없다 |
 | Q4 | **go1.27.4**(2026-11-10, 표준 라이브러리·툴체인 보안 수정 릴리스. 수정 목록은 [Go 릴리스 기록](https://go.dev/doc/devel/release) 참고)를 첫 공개 이미지 전에 반영하는가? | **결정·반영 완료 (2026-11-11, Human).** ADR-010 D1·Verification("Go 버전", "이미지 플랫폼")과 CLAUDE.md 개정을 PR #16(머지 커밋 `a078d7b`)으로 머지했고, 이 문서의 버전 표기를 1.27.4로 맞췄다 | 이 프로젝트는 `net/http` 서버를 공개 이미지로 내보내므로, 알려진 보안 수정이 빠진 툴체인으로 첫 이미지를 만들 이유가 작다. `go.mod`는 `go 1.27` 그대로라 코드 영향은 없다. 다만 Task만 바꾸면 Accepted ADR과 어긋나므로 ADR·정책 문서를 먼저 고친다. 이 세션은 ADR·CLAUDE.md를 고치지 않으며, 사람이 지시하면 별도 브랜치로 진행한다 |
 | Q5 | 사람 검증을 머지 전(P: 로컬 빌드·검사)과 머지 후(H: 공개 Push·Pull·실행)로 나누고, 구현 PR의 머지 승인을 Push 승인과 따로 받는가? | 나눈다 | 머지 후에만 검증하면 Dockerfile과 이미지 구성이 검증 없이 `main`에 들어간다. P 단계는 공개 게시 없이 Mac에서만 하므로 외부 영향이 없다 |
-| Q6 | 인증 없는 수신 경로의 남는 위험(위 "남는 위험": 공격이 계속되는 동안 boot 선점·장애 은폐·표 점유가 지속)을 수용하는가? | **수용하되 범위를 제한한다.** 이 Task 결과물은 `observer-dev` 테스트 Pod로만 실행하고, `observer-system` 배포와 E1~E5 실험 전에 송신자 확인(인증·NetworkPolicy) Task를 둔다 | 인증 방식은 ADR-008(권한)·Playbook §8(NetworkPolicy)과 함께 정해야 하는 새 기술 결정이라 이 Task에서 정하지 않는다. 테스트 Pod는 수 분만 띄우고 지우므로 노출 시간이 짧다 |
+| Q6 | 인증 없는 수신 경로의 남는 위험(위 "남는 위험": 공격이 계속되는 동안 boot 선점·장애 은폐·표 점유가 지속)을 수용하는가? | **수용하되 범위를 제한한다.** 조건: 사람 한 명이 쓰는 신뢰된 클러스터(현재 UTM 3노드)에서만, 수 분짜리 테스트로 실행한다(Namespace는 격리 수단이 아님). 이 Task 결과물은 `observer-dev` 테스트 Pod로만 실행하고, `observer-system` 배포와 E1~E5 실험 전에 송신자 확인(인증·NetworkPolicy) Task를 둔다 | 인증 방식은 ADR-008(권한)·Playbook §8(NetworkPolicy)과 함께 정해야 하는 새 기술 결정이라 이 Task에서 정하지 않는다. 테스트 Pod는 수 분만 띄우고 지우므로 노출 시간이 짧다 |
 
 부가 설계 판단(질문은 아니지만 검토 바람)
 
@@ -578,3 +594,11 @@ kubectl -n observer-dev delete pod t001-hub t001-agent    # 정리
 | 미래 시각 제한이 선점을 30초 안에 끝내지 않음. `max-agents`도 점유 가능 | 반영(이전 문구가 틀림) | 허용 범위 안의 `recv_time + 30초`로 선점하면 항목이 만료되지 않아 계속 유지된다. "최대 30초" 문구를 바로잡고, 교체(15초)·만료(60초) 규칙으로 공격 중지 뒤 회복을 보장했다. 공격 중 지속되는 위험은 Q6에서 명시적으로 수용 여부를 정하고, 권장안은 `observer-dev` 테스트 Pod 한정 |
 | Q4 선행 조건이 본문에 반영되지 않음 | 반영 | 본문 `1.27.3`은 Accepted ADR-010을 따른 의도된 값이다. Task만 먼저 바꾸면 ADR과 어긋나므로, 문서 머리에 "ADR-010·CLAUDE.md 개정 PR 머지 → 이 문서 버전 표기 정합화 → `APPROVED`" 순서를 선행 조건으로 명시했다. 개정 PR 자체는 이 Task 범위 밖이라 사람 지시를 받아 별도 브랜치로 진행한다 |
 | 종료 중 수신 API 503 테스트 | 반영 | AC6, A3에 Hub `POST /v1/batches` 503 추가 |
+
+2026-11-11 4차 외부 리뷰(Q 권고)
+
+| 지적 | 판정 | 근거·조치 |
+|---|---|---|
+| Q2·H0·본문에 1.27.3이 남음 | 이미 반영됨 | 리뷰에 쓴 첨부본이 PR #17 이전 판이다. `main`(`298705b`)에서는 A0·H0·Dockerfile·AC8·Q2가 모두 1.27.4이고, 선행 ADR-010·CLAUDE.md 개정은 PR #16으로 머지됨 |
+| Q6: Namespace만으로는 격리가 안 됨, 신뢰된 단일 사용자 클러스터에서만 | 반영 | "남는 위험"과 Q6 권장안에 조건 추가 |
+| Q1·Q5·Q6 권장안 동의, Q2 공식 툴체인 우선, Q3 H0 결과 필요 | 참고 | 검토 의견이며 사람 결정은 아니다. 결정은 사람이 내리고, 그때 이 문서의 질문 표에 기록한다 |
