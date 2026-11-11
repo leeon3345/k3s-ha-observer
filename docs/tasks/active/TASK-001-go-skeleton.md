@@ -83,6 +83,8 @@ internal/collector/      Hub 수신 핸들러(POST /v1/batches), Agent별 마지
 | `OBSERVER_INTERVAL` | `-interval` | `5s` | Agent | 아님 | ADR-001 D3 |
 | `OBSERVER_HUB_TIMEOUT` | `-hub-timeout` | `3s` | Agent | 아님 | interval보다 작아야 함(검증) |
 | `OBSERVER_MAX_BODY_BYTES` | `-max-body-bytes` | `65536` | Hub | 아님 | 초과 시 413 |
+| `OBSERVER_MAX_CLOCK_SKEW` | `-max-clock-skew` | `30s` | Hub | 아님 | `boot_started_at`·`agent_time`이 Hub `recv_time`보다 이만큼 넘게 미래면 400 |
+| `OBSERVER_MAX_AGENTS` | `-max-agents` | `16` | Hub | 아님 | Agent 표 항목 상한(노드 3대 기준 여유). 초과한 새 `agent_id`는 503 |
 
 설정 요약(Summary) 규칙
 
@@ -115,11 +117,13 @@ internal/collector/      Hub 수신 핸들러(POST /v1/batches), Agent별 마지
   "config": {"node_name": "master-1", "hub_url": "http://hub:8080", "interval": "5s", "hub_timeout": "3s",
              "listen_addr": ":8081", "log_level": "info", "shutdown_timeout": "10s"},
   "hub": {"state": "connected", "last_attempt_at": "…", "last_success_at": "…", "last_seq": 42,
+          "last_result": "applied", "not_applied_total": 0,
           "consecutive_failures": 0, "last_error_kind": "", "last_error": ""}
 }
 ```
 
-- `hub.state`: `unknown`(아직 시도 전) / `connected`(마지막 시도 성공) / `disconnected`(재시도 가능 실패) / `rejected`(4xx).
+- `hub.state`: `unknown`(아직 시도 전) / `connected`(마지막 응답이 200 `applied`) / `not_applied`(200이지만 `stale_seq`·`stale_boot` — Hub는 받았지만 현재 상태에 반영하지 않음) / `disconnected`(재시도 가능 실패: 연결·timeout·5xx) / `rejected`(4xx).
+- `last_success_at`은 `applied` 응답을 받은 시각만 뜻한다. `not_applied`는 갱신하지 않고 `not_applied_total`만 올린다. 그래서 Hub가 이 Agent의 Heartbeat를 현재 상태로 쓰지 않는데도 `/diag`가 정상으로 보이는 일이 없다.
 - `last_error_kind`: `dns` / `connect` / `timeout` / `http_status` / `other`. DNS 실패를 따로 분류한다(ADR-001 D3 "DNS 원인의 전송 실패는 별도 원인으로 기록").
 - **`last_error`에 오류 원문을 넣지 않는다.** `net/http`의 `*url.Error` 문자열에는 요청 URL이 들어가며, 비밀번호는 `***`로 가려지지만 query는 그대로 남는다(작업 공간 go1.24.7에서 확인: `Post "http://u:***@127.0.0.1:1/v1?token=SECRETQ": dial tcp …`). 그래서 `last_error`에는 `*url.Error`를 벗긴 내부 오류만 넣는다(예: `dial tcp 10.42.0.5:8080: connect: connection refused`). `http_status`이면 상태 코드만 넣는다. 로그에도 같은 규칙을 적용한다.
 - Hub `/diag`는 같은 공통 필드에 `agents`(Agent별 현재 boot의 `agent_id`, `boot_id`, `boot_started_at`, `last_seq`, `agent_version`, `last_recv_time`, `age_seconds`)와 수신·거부·이전 boot 무시 카운터를 더한다.
@@ -146,26 +150,38 @@ internal/collector/      Hub 수신 핸들러(POST /v1/batches), Agent별 마지
 | `agent_id` | ADR-001 D3 | 노드 이름 규칙(소문자·숫자·`-`·`.`, 1~253자). 위반 400 |
 | `boot_id` | ADR-001 D3 | 프로세스 시작마다 `crypto/rand` 16바이트 → 32자 소문자 hex. 위반 400 |
 | `seq` | ADR-001 D3 | boot 안에서 1부터 증가. 0이면 400 |
-| `boot_started_at` | ADR-001 D3 "현재 상태는 가장 최근 boot 기준" | 이 boot의 시작 시각(RFC 3339, Agent 시계). 빈 값 400. 아래 "현재 boot 판정"에 쓴다 |
-| `agent_time` | ADR-001 D3 | RFC 3339. 빈 값 400. **진단용이다.** Heartbeat 신선도는 Hub `recv_time`으로 판정한다(ADR-001 D3) |
+| `boot_started_at` | ADR-001 D3 "현재 상태는 가장 최근 boot 기준" | 이 boot의 시작 시각(RFC 3339, Agent 시계). 빈 값, `agent_time`보다 늦음, Hub `recv_time` + `max-clock-skew`(30초)보다 늦음 → 400. 아래 "현재 boot 판정"에 쓴다 |
+| `agent_time` | ADR-001 D3 | RFC 3339. 빈 값, Hub `recv_time` + `max-clock-skew`보다 늦음 → 400. **진단용이다.** Heartbeat 신선도는 Hub `recv_time`으로 판정한다(ADR-001 D3) |
 | `agent_version` | ADR-001 D2 트레이드오프(롤링 중 버전 공존) | 선택 필드. 0~64자, `[A-Za-z0-9._+-]`만. 위반 400. Hub `/diag`에 그대로 노출되므로 제한한다 |
 
 - **별도 Heartbeat 경로를 만들지 않고 배치 경로를 그대로 쓴다.** ADR-001 D3이 "전송 자체가 Heartbeat"로 정했으므로, 샘플 없는 배치가 곧 Heartbeat다. 경로를 둘로 만들면 나중에 Heartbeat 판정 기준이 둘이 된다.
 - **샘플 없는 배치에는 `samples` 키를 넣지 않는다.** TASK-002는 같은 경로·같은 `schema_version: 1`에 `samples` 필드를 **추가**한다(같은 버전 안 필드 추가 허용, ADR-001 D3). 호환 규칙: `samples`가 없거나 `[]`이면 샘플 0개로 읽는다. 그래서 TASK-002 Hub는 TASK-001 Agent의 배치를 그대로 받고, TASK-001 Hub는 모르는 필드인 `samples`를 무시한다(배포 순서 Hub → Agent는 ADR-001 D3).
 - 모르는 필드는 무시한다(`DisallowUnknownFields`를 쓰지 않음, ADR-001 D3).
-- 응답: 200 `{"status":"ok"}` — Hub 메모리 표에 반영한 뒤 반환. 의미는 "현재 Hub 프로세스가 수락함"뿐이다(ADR-001 D3 메모리 저장소 문구와 같음). 400 검증 실패, 413 크기 초과, 415 Content-Type 오류, 503 종료 중.
+응답 의미
+
+- **HTTP 200 = 수락.** 검증을 통과했고 현재 Hub 프로세스가 이 배치를 받았다는 뜻이다. 재시작 후 보존은 뜻하지 않는다(ADR-001 D3 메모리 저장소 문구와 같음).
+- **현재 상태 반영 여부는 응답 본문 `result`로 따로 알린다.** `{"result":"applied"}` / `{"result":"stale_seq"}` / `{"result":"stale_boot"}`.
+- 200을 반영 여부와 묶지 않는 이유: ADR-001 D3은 늦게 도착한 배치를 "이력에만 저장하고 현재 상태 전이에 쓰지 않는다"고 했다. TASK-002 이후 이런 배치도 저장소에 들어가므로 Agent는 200을 받고 Ack해야 하고, 4xx로 돌려주면 ADR-001 D1의 영구 거부(폐기) 의미와 섞인다.
+- 다른 응답: 400 검증 실패(본문 `{"error":"<사유 코드>"}`), 413 크기 초과, 415 Content-Type 오류, 503 종료 중·Agent 표 가득 참(`{"error":"agent_table_full"}`).
 
 현재 boot 판정 (Hub 메모리 표, `agent_id`마다 현재 boot 하나)
 
-| 들어온 배치 | 처리 | 현재 상태 |
-|---|---|---|
-| 처음 보는 `agent_id` | 새 항목 | 이 boot가 현재 boot |
-| 현재 boot와 같은 `boot_id`, `seq` > 마지막 값 | 갱신 | 바뀜 |
-| 현재 boot와 같은 `boot_id`, `seq` ≤ 마지막 값 | 200, 기록 안 함 | 안 바뀜(ADR-001 D3 `lastAppliedSeq`의 최소 형태) |
-| 다른 `boot_id`, `boot_started_at`이 현재 boot보다 늦음 | 현재 boot 교체 | 새 boot |
-| 다른 `boot_id`, `boot_started_at`이 같거나 이름 | 200, `stale_boot` 카운터 증가 | 안 바뀜. 늦게 도착한 이전 프로세스의 배치가 새 프로세스 상태를 덮지 않는다 |
+검증(위 필드 규칙, 미래 시각 제한 포함)을 통과한 배치만 이 표로 온다.
 
-- `boot_started_at` 비교는 같은 노드의 시계끼리라 노드 간 시계 차이의 영향을 받지 않는다. 노드 시계가 뒤로 크게 바뀌면 새 boot가 이전 boot로 보일 수 있다. 이 경우는 `stale_boot` 카운터로 드러나며, 이 Task에서 따로 처리하지 않는다.
+| 들어온 배치 | 응답 | 현재 상태 |
+|---|---|---|
+| 처음 보는 `agent_id`, 표에 자리 있음 | 200 `applied` | 새 항목. 이 boot가 현재 boot |
+| 처음 보는 `agent_id`, 표가 `max-agents`만큼 참 | 503 `agent_table_full` | 안 바뀜. 카운터 증가 |
+| 현재 boot와 같은 `boot_id`, `seq` > 마지막 값 | 200 `applied` | 갱신 |
+| 현재 boot와 같은 `boot_id`, `seq` ≤ 마지막 값 | 200 `stale_seq` | 안 바뀜(ADR-001 D3 `lastAppliedSeq`의 최소 형태). 카운터 증가 |
+| 다른 `boot_id`, `boot_started_at`이 현재 boot보다 늦음 | 200 `applied` | 현재 boot 교체 |
+| 다른 `boot_id`, `boot_started_at`이 같거나 이른 | 200 `stale_boot` | 안 바뀜. 늦게 도착한 이전 프로세스의 배치가 새 프로세스 상태를 덮지 않는다. 카운터 증가 |
+
+- 메모리 상한: `agent_id`마다 현재 boot **한 항목만** 둔다(이전 boot 목록을 쌓지 않음). 전체 항목 수는 `max-agents`로 제한한다. 항목 삭제(오래된 Agent 정리)는 이 Task에서 하지 않는다.
+- 미래 시각 제한의 이유: 인증이 없으므로 클러스터의 다른 Pod가 실제 노드 이름과 먼 미래의 `boot_started_at`을 보내 현재 boot를 차지할 수 있다. 그러면 정상 Agent의 배치가 계속 `stale_boot`이 된다. `recv_time + 30초`를 넘는 값을 거부하면, 이런 선점은 최대 30초 동안만 유효하다.
+
+- `boot_started_at`끼리의 비교는 같은 노드의 시계끼리라 노드 간 시계 차이의 영향을 받지 않는다. 미래 시각 제한만 Hub 시계와 비교하므로, Agent 노드 시계가 Hub보다 30초 넘게 빠르면 정상 Agent도 400을 받는다. 이 경우 Agent `/diag`가 `rejected`로 보여 드러난다. 노드 시계가 뒤로 크게 바뀌면 새 boot가 이전 boot로 보일 수 있다. 이 경우는 Agent `not_applied`와 Hub `stale_boot` 카운터로 드러나며, 이 Task에서 따로 처리하지 않는다.
+- **남는 위험**: 인증이 없으므로 다른 Pod가 이미 죽은 노드 이름으로 정상 형식의 Heartbeat를 보내 장애를 가릴 수 있다. 미래 시각 제한과 항목 상한은 선점과 메모리 고갈만 막는다. 송신자 확인(인증·NetworkPolicy)은 ADR-008·Playbook §8 이후 Task에서 다룬다.
 - 중복 판정·이력 저장은 하지 않는다(TASK-002/ADR-007).
 
 Agent 전송 순서
@@ -231,9 +247,9 @@ USER nonroot:nonroot
 | AC2 | `GOOS=linux GOARCH=arm64 CGO_ENABLED=0` 빌드 성공. `go version -m`에 `CGO_ENABLED=0`, `GOARCH=arm64`, `-trimpath=true`가 보임 | AI(작업 공간 빌드), 사람(이미지 안 바이너리) |
 | AC3 | `/diag`가 `version`·`git_sha`·`go_version`을 돌려줌. ldflags로 넣은 값과 같음(실행 확인) | AI |
 | AC4 | 비밀값이 나가지 않음: 설정 요약의 URL userinfo·query 가림, 표에 없는 비밀 환경 변수 미출력, 전송 오류의 URL query가 `/diag`·로그에 없음(테스트) | AI |
-| AC5 | Agent가 Hub에 Heartbeat를 보내고 Agent `/diag`의 `hub.state=connected`, `last_success_at` 갱신. Hub 중단 시 `disconnected`와 오류 원인이 보임(테스트) | AI |
+| AC5 | Agent가 Hub에 Heartbeat를 보내고 Agent `/diag`의 `hub.state=connected`, `last_success_at` 갱신. `stale_seq`·`stale_boot` 응답이면 `not_applied`이고 `last_success_at`이 바뀌지 않음. Hub 중단 시 `disconnected`와 오류 원인이 보임(테스트) | AI |
 | AC6 | SIGTERM 시 readiness 503 → 종료 코드 0, 제한 시간 안 종료(테스트) | AI |
-| AC7 | Heartbeat 검증: 400(필드 규칙·`agent_id`·`agent_version` 제한 포함)·413·415·503, 오래된 seq 미반영, 이전 boot 배치가 현재 boot를 덮지 않음(테스트) | AI |
+| AC7 | Heartbeat 처리: 400(필드 규칙, `agent_id`·`agent_version` 제한, `boot_started_at`·`agent_time` 미래 시각 초과, `boot_started_at` > `agent_time`)·413·415·503(종료 중, `agent_table_full`). 현재 boot 판정 표의 모든 행이 표대로 응답(`result` 포함)하고 상태를 바꿈/안 바꿈. 미래 시각으로 현재 boot를 선점하는 요청이 거부됨(테스트) | AI |
 | AC8 | ADR-010 Verification 행별 결과 (아래 표) | 행마다 다름 |
 
 AC8 — ADR-010 Verification 대응 (P = 머지 전, H = 머지 후, 아래 Test Plan)
@@ -242,7 +258,7 @@ AC8 — ADR-010 Verification 대응 (P = 머지 전, H = 머지 후, 아래 Test
 |---|---|---|---|
 | Go 버전 | 빌더 `go1.27.3`, `go.mod` `go 1.27` | 사람(빌더 로그), AI(`go.mod`) | P2·H2, A1 |
 | 바이너리 속성 | `CGO_ENABLED=0`, `GOARCH=arm64`, `-trimpath` | AI(작업 공간), 사람(이미지에서 꺼낸 바이너리) | A4, P3·H4 |
-| 이미지 플랫폼 | `linux/arm64`만 있음 | 사람 | P3(로컬 이미지), H3(레지스트리 index) |
+| 이미지 플랫폼 | `linux/arm64`만 있음 → 이 Task의 판정: **실행 가능한 플랫폼 manifest가 `linux/arm64` 하나**. attestation manifest(`unknown/unknown`, `vnd.docker.reference.type=attestation-manifest`)는 플랫폼으로 세지 않는다(Q4에서 ADR-010 문구 정리) | 사람 | P3(로컬 이미지), H3(레지스트리 index) |
 | 이미지 내용 | 바이너리 2개와 distroless 기본 파일뿐. `.go`·`.git`·`.env`·`*.key` 없음 | 사람 | P3·H4 |
 | CA 묶음 | `/etc/ssl/certs/ca-certificates.crt` 있음 | 사람 | P3·H4 |
 | 이미지 메타데이터 | 자격 증명·토큰 없음. build-arg는 `GIT_SHA`뿐 | 사람 | P3·H4 |
@@ -259,10 +275,10 @@ AC8 — ADR-010 Verification 대응 (P = 머지 전, H = 머지 후, 아래 Test
 
 | 단계 | 내용 |
 |---|---|
-| A0 | **툴체인 확보**: `go version`이 `go1.27.3`인지 확인. 현재 작업 공간은 go1.24.7이고 `proxy.golang.org`가 막혀 있다(2026-11-11 확인, egress 403). 확보 방법은 Q2. `go version`, `go env GOROOT GOVERSION`과 확보 방식(공식 배포본 / 소스 빌드 + 태그 커밋)을 함께 기록한다 |
+| A0 | **툴체인 확보**: `go version`이 `go1.27.3`인지 확인. 현재 작업 공간은 go1.24.7이고 `proxy.golang.org`가 막혀 있다(2026-11-11 확인, egress 403). 확보 방법은 Q2. `go version`, `go env GOROOT GOVERSION`과 확보 방식을 기록한다. 소스 빌드라면 부트스트랩 툴체인 버전(`go1.24.7`)과 소스 태그 커밋도 기록한다. 표준 라이브러리만 쓰므로 모듈 다운로드는 필요 없다 |
 | A1 | `go mod edit -json`으로 `Module.Path`·`Go: "1.27"`·`Toolchain` 없음 확인 |
 | A2 | `gofmt -l .`, `go vet ./...`, `go test ./...`, `go test -race ./...` (race는 작업 공간 기본 CGO·gcc로 실행) |
-| A3 | 단위 테스트 범위: `config`(기본값·env·플래그 우선순위·검증 실패·Summary 가림), `wire`(검증 표 테스트: 필드 규칙, `agent_id`·`agent_version` 길이·문자 제한, `samples` 키 무시), `collector`(200/400/413/415/503, 오래된 seq 미반영, 현재 boot 판정 표의 다섯 경우, 병렬 POST를 `-race`로), `agent`(httptest 서버로 성공·500·연결 실패, `*net.DNSError` 분류, query에 넣은 토큰이 `/diag`·로그에 없음, seq 증가, boot_id 형식, 요청이 겹치지 않음), `diag`(healthz/readyz 전환, diag JSON), `cmd/*`의 `run`(context 취소 → 제한 시간 안 nil 반환, 종료 중 readyz 503) |
+| A3 | 단위 테스트 범위: `config`(기본값·env·플래그 우선순위·검증 실패·Summary 가림), `wire`(검증 표 테스트: 필드 규칙, `agent_id`·`agent_version` 길이·문자 제한, `samples` 키 무시), `collector`(200/400/413/415/503, 현재 boot 판정 표의 여섯 행과 응답 `result`, 미래 `boot_started_at`·`agent_time` 거부와 선점 시도 거부, `max-agents` 초과 503, 병렬 POST를 `-race`로), `agent`(httptest 서버로 `applied`→`connected`, `stale_seq`·`stale_boot`→`not_applied`이고 `last_success_at` 유지, 500·연결 실패→`disconnected`, 400→`rejected`, `*net.DNSError` 분류, query에 넣은 토큰이 `/diag`·로그에 없음, seq 증가, boot_id 형식, 요청이 겹치지 않음), `diag`(healthz/readyz 전환, diag JSON), `cmd/*`의 `run`(context 취소 → 제한 시간 안 nil 반환, 종료 중 readyz 503) |
 | A4 | `GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X …Version=sha-test123 -X …GitSHA=<40 hex>"` 후 `go version -m`으로 속성 확인 |
 | A5 | 작업 공간용(amd64) 바이너리로 Hub·Agent를 실제로 띄워 `curl /diag`, `/readyz`, SIGTERM 후 종료 코드 확인(AC3·AC5·AC6 실행 증거) |
 
@@ -323,7 +339,7 @@ go version -m ./hub   | grep -E 'go1\.|CGO_ENABLED|GOARCH|GOOS|-trimpath'
 cd - >/dev/null
 ```
 
-- 통과: 플랫폼 `linux/arm64`, user `nonroot:nonroot`, entrypoint 없음, Env에 `PATH`(distroless 기본)만, 베이스 대비 추가 파일이 두 바이너리뿐, CA 묶음 있음, 금지 패턴 0, `-ldflags`에는 `Version`·`GitSHA` 값만.
+- 통과: 실행 가능한 플랫폼 `linux/arm64`, user `nonroot:nonroot`, entrypoint 없음, Env에 `PATH`(distroless 기본)만, 베이스 대비 추가 파일이 두 바이너리뿐, CA 묶음 있음, 금지 패턴 0, `-ldflags`에는 `Version`·`GitSHA` 값만.
 - `docker history`·Env에 비밀값이 보이면 출력 대신 "비밀값 보임 — 어느 줄"만 알려 준다.
 
 **P1 · Mac 터미널 — PR head 준비 (머지 전)**
@@ -341,7 +357,7 @@ go version && go mod verify
 ```bash
 set -o pipefail
 SHA=$(git rev-parse HEAD); TAG=sha-${SHA:0:7}
-docker buildx build --platform linux/arm64 --provenance=false --sbom=false \
+docker buildx build --platform linux/arm64 \
   --build-arg GIT_SHA=$SHA -t k3s-ha-observer:pr-$TAG --load --progress=plain . 2>&1 | tee /tmp/t001-p-build.log
 BUILD_EXIT=$?; echo "build exit=$BUILD_EXIT"
 grep -E 'go version go' /tmp/t001-p-build.log
@@ -364,20 +380,25 @@ go version && go mod verify
 ```bash
 set -o pipefail
 SHA=$(git rev-parse HEAD); TAG=sha-${SHA:0:7}; IMG=docker.io/leeon3345/k3s-ha-observer
-docker buildx build --platform linux/arm64 --provenance=false --sbom=false \
+docker buildx build --platform linux/arm64 \
   --build-arg GIT_SHA=$SHA -t $IMG:$TAG --push --progress=plain . 2>&1 | tee /tmp/t001-build.log
 BUILD_EXIT=$?; echo "build exit=$BUILD_EXIT"
 grep -E 'go version go|pushing manifest|exporting manifest list' /tmp/t001-build.log
 ```
 
-- `--provenance=false --sbom=false`: buildx는 Push할 때 기본으로 attestation manifest(`unknown/unknown` 플랫폼)를 index에 붙인다. 그러면 ADR-010 "`linux/arm64`만 있음" 기준과 어긋나고, provenance 설정에 따라 build-arg가 메타데이터에 남을 수 있다. P2와 같은 옵션을 써서 두 단계 결과를 비교할 수 있게 한다.
+- attestation은 buildx 기본값을 그대로 둔다: provenance `mode=min`, SBOM 없음. `mode=min`에는 build-arg 값이 들어가지 않고, 소스 저장소와 revision, 빌드 시각, 베이스 이미지 같은 빌드 재료가 들어간다([Docker provenance](https://docs.docker.com/build/metadata/attestations/slsa-provenance/)). attestation manifest는 index 안에서 `unknown/unknown` 플랫폼과 `attestation-manifest` 주석으로 표시되어 런타임이 실행하지 않는다([attestation storage](https://docs.docker.com/build/metadata/attestations/attestation-storage/)). `mode=max`는 build-arg 값을 드러내므로 쓰지 않는다.
+- provenance가 붙으면 결과는 항상 index다(index digest와 `linux/arm64` manifest digest가 다름).
 
 **H3 · Mac 터미널 — 레지스트리 플랫폼·digest**
 
 ```bash
 docker buildx imagetools inspect $IMG:$TAG
+docker buildx imagetools inspect $IMG:$TAG --format '{{json .Provenance}}' > /tmp/t001-provenance.json
+grep -oE '"(source|revision)": *"[^"]*"' /tmp/t001-provenance.json
+grep -cE 'GIT_SHA|build-arg' /tmp/t001-provenance.json    # mode=min이면 0
 ```
 
+- 통과: `Manifests`에 실행 가능한 플랫폼은 `linux/arm64` 하나, 나머지는 `unknown/unknown` attestation뿐. provenance의 `source`에 자격 증명(`user:token@`)이 없음. build-arg 값 없음.
 - 출력 전체를 준다. Claude는 index digest와 `linux/arm64` manifest digest를 구분해 기록한다. Manifest·테스트 Pod에는 index digest를 쓴다.
 
 **H4 · Mac 터미널 — 게시된 이미지 검사**: `DIGEST=<H3 index digest>; REF=$IMG@$DIGEST; docker pull --platform linux/arm64 $REF` 후 블록 C 실행.
@@ -474,7 +495,8 @@ kubectl -n observer-dev get pod t001-hub t001-agent -o jsonpath='{range .items[*
 kubectl -n observer-dev delete pod t001-hub t001-agent    # 정리
 ```
 
-- 통과: 두 Pod 모두 Ready, 두 로그의 시작 줄에 `version`·`git_sha`, 두 `/diag`에 같은 SHA, Agent `hub.state=connected`, Hub `agents`에 해당 노드, `imageID`가 같은 digest.
+- 통과: 두 Pod 모두 Ready, 두 로그의 시작 줄에 `version`·`git_sha`, 두 `/diag`에 같은 SHA, Agent `hub.state=connected`, Hub `agents`에 해당 노드, 두 Pod의 `imageID`가 서로 같음.
+- `imageID`는 런타임에 따라 index digest가 아니라 `linux/arm64` manifest digest로 보일 수 있다. H3에서 기록한 두 digest 중 어느 쪽과 같은지 적고, index digest와 섞어 판정하지 않는다.
 
 ## Expected Evidence
 
@@ -485,9 +507,9 @@ kubectl -n observer-dev delete pod t001-hub t001-agent    # 정리
 
 ## Security Considerations
 
-- 이미지·build-arg·ENV에 자격 증명 없음. build-arg는 `GIT_SHA` 하나이고 40자 hex로 검증한다. attestation을 끄므로 provenance에 build-arg가 남지 않는다(ADR-010 D5).
+- 이미지·build-arg·ENV에 자격 증명 없음. build-arg는 `GIT_SHA` 하나이고 40자 hex로 검증한다(ADR-010 D5). provenance는 `mode=min`이라 build-arg 값이 들어가지 않으며, 들어가는 소스 저장소 주소에 자격 증명이 없는지 H3에서 확인한다.
 - 진단 API는 허용 목록 요약만 출력한다. 진단 포트에 인증이 없으므로 비밀값을 내보내지 않는 것을 테스트로 고정한다. 전송 오류는 URL을 뺀 내부 오류만 노출한다.
-- Hub `/diag`에 Agent가 보낸 문자열(`agent_id`, `agent_version`)이 그대로 나가므로 길이·문자를 제한한다. 클러스터 안 누구나 수신 경로에 POST할 수 있다는 점(인증·NetworkPolicy 없음)은 이 Task에서 해결하지 않는다(ADR-008·Playbook §8 이후).
+- Hub `/diag`에 Agent가 보낸 문자열(`agent_id`, `agent_version`)이 그대로 나가므로 길이·문자를 제한한다. 미래 시각 제한과 `max-agents`로 현재 boot 선점과 메모리 고갈을 막는다. 클러스터 안 누구나 수신 경로에 POST할 수 있다는 점(인증·NetworkPolicy 없음)은 이 Task에서 해결하지 않는다(ADR-008·Playbook §8 이후).
 - 테스트 Pod는 nonroot, 권한 상승 금지, capability 전부 제거, 읽기 전용 루트, SA 토큰 미마운트. 클러스터 권한 변경 없음.
 - Docker Hub Push는 사람이 실행한다. AI는 클러스터·노드·레지스트리에 접근하지 않는다(Playbook §6.2, §7).
 
@@ -495,10 +517,10 @@ kubectl -n observer-dev delete pod t001-hub t001-agent    # 정리
 
 | # | 질문 | 권장안 | 이유 |
 |---|---|---|---|
-| Q1 | Heartbeat 스키마(위 "Heartbeat")와 경로 `POST /v1/batches`, 현재 boot 판정 규칙을 이대로 정해도 되는가? | 이대로 | ADR-001 D3 필드에 `boot_started_at`(현재 boot 판정)과 `agent_version`(버전 공존 확인)만 더했다. 샘플 없는 배치는 `samples` 키를 생략하고, TASK-002가 같은 버전에 필드를 추가한다 |
+| Q1 | Heartbeat 스키마, 경로 `POST /v1/batches`, 응답 의미(200 = 수락, `result` = 반영 여부), 현재 boot 판정과 미래 시각 제한(30초)·`max-agents`(16)를 이대로 정해도 되는가? | 이대로 | ADR-001 D3 필드에 `boot_started_at`(현재 boot 판정)과 `agent_version`(버전 공존 확인)만 더했다. 샘플 없는 배치는 `samples` 키를 생략하고, TASK-002가 같은 버전에 필드를 추가한다. 200을 반영 여부와 분리해야 TASK-002 Ack 의미(ADR-001 D3)와 맞는다 |
 | Q2 | 클라우드 작업 공간에서 go1.27.3을 어떻게 확보하는가? `proxy.golang.org`가 막혀 있다 | (a) 사람이 claude.ai 설정(Capabilities)에서 `proxy.golang.org` 허용 → `GOTOOLCHAIN=go1.27.3`로 공식 배포본 사용. 안 되면 (b) GitHub `go1.27.3` 태그(커밋 `2aae1000ea1d4b28923b96db28acf4e3b99d6aff`, `git ls-remote`로 확인) 소스를 작업 공간의 go1.24.7로 부트스트랩 빌드 | (b)의 `go version`은 go1.27.3이지만 공식 배포 바이너리와 같은 파일은 아니므로 증거에 "소스 빌드"로 구분해 적는다. go1.24 계열로 부트스트랩할 수 있다는 점은 외부 검토 의견과 같지만 작업 공간에서 공식 문서를 열 수 없어, A0의 빌드 성공으로 확인한다. (c) go1.24.7로 테스트하는 방법은 `go 1.27` 지시어 때문에 쓸 수 없다. "Go 버전" 행의 최종 증거는 빌더 로그(P2·H2)다 |
 | Q3 | H0 출력 전체를 줄 수 있는가? | H0 실행 후 전체 출력 전달 | 작업 공간에서 Docker Hub·gcr.io에 접근할 수 없어 AI가 태그 존재(ADR-010 가정), 플랫폼, digest를 확인할 수 없다 |
-| Q4 | **go1.27.4**(2026-11-10, 표준 라이브러리·툴체인 보안 수정 12건)를 첫 공개 이미지 전에 반영하는가? | **반영한다.** 먼저 별도 `docs/` 브랜치에서 ADR-010 D1·Verification과 CLAUDE.md의 버전 값을 고쳐 사람이 승인하고, 그 뒤 이 Task의 `1.27.3` 표기(A0, H0, Dockerfile, AC8)를 1.27.4로 바꾼다 | 이 프로젝트는 `net/http` 서버를 공개 이미지로 내보내므로, 알려진 보안 수정이 빠진 툴체인으로 첫 이미지를 만들 이유가 작다. `go.mod`는 `go 1.27` 그대로라 코드 영향은 없다. 다만 Task만 바꾸면 Accepted ADR과 어긋나므로 ADR·정책 문서를 먼저 고친다. 이 세션은 ADR·CLAUDE.md를 고치지 않으며, 사람이 지시하면 별도 브랜치로 진행한다 |
+| Q4 | **go1.27.4**(2026-11-10, 표준 라이브러리·툴체인 보안 수정 릴리스. 수정 목록은 [Go 릴리스 기록](https://go.dev/doc/devel/release) 참고)를 첫 공개 이미지 전에 반영하는가? | **반영한다.** 먼저 별도 `docs/` 브랜치에서 ADR-010 D1·Verification과 CLAUDE.md의 버전 값을 고쳐 사람이 승인하고(같은 개정에서 Verification "이미지 플랫폼"을 "실행 가능한 플랫폼은 `linux/arm64` 하나, attestation manifest 제외"로 정리), 그 뒤 이 Task의 `1.27.3` 표기(A0, H0, Dockerfile, AC8)를 1.27.4로 바꾼다 | 이 프로젝트는 `net/http` 서버를 공개 이미지로 내보내므로, 알려진 보안 수정이 빠진 툴체인으로 첫 이미지를 만들 이유가 작다. `go.mod`는 `go 1.27` 그대로라 코드 영향은 없다. 다만 Task만 바꾸면 Accepted ADR과 어긋나므로 ADR·정책 문서를 먼저 고친다. 이 세션은 ADR·CLAUDE.md를 고치지 않으며, 사람이 지시하면 별도 브랜치로 진행한다 |
 | Q5 | 사람 검증을 머지 전(P: 로컬 빌드·검사)과 머지 후(H: 공개 Push·Pull·실행)로 나누고, 구현 PR의 머지 승인을 Push 승인과 따로 받는가? | 나눈다 | 머지 후에만 검증하면 Dockerfile과 이미지 구성이 검증 없이 `main`에 들어간다. P 단계는 공개 게시 없이 Mac에서만 하므로 외부 영향이 없다 |
 
 부가 설계 판단(질문은 아니지만 검토 바람)
@@ -506,7 +528,7 @@ kubectl -n observer-dev delete pod t001-hub t001-agent    # 정리
 - `Version`은 `sha-<7자리>`로 `GIT_SHA`에서 만든다. 별도 `VERSION` build-arg를 두면 ADR-010 Verification "build-arg는 `GIT_SHA`뿐"과 어긋나기 때문이다. 대신 버전 값이 SHA와 겹친다. 이미지 태그와 같은 문자열이라 로그에서 이미지와 바로 맞춰 볼 수 있다는 장점이 있다.
 - Agent readiness를 Hub 연결과 분리했다(위 "HTTP"). Hub 장애 시 Agent가 재시작되거나 NotReady가 되지 않게 하려는 것이다.
 - ADR-001 D1 panic middleware는 이 Task에 넣지 않았다. 보호할 공유 상태 임계 구역이 아직 없어서, 지금 넣으면 형식만 있는 코드가 된다.
-- buildx attestation(provenance·SBOM)을 끈다(H2 메모). 공급망 증빙이 필요해지면 ADR-010 기준을 고쳐서 다시 켠다.
+- buildx attestation은 기본값(provenance `mode=min`, SBOM 없음)을 쓴다(H2 메모). SBOM이 필요하면 `--sbom=true`를 더하면 되지만, 스캐너 이미지 Pull과 빌드 시간이 늘어 이 Task에는 넣지 않는다.
 
 ## 검토 반영 기록
 
@@ -526,4 +548,17 @@ kubectl -n observer-dev delete pod t001-hub t001-agent    # 정리
 | `agent_version` 제한, 오류 원문 노출 | 반영 | 길이·문자 제한. 오류는 URL 뺀 내부 오류만(작업 공간에서 `*url.Error`가 query를 그대로 남기는 것을 확인) |
 | Agent 요청 직렬화 조건 명시 | 반영 | "Agent 전송 순서" |
 | ADR-010이 저장소에서 `Proposed`로 보임 | 사실 아님 | `main`(`02ce441`)과 이 브랜치의 ADR-010은 `Accepted (2026-11-10, Human)`(커밋 `48b4232`). 리뷰에 쓴 로컬 사본이 그 이전 상태로 보인다 |
-| (추가) buildx attestation | 반영 | 리뷰에는 없었으나 플랫폼 기준과 충돌해 `--provenance=false --sbom=false` 추가 |
+| (추가) buildx attestation | 2차 리뷰로 되돌림 | 1차에서 `--provenance=false --sbom=false`를 넣었으나 아래 2차 지적이 맞아 제거 |
+
+2026-11-11 2차 외부 리뷰
+
+| 지적 | 판정 | 근거·조치 |
+|---|---|---|
+| 200이 "반영"인지 "수신"인지 모호. stale 응답에도 Agent가 `connected` | 반영 | 200 = 수락, 본문 `result`로 반영 여부. Agent `not_applied` 상태 추가, `last_success_at`은 `applied`만. 테스트 추가 |
+| 미래 `boot_started_at`으로 현재 boot 선점 가능 | 반영 | `recv_time + 30초` 초과 400(`agent_time`도), `boot_started_at` ≤ `agent_time`. 선점 거부 테스트. 남는 위험(인증 없음)을 명시 |
+| 메모리 항목 상한 | 반영 | `agent_id`당 현재 boot 한 항목(원래 설계), 전체 `max-agents` 16, 초과 503 |
+| 현재 boot 판정 표 오타("같거나 이름") | 반영 | "같거나 이른"으로 수정 |
+| Q2 A0 기록 항목 | 반영 | 부트스트랩 버전·소스 커밋 기록 |
+| Q4 "보안 수정 12건" 숫자 | 반영 | 숫자는 보안 사전 공지(CVE 12개)에서 왔고 공식 릴리스 기록과 대조하지 못했다(작업 공간에서 go.dev 접근 불가). 숫자를 빼고 릴리스 기록 링크로 대체 |
+| attestation을 끄지 말고 판정 기준을 "실행 가능한 플랫폼"으로 | 반영 | Docker 문서로 확인: provenance 기본 `mode=min`은 build-arg 값을 넣지 않음, attestation manifest는 `unknown/unknown`·`attestation-manifest` 주석으로 실행 대상 아님. 플래그 제거, AC8 판정 문구 명시, H3에 provenance 검사 추가. ADR-010 문구 정리는 Q4 개정에 포함. SBOM은 기본값(끔) 유지 |
+| H6 `imageID`가 arm64 manifest digest일 수 있음 | 반영 | 두 Pod `imageID`끼리 비교, H3의 어느 digest와 같은지 따로 기록 |
