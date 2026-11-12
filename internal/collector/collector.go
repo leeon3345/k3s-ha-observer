@@ -10,6 +10,7 @@ package collector
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -190,16 +191,18 @@ func (c *Collector) serveBatches(w http.ResponseWriter, r *http.Request) {
 	// Unknown fields are ignored on purpose: within one schema version fields
 	// may be added, so a TASK-002 Agent sending "samples" must still be
 	// accepted by this build (ADR-001 D3 "스키마").
-	if err := json.NewDecoder(body).Decode(&b); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			c.bump(func(n *Counters) { n.TooLargeTotal++ })
-			writeError(w, http.StatusRequestEntityTooLarge, ErrRequestTooLarge)
-			return
-		}
-		c.bump(func(n *Counters) { n.MalformedTotal++ })
-		c.log.Warn("batch rejected", "reason", ErrMalformedJSON)
-		writeError(w, http.StatusBadRequest, ErrMalformedJSON)
+	dec := json.NewDecoder(body)
+	if err := dec.Decode(&b); err != nil {
+		c.rejectBody(w, err)
+		return
+	}
+	// One request carries exactly one batch. Decode stops at the end of the
+	// first JSON value, so without this check a second value or trailing junk
+	// after it would go unread and unchecked. Reading to the end also makes
+	// the body size limit apply to the whole request rather than to the first
+	// value alone.
+	if err := expectEOF(dec); err != nil {
+		c.rejectBody(w, err)
 		return
 	}
 
@@ -318,6 +321,38 @@ func (c *Collector) bump(f func(*Counters)) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	f(&c.counters)
+}
+
+// errTrailingData reports a body holding more than one JSON value.
+var errTrailingData = errors.New("unexpected data after the first JSON value")
+
+// expectEOF consumes the rest of the body and reports an error unless nothing
+// but whitespace follows the value the decoder has already read.
+func expectEOF(dec *json.Decoder) error {
+	_, err := dec.Token()
+	switch {
+	case errors.Is(err, io.EOF):
+		return nil
+	case err != nil:
+		// Includes *http.MaxBytesError when the trailing data pushes the body
+		// past the limit, which rejectBody turns into 413.
+		return err
+	default:
+		return errTrailingData
+	}
+}
+
+// rejectBody answers a body that could not be read as exactly one batch.
+func (c *Collector) rejectBody(w http.ResponseWriter, err error) {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		c.bump(func(n *Counters) { n.TooLargeTotal++ })
+		writeError(w, http.StatusRequestEntityTooLarge, ErrRequestTooLarge)
+		return
+	}
+	c.bump(func(n *Counters) { n.MalformedTotal++ })
+	c.log.Warn("batch rejected", "reason", ErrMalformedJSON)
+	writeError(w, http.StatusBadRequest, ErrMalformedJSON)
 }
 
 // jsonContentType reports whether the header names application/json. Any

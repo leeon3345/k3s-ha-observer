@@ -588,3 +588,146 @@ func TestSnapshotIsACopy(t *testing.T) {
 		t.Fatalf("LastSeq = %d, want 3", got)
 	}
 }
+
+// --- one request carries exactly one batch ---
+
+// A second JSON value after the first must be refused. Otherwise a sender
+// could append data that is never decoded or checked.
+func TestSecondJSONValueRejected(t *testing.T) {
+	f := newFixture(t, Options{})
+	first, err := json.Marshal(batch("master-1", 1, 1, base, base))
+	if err != nil {
+		t.Fatalf("Marshal() = %v", err)
+	}
+	second, err := json.Marshal(batch("master-2", 2, 1, base, base))
+	if err != nil {
+		t.Fatalf("Marshal() = %v", err)
+	}
+
+	status, body := f.postRaw("application/json", string(first)+string(second))
+	if status != http.StatusBadRequest || body["error"] != ErrMalformedJSON {
+		t.Fatalf("status = %d, body = %v, want 400 %s", status, body, ErrMalformedJSON)
+	}
+	// Neither batch may reach the table.
+	if n := len(f.c.Snapshot().Agents); n != 0 {
+		t.Fatalf("the table holds %d entries, want 0", n)
+	}
+	if f.c.Snapshot().Counters.MalformedTotal != 1 {
+		t.Errorf("MalformedTotal = %d, want 1", f.c.Snapshot().Counters.MalformedTotal)
+	}
+}
+
+func TestTrailingGarbageRejected(t *testing.T) {
+	first, err := json.Marshal(batch("master-1", 1, 1, base, base))
+	if err != nil {
+		t.Fatalf("Marshal() = %v", err)
+	}
+	for _, trailer := range []string{
+		"garbage",
+		"[1,2,3]",
+		`"a string"`,
+		"null",
+		"{",
+		"\x00",
+	} {
+		t.Run(trailer, func(t *testing.T) {
+			f := newFixture(t, Options{})
+			status, body := f.postRaw("application/json", string(first)+trailer)
+			if status != http.StatusBadRequest || body["error"] != ErrMalformedJSON {
+				t.Fatalf("status = %d, body = %v, want 400 %s", status, body, ErrMalformedJSON)
+			}
+			if n := len(f.c.Snapshot().Agents); n != 0 {
+				t.Fatalf("the table holds %d entries, want 0", n)
+			}
+		})
+	}
+}
+
+// Trailing whitespace is not data and must stay acceptable.
+func TestTrailingWhitespaceAccepted(t *testing.T) {
+	f := newFixture(t, Options{})
+	first, err := json.Marshal(batch("master-1", 1, 1, base, base))
+	if err != nil {
+		t.Fatalf("Marshal() = %v", err)
+	}
+	status, body := f.postRaw("application/json", string(first)+"\n\t  \r\n")
+	if status != http.StatusOK || body["result"] != string(ResultApplied) {
+		t.Fatalf("status = %d, body = %v, want 200 applied", status, body)
+	}
+}
+
+// Padding the body past the limit with whitespace must be caught as 413. This
+// is the case that proves the size limit now covers the whole request and not
+// just the first value: whitespace carries no token, so the reader runs into
+// the limit while looking for the end of the body.
+func TestTrailingWhitespaceBeyondLimitIsTooLarge(t *testing.T) {
+	first, err := json.Marshal(batch("master-1", 1, 1, base, base))
+	if err != nil {
+		t.Fatalf("Marshal() = %v", err)
+	}
+	// The limit sits just above the first value, so only the padding crosses it.
+	limit := int64(len(first)) + 16
+	f := newFixture(t, Options{MaxBodyBytes: limit})
+
+	status, body := f.postRaw("application/json", string(first)+strings.Repeat(" ", 4096))
+	if status != http.StatusRequestEntityTooLarge || body["error"] != ErrRequestTooLarge {
+		t.Fatalf("status = %d, body = %v, want 413 %s", status, body, ErrRequestTooLarge)
+	}
+	if f.c.Snapshot().Counters.TooLargeTotal != 1 {
+		t.Errorf("TooLargeTotal = %d, want 1", f.c.Snapshot().Counters.TooLargeTotal)
+	}
+	if n := len(f.c.Snapshot().Agents); n != 0 {
+		t.Fatalf("the table holds %d entries, want 0", n)
+	}
+}
+
+// Trailing data far beyond the limit is rejected as well. Which of the two
+// codes applies depends on whether the decoder meets the junk or the size
+// limit first, so the guarantee asserted here is that the batch is refused and
+// never reaches the table.
+func TestTrailingDataBeyondLimitRejected(t *testing.T) {
+	first, err := json.Marshal(batch("master-1", 1, 1, base, base))
+	if err != nil {
+		t.Fatalf("Marshal() = %v", err)
+	}
+	limit := int64(len(first)) + 16
+	for _, trailer := range []string{
+		strings.Repeat("x", 4096),
+		`{"pad":"` + strings.Repeat("y", 4096) + `"}`,
+		strings.Repeat("[1]", 2048),
+	} {
+		f := newFixture(t, Options{MaxBodyBytes: limit})
+		status, body := f.postRaw("application/json", string(first)+trailer)
+		if status != http.StatusBadRequest && status != http.StatusRequestEntityTooLarge {
+			t.Fatalf("status = %d, want 400 or 413 (body %v)", status, body)
+		}
+		if body["error"] != ErrMalformedJSON && body["error"] != ErrRequestTooLarge {
+			t.Fatalf("error = %q, want %q or %q", body["error"], ErrMalformedJSON, ErrRequestTooLarge)
+		}
+		if n := len(f.c.Snapshot().Agents); n != 0 {
+			t.Fatalf("the table holds %d entries, want 0", n)
+		}
+	}
+}
+
+// A valid batch exactly at the limit still passes, so the stricter reading did
+// not shrink the usable body size.
+func TestBodyExactlyAtLimitAccepted(t *testing.T) {
+	first, err := json.Marshal(batch("master-1", 1, 1, base, base))
+	if err != nil {
+		t.Fatalf("Marshal() = %v", err)
+	}
+	f := newFixture(t, Options{MaxBodyBytes: int64(len(first))})
+	status, body := f.postRaw("application/json", string(first))
+	if status != http.StatusOK || body["result"] != string(ResultApplied) {
+		t.Fatalf("status = %d, body = %v, want 200 applied", status, body)
+	}
+}
+
+func TestEmptyBodyRejected(t *testing.T) {
+	f := newFixture(t, Options{})
+	status, body := f.postRaw("application/json", "")
+	if status != http.StatusBadRequest || body["error"] != ErrMalformedJSON {
+		t.Fatalf("status = %d, body = %v, want 400 %s", status, body, ErrMalformedJSON)
+	}
+}

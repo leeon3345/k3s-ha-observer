@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -298,8 +299,24 @@ func TestConnectionRefusedSetsDisconnected(t *testing.T) {
 }
 
 // ADR-001 D3 requires DNS-caused failures to be recorded as their own cause.
+//
+// The resolver error is injected through a stub dialer rather than resolved
+// for real: a real lookup of an .invalid name depends on the machine's
+// resolver and can take longer than the send timeout, in which case the
+// attempt fails as a timeout before any DNS error exists to classify.
 func TestDNSFailureClassifiedAsDNS(t *testing.T) {
-	s := newSender(t, "http://this-host-does-not-exist.invalid:8080")
+	client := &http.Client{
+		Transport: &http.Transport{
+			DialContext: func(context.Context, string, string) (net.Conn, error) {
+				return nil, &net.DNSError{
+					Err:        "no such host",
+					Name:       "hub.invalid",
+					IsNotFound: true,
+				}
+			},
+		},
+	}
+	s := newSender(t, "http://hub.invalid:8080", func(o *Options) { o.Client = client })
 	drive(t, s)
 
 	st := s.Status()
@@ -308,6 +325,9 @@ func TestDNSFailureClassifiedAsDNS(t *testing.T) {
 	}
 	if st.LastErrorKind != ErrorKindDNS {
 		t.Fatalf("LastErrorKind = %q, want %q (error %q)", st.LastErrorKind, ErrorKindDNS, st.LastError)
+	}
+	if strings.Contains(st.LastError, "http://") {
+		t.Errorf("LastError contains a URL: %q", st.LastError)
 	}
 }
 
@@ -590,5 +610,141 @@ func TestTimeoutClassified(t *testing.T) {
 	}
 	if strings.Contains(st.LastError, "http://") {
 		t.Errorf("LastError contains a URL: %q", st.LastError)
+	}
+}
+
+// --- redirects are never followed ---
+
+// A Hub answering with a redirect must not move the heartbeat somewhere else.
+// 307 and 308 are the dangerous ones because they preserve the POST body.
+func TestRedirectIsNotFollowed(t *testing.T) {
+	for _, status := range []int{
+		http.StatusMovedPermanently,  // 301
+		http.StatusFound,             // 302
+		http.StatusSeeOther,          // 303
+		http.StatusTemporaryRedirect, // 307
+		http.StatusPermanentRedirect, // 308
+	} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			// target records any request that manages to reach it.
+			var mu sync.Mutex
+			targetHits := 0
+			var targetBodies []string
+			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				raw, _ := io.ReadAll(io.LimitReader(r.Body, 8192))
+				mu.Lock()
+				targetHits++
+				targetBodies = append(targetBodies, string(raw))
+				mu.Unlock()
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(map[string]string{"result": "applied"})
+			}))
+			defer target.Close()
+
+			redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, target.URL+collector.Path, status)
+			}))
+			defer redirector.Close()
+
+			s := newSender(t, redirector.URL)
+			drive(t, s)
+
+			mu.Lock()
+			hits := targetHits
+			bodies := append([]string(nil), targetBodies...)
+			mu.Unlock()
+
+			if hits != 0 {
+				t.Fatalf("the redirect target received %d requests, want 0 (bodies %q)", hits, bodies)
+			}
+
+			st := s.Status()
+			if st.State != StateDisconnected {
+				t.Errorf("State = %q, want %q", st.State, StateDisconnected)
+			}
+			if st.LastErrorKind != ErrorKindHTTPStatus {
+				t.Errorf("LastErrorKind = %q, want %q", st.LastErrorKind, ErrorKindHTTPStatus)
+			}
+			if want := fmt.Sprintf("status %d", status); st.LastError != want {
+				t.Errorf("LastError = %q, want %q", st.LastError, want)
+			}
+			if !st.LastSuccessAt.IsZero() {
+				t.Error("a redirect must not count as a success")
+			}
+			if st.ConsecutiveFailures != 1 {
+				t.Errorf("ConsecutiveFailures = %d, want 1", st.ConsecutiveFailures)
+			}
+		})
+	}
+}
+
+// A redirect pointing at a completely different host must not be contacted
+// either, and the Location value must not leak into the diagnostic state.
+func TestRedirectToForeignHostIsNotFollowed(t *testing.T) {
+	var mu sync.Mutex
+	reached := false
+	foreign := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		reached = true
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer foreign.Close()
+
+	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", foreign.URL+"/steal")
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	}))
+	defer redirector.Close()
+
+	s := newSender(t, redirector.URL)
+	drive(t, s)
+
+	mu.Lock()
+	got := reached
+	mu.Unlock()
+	if got {
+		t.Fatal("the foreign host was contacted")
+	}
+	st := s.Status()
+	if st.State != StateDisconnected {
+		t.Errorf("State = %q, want %q", st.State, StateDisconnected)
+	}
+	if strings.Contains(st.LastError, "steal") || strings.Contains(st.LastError, foreign.URL) {
+		t.Errorf("LastError leaks the redirect target: %q", st.LastError)
+	}
+}
+
+// The redirect policy must be installed even when the caller supplies its own
+// http.Client, which is what cmd/agent does.
+func TestRedirectPolicyAppliesToSuppliedClient(t *testing.T) {
+	var mu sync.Mutex
+	hits := 0
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits++
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"result": "applied"})
+	}))
+	defer target.Close()
+
+	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+collector.Path, http.StatusTemporaryRedirect)
+	}))
+	defer redirector.Close()
+
+	supplied := &http.Client{Timeout: 2 * time.Second}
+	s := newSender(t, redirector.URL, func(o *Options) { o.Client = supplied })
+	drive(t, s)
+
+	mu.Lock()
+	got := hits
+	mu.Unlock()
+	if got != 0 {
+		t.Fatalf("the redirect target received %d requests, want 0", got)
+	}
+	if supplied.CheckRedirect == nil {
+		t.Error("New did not install a redirect policy on the supplied client")
 	}
 }

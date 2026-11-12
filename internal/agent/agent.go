@@ -56,7 +56,9 @@ type Options struct {
 	Timeout       time.Duration
 	Now           func() time.Time
 	Logger        *slog.Logger
-	Client        *http.Client
+	// Client is optional. New takes ownership of it and installs its own
+	// redirect policy, so do not share it with other callers.
+	Client *http.Client
 }
 
 // Status is the Hub connection state.
@@ -151,6 +153,14 @@ func New(opts Options) (*Sender, error) {
 	client := opts.Client
 	if client == nil {
 		client = &http.Client{}
+	}
+	// A heartbeat must never be redirected to another address. Go follows
+	// redirects by default, and 307/308 preserve the POST body, so a
+	// misconfigured or hostile Hub could steer batches elsewhere.
+	// ErrUseLastResponse hands the 3xx response back instead of following it;
+	// sendOnce then records it as an http_status failure.
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
 	}
 	return &Sender{
 		endpoint:      endpoint,
@@ -272,6 +282,15 @@ func (s *Sender) sendOnce(ctx context.Context) {
 		// this Agent (TASK-001 "응답 의미").
 		s.record(attemptAt, seq, StateNotApplied, result, "", "", false)
 		s.log.Warn("heartbeat not applied", "seq", seq, "result", result)
+	case resp.StatusCode >= 300 && resp.StatusCode < 400:
+		// Not followed, by the redirect policy set in New. A Hub that answers
+		// with a redirect is misconfigured, so this is reported as a failure
+		// rather than silently retried against the new location.
+		drain(resp.Body)
+		msg := fmt.Sprintf("status %d", resp.StatusCode)
+		s.record(attemptAt, seq, StateDisconnected, "", ErrorKindHTTPStatus, msg, false)
+		s.log.Warn("heartbeat redirected, not following",
+			"seq", seq, "error_kind", ErrorKindHTTPStatus, "status", resp.StatusCode)
 	case resp.StatusCode >= 400 && resp.StatusCode < 500:
 		drain(resp.Body)
 		msg := fmt.Sprintf("status %d", resp.StatusCode)
