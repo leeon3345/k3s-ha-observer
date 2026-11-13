@@ -1,6 +1,6 @@
 # TASK-001: Go 모듈·바이너리 골격과 빌드·이미지 경로 1회 통과
 
-- Status: APPROVED (2026-11-11, Human)
+- Status: VERIFYING (APPROVED 2026-11-11, Human)
 - Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1·D2·D3 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) 전체 (Accepted), [adr-010-review-log.md](../../architecture/adr-010-review-log.md) DR-6
 - Date: 2026-11-11
 - Branch: `task/001-go-skeleton`
@@ -527,6 +527,178 @@ kubectl -n observer-dev delete pod t001-hub t001-agent    # 정리
 - `golang:1.27.4-bookworm` arm64 manifest 주석: `org.opencontainers.image.version: 1.27.4-bookworm`, `created: 2026-11-10T18:18:57Z`, `source: https://github.com/docker-library/golang.git#6aa5c5f09346fb65fdefa941a23eb3cb25ba7b1a:1.27/bookworm`.
 - distroless index에는 attestation manifest가 없고 `linux/amd64`·`arm64/v8`·`arm/v7`·`s390x`·`ppc64le` 다섯 플랫폼이 있다.
 - Mac(arm64)의 buildx는 빌더 스테이지에 `linux/arm64/v8` manifest를, 최종 스테이지(`--platform linux/arm64`)에 distroless `linux/arm64/v8` manifest를 고른다.
+
+### A0~A5 · AI 실행 (2026-11-12, Claude)
+
+실행 환경은 Test Plan A가 적은 "클라우드 작업 공간, linux/amd64"가 **아니다**. 세션이 사람의 Mac에서 돌았고 사람이 그 자리에서 실행을 승인했다. 따라서 A2·A3·A5의 플랫폼은 **darwin/arm64**이고, A4의 교차 컴파일 대상만 `linux/arm64`다. Linux 전용 코드가 없어 동작 차이는 없지만, 증거 플랫폼이 문서와 다르다.
+
+**A0 · 툴체인 확보**
+
+작업 공간이 아니라 Mac이었고 Go가 전혀 설치돼 있지 않아, `GOTOOLCHAIN=go1.27.4`를 실행할 부트스트랩 Go 자체가 없었다. Q2 (a)의 취지(공식 배포본)를 따라 go.dev 공식 tarball을 직접 받아 세션 스크래치패드에만 풀었다. 시스템 설치·`sudo`·`PATH` 변경 없음.
+
+| 항목 | 값 |
+|---|---|
+| 확보 방식 | go.dev 공식 배포 tarball `go1.27.4.darwin-arm64.tar.gz` (**소스 빌드 아님**) |
+| sha256 (go.dev 인덱스) | `91a44a2b8a716600ad94a4f143e156116620db8828086a6e3602291be9bd0bb4` |
+| sha256 (내려받은 파일) | `91a44a2b8a716600ad94a4f143e156116620db8828086a6e3602291be9bd0bb4` — **일치** |
+| `go version` | `go version go1.27.4 darwin/arm64` (exit 0) |
+| `go env GOVERSION` | `go1.27.4` |
+| `GOTOOLCHAIN` | `local` (추가 내려받기 차단) |
+| 부트스트랩 툴체인 | 해당 없음 (소스 빌드를 하지 않았다) |
+
+**A1 · 모듈**
+
+```
+$ go mod edit -json      # exit 0
+{"Module": {"Path": "github.com/leeon3345/k3s-ha-observer"}, "Go": "1.27"}
+```
+
+`Toolchain` 키 없음. 외부 의존성이 없어 `go.sum`은 생성되지 않았다.
+
+**A2 · 정적 검사와 단위 테스트** (darwin/arm64)
+
+| 명령 | 종료 코드 | 결과 |
+|---|---|---|
+| `gofmt -l .` | 0 | 출력 없음 |
+| `go vet ./...` | 0 | 출력 없음 |
+| `go test -count=1 ./...` | 0 | 7패키지 `ok`, `internal/buildinfo`는 `[no test files]` |
+| `go test -race -count=1 ./...` | 0 | 7패키지 `ok` (race는 Apple clang + CGO로 실행) |
+| `go test -count=3 ./...` | 0 | flaky 확인용 반복 |
+| `go test -race -count=3 ./internal/agent ./internal/collector` | 0 | 〃 |
+
+`=== RUN` 라인 172개(서브테스트 포함).
+
+**A4 · 교차 컴파일과 바이너리 속성**
+
+```
+$ GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath \
+    -ldflags "-s -w -X …buildinfo.Version=sha-test123 -X …buildinfo.GitSHA=<40 hex>" \
+    -o out/agent ./cmd/agent          # exit 0 (hub도 동일)
+
+$ go version -m out/agent
+out/agent: go1.27.4
+	path	github.com/leeon3345/k3s-ha-observer/cmd/agent
+	build	-trimpath=true
+	build	CGO_ENABLED=0
+	build	GOARCH=arm64
+	build	GOOS=linux
+```
+
+`file`: `ELF 64-bit LSB executable, ARM aarch64, statically linked, stripped`.
+
+> **블록 C 주의**: `-trimpath`를 쓰면 Go가 `-ldflags` 설정을 빌드 정보에 기록하지 않는다(확인: `-trimpath` 없이 빌드하면 `build -ldflags="…"` 줄이 나오고, 붙이면 사라진다). 따라서 P3·H4의 `go version -m … | grep -E '…-ldflags…'`는 **아무 줄도 내지 않는 것이 정상**이며 실패로 읽어서는 안 된다. 주입이 실제로 됐는지는 `/diag`의 `version`·`git_sha`로 확인한다(A5).
+
+**A5 · 실제 기동** (`GIT_SHA=b201ec4e09273772a711a8b8bcce8bdb8a9efdfe`, `Version=sha-b201ec4`)
+
+| 확인 | 결과 |
+|---|---|
+| `GET /healthz`·`/readyz` (hub, agent) | 4/4 **200** |
+| Agent `/diag` `hub.state` | `connected`, `last_seq 4`, `last_result applied`, `consecutive_failures 0`, `last_error_kind ""` |
+| Hub `/diag` | `agents[0].agent_id master-1`, `agent_version sha-b201ec4`, `applied_total 4` |
+| `version`·`git_sha`·`go_version` (로그·`/diag` 양쪽) | 주입값과 일치, `go1.27.4` |
+| AC4 시크릿 스캔 (`hub-url`에 `?token=SECRETQ`) | `/diag`·두 로그 모두에서 `SECRETQ`·`token=` **없음**. 요약은 `http://127.0.0.1:18080/?REDACTED` |
+| `POST /v1/batches` 415 / 400 / 413 | `text/plain`→415, `schema_version:2`→400 `unsupported_schema_version`, 70KB 본문→413 |
+| 두 번째 JSON 값 / 후행 쓰레기 / 후행 공백 / 공백 패딩 초과 | 400 `malformed_json` / 400 `malformed_json` / **200 applied** / **413** |
+| 리다이렉트 Hub(307)에 붙인 Agent | `state disconnected`, `last_error "status 307"`, 실제 Hub의 `agents`에 `node-redirect` **미유입** = 따라가지 않음 |
+| SIGTERM | agent exit **0**, hub exit **0**, `shutting down`→`stopped` 로그 후 두 포트 모두 connection refused |
+| 잘못된 설정 | agent exit **2**, hub exit **2** |
+
+**AI 검증의 한계 (완료 판정 시 고려할 것)**
+
+- **AC6의 일부는 `cmd/*` 레벨에서 결정적으로 재현하지 못했다.** "드레인 중에 도착한 신규 요청이 503을 받는" 창은 `http.Server.Shutdown`이 리스너를 즉시 닫고 활성 연결은 핸들러 종료 후 닫기 때문에 in-process로 재현할 수 없다. 503 자체는 `collector` 테스트(실 HTTP)로, 순서(readiness=false → 수신 503 → `Shutdown`)는 코드로 고정했다.
+- `TestDNSFailureClassifiedAsDNS`는 처음 작성 시 실제 DNS 조회에 의존해 **flaky**했다(해석이 전송 timeout보다 늦으면 `timeout`으로 분류됨). 스텁 dialer로 `*net.DNSError`를 주입하도록 바꿔 결정적으로 만들었고 30회 반복 통과를 확인했다.
+- **Dockerfile은 AI가 한 번도 실행하지 못했다.** 이 Mac에 Docker 데몬이 떠 있지 않다(`/Users/leeon/.docker/run/docker.sock` 없음). 문법·digest·`GIT_SHA` 40자 검증은 P2에서 처음 검증된다.
+- AI는 클러스터·노드·레지스트리에 접근하지 않았다. Docker Hub Push 없음.
+
+**사람 실행 단계 현황**
+
+| 단계 | 상태 |
+|---|---|
+| H0 | 완료 (위 표) |
+| P1·P2·P3 | **미실행** — Docker Desktop 필요. 클러스터는 불필요 |
+| H1·H2·H3·H4·H5 | **미실행** — Docker Desktop + Docker Hub 필요. 클러스터는 불필요 |
+| H6 | **미실행** — master-1 VM(UTM) 필요 |
+
+AC8에서 사람이 판정하는 행은 전부 위 미실행 단계에 달려 있다. 현재 AC8 중 AI가 댈 수 있는 증거는 "Go 버전"의 `go.mod` 쪽과 "바이너리 속성"의 작업 공간 빌드 쪽뿐이다.
+
+### P1~P3 · 머지 전 로컬 빌드·검사 (2026-11-12, Claude가 사람의 Mac에서 실행)
+
+사람이 이 세션에서 "P2·P3 진행"을 지시해 Claude가 실행했다. **P2는 `--load`(로컬 적재)이므로 공개 게시가 아니다.** Q5의 "Docker Hub Push(H2)는 사람이 실행"이라는 경계는 그대로이며, H2는 실행하지 않았다.
+
+실행 전제로 Mac에 Go를 설치했다: 공식 `go1.27.4.darwin-arm64.tar.gz`(A0에서 sha256 대조한 그 파일)를 `~/sdk/go1.27.4`에 풀었다. `sudo`·시스템 디렉터리 변경 없음. **셸 프로필(`~/.zshrc`) 등록은 하네스가 차단해 하지 않았으므로, 사람이 쓰려면 PATH 한 줄을 직접 추가해야 한다.**
+
+대상: `HEAD = 4580f35a331b79d4d7b8cd7219c804a838eb1977`, 태그 `k3s-ha-observer:pr-sha-4580f35`.
+Push를 하지 않았으므로 P1의 `git checkout --detach origin/task/001-go-skeleton`은 쓸 수 없고, 워크트리(브랜치 `task/001-go-skeleton`)에서 직접 빌드했다.
+
+**P1 상당**
+
+| 확인 | 결과 |
+|---|---|
+| `git status --short` | 출력 없음 (변경 0건) |
+| `git rev-parse HEAD` | `4580f35a331b79d4d7b8cd7219c804a838eb1977` |
+| `go version` | `go version go1.27.4 darwin/arm64` |
+| `go mod verify` | `all modules verified`, exit 0 |
+
+**P2 · `docker buildx build --platform linux/arm64 --build-arg GIT_SHA=$SHA -t … --load`**
+
+| 확인 | 결과 |
+|---|---|
+| `build exit` | **0** |
+| 빌더 스테이지 `go version` | **`go version go1.27.4 linux/arm64`** (AC8 "Go 버전" 행) |
+| `GIT_SHA` 40자 hex 검증 | 빌드 로그의 `RUN` 줄에 `grep -Eq '^[0-9a-f]{40}$'`가 실제 실행됨 |
+| 고정 digest resolve | `golang:1.27.4-bookworm@sha256:4fa7c968…`, `distroless@sha256:afa5c872…` 둘 다 정상 (H0 값이 유효함을 확인) |
+| **빌드 컨텍스트 전송량** | **149.10kB** — `.dockerignore` 허용 목록이 동작함(저장소 전체가 아니라 `go.mod`·`cmd`·`internal`만) |
+| 결과 이미지 | 24.9MB |
+| manifest list digest (index) | `sha256:3d86692e52ef26ca609b518af60da825186309463f3cc8666af13f25f4ced649` |
+| `linux/arm64` manifest | `sha256:dacd255edfdfa65555aa4d67672fa24859e3708193e924585002b2b350315de4` |
+| attestation manifest | `sha256:e5a03e67eaf91f988a25224713eb2a0afbe7c9840d1962f64806e9cb237a536c` |
+
+`--load`여도 buildx가 provenance attestation을 붙여 manifest list를 만든다. AC8 "이미지 플랫폼" 판정 구조(실행 가능한 플랫폼 1개 + `unknown/unknown` attestation)가 로컬에서도 같다.
+
+**P3 · 블록 C (`REF=k3s-ha-observer:pr-sha-4580f35`)**
+
+| 블록 C 항목 | 통과 기준 | 결과 |
+|---|---|---|
+| (1) 플랫폼 | `linux/arm64` | **`linux/arm64`** ✅ |
+| (1) user | `nonroot:nonroot` | **`nonroot:nonroot`** ✅ |
+| (1) entrypoint / cmd | 없음 | `entrypoint=null cmd=null` ✅ (Manifest가 `command: [agent]`/`[hub]`로 고름) |
+| (1) Env | 자격 증명 없음 | `PATH`, `SSL_CERT_FILE` 둘뿐 — 아래 주석 참고 ✅ |
+| (1) `docker history` | 자격 증명·토큰 없음 | 최종 이미지 이력은 `USER`와 `COPY` 2줄 + distroless bazel 레이어뿐. **`GIT_SHA` 값이 이력에 남지 않는다**(멀티스테이지라 `RUN` 레이어가 최종 이미지에 없음) ✅ |
+| (2) 베이스 대비 추가 파일 | 두 바이너리뿐 | `usr/local/`, `usr/local/bin/`(디렉터리 항목) + `usr/local/bin/agent`, `usr/local/bin/hub` ✅ |
+| (2) CA 묶음 | 있음 | `etc/ssl/certs/ca-certificates.crt` ✅ |
+| (3) 금지 패턴 | rootfs·layers 둘 다 0 | `rootfs.txt:0`, `layers.txt:0` ✅ (`base.txt` 1443 / `rootfs.txt` 1447 / `layers.txt` 1440줄) |
+| (4) 바이너리 속성 | `CGO_ENABLED=0`·`GOARCH=arm64`·`-trimpath` | agent·hub **둘 다** `go1.27.4`, `-trimpath=true`, `CGO_ENABLED=0`, `GOARCH=arm64`, `GOOS=linux` ✅ |
+| (4) 주입값 | `Version`·`GitSHA` | 바이너리 안에 `sha-4580f35`, `4580f35a331b79d4d7b8cd7219c804a838eb1977` 존재 ✅ |
+| (5) Labels | — | `null` ✅ |
+
+**P3+ · 이미지 실제 기동 (H6 아님. Kubernetes 없이 컨테이너로만)**
+
+UTM이 꺼져 있어 H6를 할 수 없으므로, H6 Pod 명세와 같은 제약(`nonroot` 65532, `--read-only`, `--cap-drop ALL`, `no-new-privileges`)을 걸고 컨테이너로 기동해 봤다.
+
+| 확인 | 결과 |
+|---|---|
+| 두 컨테이너 기동 | `Up`, 같은 이미지 |
+| 두 컨테이너 `Image` | **동일** `sha256:3d86692e52ef…` (H6의 `imageID` 비교 상당) |
+| hub 시작 로그 | `version sha-4580f35`, `git_sha 4580f35a…`, `go_version go1.27.4` |
+| agent 시작 로그 | 같은 `version`·`git_sha`·`go_version` |
+| Agent → Hub | Hub `/diag`에 `agent_id p-test-node`, `applied_total 3`; Agent `/diag` `hub.state connected` |
+| `read-only` 루트 + nonroot | `ReadonlyRootfs=true`, `User=65532:65532`에서 정상 동작 |
+
+이것은 H6를 대체하지 않는다. Kubernetes 스케줄링, downward API(`spec.nodeName`), Pod `securityContext`, 노드 이미지 캐시, 실제 Pod IP 경로는 검증되지 않았다.
+
+**P 단계에서 나온, 사람이 판단할 사항 2건**
+
+1. **블록 C의 Env 통과 기준 문구**: Task는 "Env에 `PATH`(distroless 기본)만"이라고 적었으나, 실제 distroless `static-debian12:nonroot`는 `PATH`와 **`SSL_CERT_FILE`** 두 개를 넣는다. 베이스 이미지와 우리 이미지의 `Config.Env`가 **완전히 동일**함을 확인했으므로 우리가 추가한 `ENV`는 없고 자격 증명도 없다. 기준 문구를 "distroless 기본값(`PATH`, `SSL_CERT_FILE`)만"으로 고칠지는 사람이 정한다(Task 수정이므로 Claude가 바꾸지 않았다).
+2. **`# syntax=docker/dockerfile:1`이 digest 고정이 아니다.** 이번 빌드는 `sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e`로 resolve됐다. ADR-010 D5는 베이스 이미지 digest 고정을 정했지만 Dockerfile frontend는 다루지 않는다. 빌드마다 다른 frontend가 올 수 있으므로 재현성·공급망 관점에서 고정 여부를 정할 가치가 있다. 새 기술 결정이라 ADR 사안으로 올리고 이 Task에서 바꾸지 않았다.
+
+**미실행으로 남은 것**
+
+| 단계 | 상태 | 막는 것 |
+|---|---|---|
+| H1~H5 | 미실행 | 머지가 먼저(Q5 순서). H2는 공개 게시라 사람이 실행 |
+| H6 | 미실행 | master-1 VM(UTM)이 꺼져 있음 |
+| AC8 "익명 Pull" | 미실행 | H5 |
+| AC8 "실행" | 미실행 | H6. 위 P3+는 컨테이너 기동까지만 |
 
 ## Security Considerations
 
