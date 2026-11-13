@@ -14,6 +14,8 @@
 - [adr-010-review-log.md](adr-010-review-log.md) — ADR-010 설계 검토·트러블슈팅 기록
 - [ADR-011](../decisions/ADR-011-observed-communication.md) — 실제 통신 관측 (Proposed)
 - [adr-011-review-log.md](adr-011-review-log.md) — ADR-011 설계 검토·실측 기록
+- [ADR-004](../decisions/ADR-004-k8s-api-access.md) — Kubernetes API 사용 (Proposed)
+- [adr-004-review-log.md](adr-004-review-log.md) — ADR-004 설계 검토 기록
 
 ## 미결정 항목
 
@@ -23,7 +25,7 @@
 | ~~Go Module 경로와 `go.mod` 생성 시점~~ | **결정됨**: `github.com/leeon3345/k3s-ha-observer`, `go.mod`는 TASK-001 (ADR-010 D2) |
 | 구성 요소의 실행 단위와 배포 구조 | **일부 결정**: `cmd/agent`·`cmd/hub` 두 바이너리, 단일 이미지(ADR-001 D2, ADR-010 D2). `internal/` 세부 구조는 TASK-001, Agent 권한·배포 위치는 ADR-008 |
 | ~~Agent ↔ Collector 데이터 전송 방식~~ | **결정됨**: Agent → Hub HTTP POST 배치 ([ADR-001](../decisions/ADR-001-observer-architecture.md) D3) |
-| Kubernetes API 사용 방식 | Polling 또는 LIST/WATCH |
+| Kubernetes API 사용 방식 | **제안됨(미승인)**: 표준 라이브러리 5초 LIST, Hub만 조회, 클러스터 전체 `pods`·`services`·`nodes` ([ADR-004](../decisions/ADR-004-k8s-api-access.md), Proposed) |
 | Probe 조합 | TCP / HTTP / gRPC |
 | Heartbeat 처리 방식 | 노드 장애(E5) 판정과 연결 |
 | Storage 기술과 데이터 구조 | **대부분 결정**: 메모리 1차 + 외부 관리형 PostgreSQL 2차, 보존 초기 추정값([ADR-007](../decisions/ADR-007-storage-durability.md)). 제공자 선정은 V-P 확인 후 |
