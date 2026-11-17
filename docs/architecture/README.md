@@ -16,6 +16,8 @@
 - [adr-011-review-log.md](adr-011-review-log.md) — ADR-011 설계 검토·실측 기록
 - [ADR-004](../decisions/ADR-004-k8s-api-access.md) — Kubernetes API 사용 (Proposed)
 - [adr-004-review-log.md](adr-004-review-log.md) — ADR-004 설계 검토 기록
+- [ADR-003](../decisions/ADR-003-metrics-collection-path.md) — Node·Container 메트릭 수집 경로 (Proposed)
+- [adr-003-review-log.md](adr-003-review-log.md) — ADR-003 설계 검토 기록
 
 ## 미결정 항목
 
@@ -31,10 +33,10 @@
 | Storage 기술과 데이터 구조 | **대부분 결정**: 메모리 1차 + 외부 관리형 PostgreSQL 2차, 보존 초기 추정값([ADR-007](../decisions/ADR-007-storage-durability.md)). 제공자 선정은 V-P 확인 후 |
 | Detection Engine 상태 판정 로직 | 임계값, 상태 전이, 중복 억제, Unreachable/Suspected |
 | Dashboard 구현 방식 | One-Screen, 자동 갱신 |
-| Agent 수집 경로와 RBAC | `nodes/proxy` 금지, `nodes/stats` 등 검토 (Playbook §7.7) |
+| Agent 수집 경로와 RBAC | **제안됨(미승인)**: Pod·컨테이너는 kubelet Summary(`nodes/stats`), 노드 CPU·메모리는 `/proc` 직접 ([ADR-003](../decisions/ADR-003-metrics-collection-path.md), Proposed). RBAC 확정은 ADR-008 |
 | Agent 개발·배포 위치 | `observer-dev` restricted 정책과 hostPath 필요성 충돌 (Playbook §7.3) |
 | AI ServiceAccount 구성 | Level 1·2 단일 또는 분리 (Playbook §7.6) |
-| metrics-server 의존 여부 | Playbook §2 |
+| metrics-server 의존 여부 | **제안됨(미승인)**: 의존하지 않음 (ADR-003 D1, Proposed) |
 | Playbook §7.1 Namespace 정책 | Online Boutique가 `default`에 있음(기준선). 앱 이전 또는 정책 수정은 보안·권한 정책 변경으로 별도 승인 |
 | 반복 가능한 트래픽 발생 수단 | loadgenerator 미배포. 보너스 L1/L3 증빙과 부하 상태 측정(Hub 자원·QoS 값)에 필요 |
 

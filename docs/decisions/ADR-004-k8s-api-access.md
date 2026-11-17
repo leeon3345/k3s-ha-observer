@@ -70,8 +70,8 @@ Observer는 Kubernetes API에서 다음을 알아야 한다.
 
 ### D2. 조회 주체: Hub만
 
-- Hub만 Kubernetes API를 조회한다. 주 Agent와 conntrack 수집기(ADR-011)는 API 권한이 없고, ServiceAccount 토큰을 마운트하지 않는다(`automountServiceAccountToken: false`).
-- Agent가 쓰는 메트릭은 kubelet 쪽 경로(ADR-003)가 Pod 이름·Namespace를 함께 주는지에 달려 있다. 이 ADR은 그 경로를 정하지 않는다.
+- Hub만 Kubernetes API 서버를 조회한다. 주 Agent와 conntrack 수집기(ADR-011)는 **API 서버 리소스(`pods`·`services`·`nodes` 등) 조회 권한이 없다.**
+- conntrack 수집기는 ServiceAccount 토큰을 마운트하지 않는다(`automountServiceAccountToken: false`). 주 Agent의 토큰은 kubelet 인증용으로만 쓰며, 필요 여부와 권한(`nodes/stats`)은 ADR-003·008에서 정한다.
 - Probe 대상은 Hub가 Agent에 전달한다. 방향은 ADR-001 D3을 지킨다: **Agent가 연 연결 위에서만 전달하고, Hub가 Agent로 접속하지 않는다.** 전달 형식(배치 응답 본문에 싣기 / 별도 GET)과 대상 단위(Service / Pod)는 ADR-002에서 정한다.
 - Hub와 연결되지 않은 동안 Agent는 마지막으로 받은 대상 목록을 계속 쓴다. 한 번도 받지 못한 Agent는 Probe를 하지 않고 그 사실을 보고한다.
 
@@ -79,7 +79,7 @@ Observer는 Kubernetes API에서 다음을 알아야 한다.
 
 | 리소스 | 범위 | 동사 | 쓰는 필드 | 용도 |
 |---|---|---|---|---|
-| `pods` | 클러스터 전체 | `list` | 이름, Namespace, UID, 라벨, ownerReferences, `spec.nodeName`, `spec.hostNetwork`, `status.podIP(s)`, phase, Ready 조건, 컨테이너별 `restartCount`·상태, `deletionTimestamp` | IP→Pod 매핑, workload 이름, E2 보조 신호 |
+| `pods` | 클러스터 전체 | `list` | 이름, Namespace, UID, 라벨, ownerReferences, `spec.nodeName`, `spec.hostNetwork`, `status.podIP(s)`, phase, Ready 조건, 컨테이너별 `restartCount`·상태·`resources.requests`·`limits`, `deletionTimestamp` | IP→Pod 매핑, workload 이름, E2 보조 신호, E1의 limit 대비 비율(ADR-003 D4) |
 | `services` | 클러스터 전체 | `list` | 이름, Namespace, `clusterIP(s)`, 포트(`port`·`targetPort`·`nodePort`), selector, type, `externalTrafficPolicy` | ClusterIP·NodePort→Service 매핑, Probe 대상 |
 | `nodes` | 클러스터 | `list` | 이름, 주소 목록, `spec.podCIDR(s)`, Ready 조건 | 인프라 주소 분류, E5 보조 신호 |
 
@@ -119,7 +119,7 @@ D2·D3·D4는 A로 바꿔도 그대로 둔다(동사에 `watch`가 추가될 뿐
 
 - Hub ServiceAccount: `pods`·`services`·`nodes`에 `list`(클러스터 범위). `get`·`watch`·쓰기 동사, Secret·ConfigMap, `nodes/proxy`는 없다.
 - 클러스터 전체 Pod 정의에는 평문 `env` 값이 들어 있을 수 있다. Hub는 D3 표의 필드만 디코딩하고, 응답 원문을 로그·저장소·API에 내보내지 않는다.
-- Agent·conntrack 수집기에는 API 토큰이 없다. 특권을 가진 conntrack 수집기가 침해돼도 API 자격 증명은 얻지 못한다.
+- conntrack 수집기에는 토큰이 없다. 특권을 가진 수집기가 침해돼도 API 자격 증명은 얻지 못한다. 주 Agent의 토큰은 API 서버 리소스 권한이 없다(kubelet `nodes/stats`는 ADR-003).
 - AI 계정 권한(Playbook §7)은 바뀌지 않는다.
 
 ## Verification
@@ -136,12 +136,12 @@ D2·D3·D4는 A로 바꿔도 그대로 둔다(동사에 `watch`가 추가될 뿐
 | V6 | E2 반영 지연 | Pod 삭제(사람) 후 Hub 캐시에 새 Pod가 보일 때까지의 시간 | 주기 + 요청 시간 이내. D5 조건 1 판단 자료 | ⏳ |
 | V7 | 재시작 유예 | Hub Pod 삭제(사람) | 첫 LIST 전에는 매핑·보조 신호를 쓰지 않고 유예 표시. 수집 API는 그 전에 200 | ⏳ |
 | V8 | 자원 | 부하 상태에서 Hub 메모리 | ADR-001 Hub 예산 이내 | ⏳ |
-| V9 | Agent 토큰 없음 | `kubectl get pod <agent> -o jsonpath='{.spec.automountServiceAccountToken}'`, 컨테이너의 마운트 목록 | `false`, 토큰 볼륨 없음 | ⏳ |
+| V9 | Agent·수집기 API 권한 없음 | `kubectl auth can-i --list --as=system:serviceaccount:<ns>:<agent-sa>`, 수집기 Pod의 `automountServiceAccountToken` | Agent는 `pods`·`services`·`nodes` 권한 없음(`nodes/stats`만, ADR-003). 수집기는 `false` | ⏳ |
 
 ## 승인할 항목
 
 1. D1: 표준 라이브러리 5초 LIST, `client-go`·Watch 미사용 (사람 결정 2026-11-14)
-2. D2: Hub만 조회, Agent·수집기는 토큰 없음, Probe 대상은 Agent가 연 연결 위에서 Hub가 전달 (AI 권장 — 사람 확인 필요)
+2. D2: Hub만 조회, Agent·수집기는 API 서버 조회 권한 없음, Probe 대상은 Agent가 연 연결 위에서 Hub가 전달 (AI 권장 — 사람 확인 필요)
 3. D3: 클러스터 전체 `pods`·`services`·`nodes`의 `list` (범위는 사람 결정 2026-11-14). EndpointSlice·Deployment·ReplicaSet 미조회 (AI 권장)
 4. D4: 스냅샷 교체, 재시작 유예, 조회 지연 표시(3주기 제안)
 5. D5: A 전환 조건 3가지
@@ -152,6 +152,15 @@ D2·D3·D4는 A로 바꿔도 그대로 둔다(동사에 `watch`가 추가될 뿐
 2. 3GB VM 3대, API 서버 3대 환경에서 실제로 실패할 지점은? (예: 죽은 API 서버로 향한 keep-alive 연결, E5-b에서 격리된 Hub의 조회)
 3. 더 단순한 대안은? (예: Probe 대상을 ConfigMap 정적 목록으로 두기 — L3 "정적 목록 없이 발견"과 충돌하는가? EndpointSlice 없이 Service 백엔드를 구하는 방식이 틀리는 경우는?)
 4. 확인되지 않았는데 사실처럼 쓴 주장은? (예: 이 규모에서 LIST 부하가 무시할 수준이라는 가정, 다음 주기에 다른 API 서버로 연결된다는 가정)
+
+## 변경 이력
+
+| 날짜 | 변경 | 근거 |
+|---|---|---|
+| 2026-11-17 | D2: "주 Agent는 토큰을 마운트하지 않는다"를 "API 서버 조회 권한이 없다"로 수정. Security·V9·승인 항목 2 문구를 맞춤 | kubelet 경로(ADR-003)는 토큰 인증이 필요하다. ADR-003보다 먼저 좁혀 적은 것을 바로잡음(adr-003-review-log DR-1) |
+| 2026-11-17 | D3: `pods` 필드에 컨테이너별 `resources.requests`·`limits` 추가 | E1의 limit 대비 비율 계산(ADR-003 D4) |
+
+상태는 `Proposed` 그대로다.
 
 ## References
 
