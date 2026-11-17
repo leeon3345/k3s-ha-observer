@@ -40,7 +40,7 @@
 | AI ServiceAccount 구성 | Level 1·2 단일 또는 분리 (Playbook §7.6) |
 | metrics-server 의존 여부 | **제안됨(미승인)**: 의존하지 않음 (ADR-003 D1, Proposed) |
 | Playbook §7.1 Namespace 정책 | Online Boutique가 `default`에 있음(기준선). 앱 이전 또는 정책 수정은 보안·권한 정책 변경으로 별도 승인 |
-| 반복 가능한 트래픽 발생 수단 | loadgenerator 미배포. 보너스 L1/L3 증빙과 부하 상태 측정(Hub 자원·QoS 값)에 필요 |
+| ~~반복 가능한 트래픽 발생 수단~~ | **결정됨(사람, 2026-11-17)**: `curl` 스크립트를 사람이 실험·시연 동안 실행 ([ADR-011](../decisions/ADR-011-observed-communication.md) D6). 홈 화면 구간은 Agent의 읽기 업무 호출이 만듦(ADR-002 D1, Proposed) |
 
 ## Go 개발 기준
 

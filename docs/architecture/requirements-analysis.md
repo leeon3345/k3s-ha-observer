@@ -106,4 +106,4 @@
 | 008 | Agent 권한 — RBAC, PSA, NetworkPolicy, 개발·배포 Namespace | 002, 003, 004 | 미작성 |
 | 009 | Dashboard 구현 방식 | 006, 007 | 미작성 |
 | 010 | 개발 언어(Go)·빌드·이미지 배포 | — | Accepted |
-| 011 | (보너스, 필수) 실제 통신 관측 — conntrack / socket diag 등 | 001 | Proposed (초안 작성됨. conntrack 주기 덤프, 실측 반영) |
+| 011 | (보너스, 필수) 실제 통신 관측 — conntrack / socket diag 등 | 001 | Proposed (초안 작성됨. conntrack 주기 덤프, 실측 반영. D0 선택지 A·D6 `curl` 스크립트는 사람 결정 2026-11-17) |
