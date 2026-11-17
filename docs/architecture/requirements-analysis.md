@@ -100,7 +100,7 @@
 | 002 | Probe 전략 — L4 TCP / L7 HTTP·gRPC Health / 업무 호출, Probe 출발지(E4), 주기·Timeout | 001 | Accepted |
 | 003 | Node·Container 메트릭 수집 경로 — kubelet Summary(`nodes/stats`) / cgroup 직접 / metrics-server | 001 | Accepted |
 | 004 | Kubernetes API 사용 — LIST/WATCH(Informer) vs Polling, Watch 주체 | 001 | Accepted |
-| 005 | Heartbeat와 노드 장애 판정 — Unreachable/Suspected 규칙 | 001, 004 | 미작성 |
+| 005 | Heartbeat와 노드 장애 판정 — Unreachable/Suspected 규칙 | 001, 004 | Proposed (초안 작성됨. 10초·15초 2단계, 교차 근거 분류, E5/E5-H 실험 분할) |
 | 006 | Detection Engine — 상태 전이, 임계값, 중복 억제, 복구, 근거 | 002, 003, 005 | 미작성 |
 | 007 | Storage와 보존 | 001 | Accepted |
 | 008 | Agent 권한 — RBAC, PSA, NetworkPolicy, 개발·배포 Namespace | 002, 003, 004 | Proposed (초안 작성됨. Namespace 3개, Pod 토큰 검증, Hub ingress 제한, AI 읽기 계정) |

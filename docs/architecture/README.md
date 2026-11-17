@@ -22,6 +22,8 @@
 - [adr-002-review-log.md](adr-002-review-log.md) — ADR-002 설계 검토 기록
 - [ADR-008](../decisions/ADR-008-permissions-isolation.md) — 권한과 격리 (Proposed)
 - [adr-008-review-log.md](adr-008-review-log.md) — ADR-008 설계 검토 기록
+- [ADR-005](../decisions/ADR-005-heartbeat-node-failure.md) — Heartbeat와 노드 장애 판정 (Proposed)
+- [adr-005-review-log.md](adr-005-review-log.md) — ADR-005 설계 검토 기록
 
 ## 미결정 항목
 
@@ -33,7 +35,7 @@
 | ~~Agent ↔ Collector 데이터 전송 방식~~ | **결정됨**: Agent → Hub HTTP POST 배치 ([ADR-001](../decisions/ADR-001-observer-architecture.md) D3) |
 | ~~Kubernetes API 사용 방식~~ | **결정됨**: 표준 라이브러리 5초 LIST, Hub만 조회, 클러스터 전체 `pods`·`services`·`nodes` ([ADR-004](../decisions/ADR-004-k8s-api-access.md)) |
 | ~~Probe 조합~~ | **결정됨**: 연결 + 헬스(gRPC·HTTP) + 읽기 업무 호출(홈), 모든 Agent → 모든 Service, 5초. 합성 주문은 하지 않음 ([ADR-002](../decisions/ADR-002-probe-strategy.md)) |
-| Heartbeat 처리 방식 | 노드 장애(E5) 판정과 연결 |
+| Heartbeat 처리 방식 | **제안됨(미승인)**: 10초 Suspected·15초 Unreachable, 교차 근거로 분류, Hub 노드 장애는 별도 실험 ([ADR-005](../decisions/ADR-005-heartbeat-node-failure.md), Proposed) |
 | Storage 기술과 데이터 구조 | **대부분 결정**: 메모리 1차 + 외부 관리형 PostgreSQL 2차, 보존 초기 추정값([ADR-007](../decisions/ADR-007-storage-durability.md)). 제공자 선정은 V-P 확인 후 |
 | Detection Engine 상태 판정 로직 | 임계값, 상태 전이, 중복 억제, Unreachable/Suspected |
 | Dashboard 구현 방식 | One-Screen, 자동 갱신 |
