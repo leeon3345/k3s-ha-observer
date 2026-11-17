@@ -41,7 +41,7 @@
 | 노드 | CPU 사용률 | `/proc/stat` 누적값의 차분 | Agent가 직접 계산 |
 | 노드 | 메모리(전체·가용), swap 사용 | `/proc/meminfo` | 기준선 #7(master-1 swap 증가) 추적용으로 swap 포함 |
 | 노드 | 네트워크 I/O | kubelet Summary `node.network.interfaces[]` | 컨테이너의 `/proc/net/dev`는 Pod 자신의 netns 값이라 쓸 수 없음. 노드 쪽에는 합계 값이 없고 인터페이스 목록(`enp0s1`·`flannel.1`·`cni0`)만 있다(V1). 노드 NIC는 `enp0s1`이며, 어느 인터페이스를 쓸지는 설정값으로 둔다 |
-| 노드 | 디스크 사용량 | kubelet Summary `node.fs` | 구두 요구사항의 "디스크". 문서 버전에는 없음(승인 항목 4) |
+| 노드 | 디스크 사용량 | kubelet Summary `node.fs` | 구두 요구사항의 "디스크". 문서 버전에는 없음. 포함한다(사람 결정 2026-11-17) |
 | Pod·컨테이너 | CPU | kubelet Summary의 누적 CPU 시간 차분 | D3 |
 | Pod·컨테이너 | 메모리(working set) | kubelet Summary | |
 | Pod | 네트워크 I/O(rx·tx 바이트 누적) | kubelet Summary `pods[].network` | 컨테이너 단위는 없음. hostNetwork Pod의 값은 의미가 다를 수 있음(V1) |
@@ -115,7 +115,7 @@ E1에서 kubelet 갱신 간격 때문에 CPU 과부하 탐지 지연 목표(30�
 1. D1: 혼합 경로(사람 결정 2026-11-17), metrics-server 미의존
 2. D2: 주 Agent에 `nodes/stats` `get`과 토큰, hostPath·hostPID·hostNetwork 없음. ADR-004 D2 문구 수정
 3. D3·D5: 5초 수집, 측정 시각 기준 중복 제거, 누적값 차분, 수집 실패는 관측자 오류
-4. 노드 디스크 사용량을 포함할지(구두 요구사항에만 있음. AI 권장: 포함 — Summary에 이미 있어 비용이 작음)
+4. 노드 디스크 사용량 포함 (사람 결정 2026-11-17)
 5. D4: ADR-004 D3에 `resources.requests`·`limits` 필드 추가
 6. D6: cgroup으로 내리는 조건
 
@@ -140,5 +140,6 @@ E1에서 kubelet 갱신 간격 때문에 CPU 과부하 탐지 지연 목표(30�
 | 날짜 | 변경 | 근거 |
 |---|---|---|
 | 2026-11-17 | Verification V1~V3 상태를 ✅로 갱신. D1 노드 네트워크 출처를 `node.network.interfaces[]`로 구체화 | 사람이 실행한 `adr-003-check.sh` 결과(review-log §6). ADR-010 TLS 메모의 미확인 가정(Pod의 `ca.crt`로 kubelet 인증서 검증)도 이 결과로 확인됨 |
+| 2026-11-17 | 노드 디스크 사용량 포함을 사람 결정으로 기록 | 사람 지시("포함하라") |
 
-상태는 `Proposed` 그대로다.
+위 변경은 승인 전(`Proposed`)에 한 것이다.
