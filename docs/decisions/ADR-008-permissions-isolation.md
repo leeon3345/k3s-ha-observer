@@ -14,7 +14,7 @@
 사실
 
 - `default` Namespace에는 PSA가 강제되지 않는다: `hostNetwork` + `NET_ADMIN` + UID 0 Pod가 서버 dry-run과 실제 생성을 통과했다(ADR-011 review-log DR-52, 관찰 1건).
-- Online Boutique는 `default`에 있고 `kubectl apply`로 배포됐다(`last-applied-configuration` 주석 있음, 2026-11-17 확인). 원본 매니페스트 파일은 master-1에서 찾지 못했다.
+- Online Boutique는 `default`에 있었고 `kubectl apply`로 배포됐다(`last-applied-configuration` 주석 있음). 원본 매니페스트 파일은 master-1에서 찾지 못했다. 2026-11-17 사람이 `ob-migrate.sh`로 `online-boutique`에 옮겼다(V9).
 - 주 Agent는 hostPath·hostPID·hostNetwork 없이 동작한다(ADR-003 D2, V2·V3 확인). conntrack 수집기는 `hostNetwork` + `NET_ADMIN`이 필요하다(ADR-011 D5).
 - PSA `baseline`은 hostNetwork와 hostPath를 금지하고, 추가 Capability는 허용 목록 안에서만 받는다(목록에 `NET_ADMIN` 없음). PSA는 `privileged`·`baseline`·`restricted` 세 수준뿐이다.
 - K3s 내장 NetworkPolicy 컨트롤러가 동작하는지는 실측하지 않았다(기준선: 비활성화 인자 없음 → 추정).
@@ -28,6 +28,7 @@
 - NetworkPolicy: Hub ingress만 제한.
 - conntrack 수집기 추가 통제: 보류.
 - AI 계정: 읽기 권한만. 이 항목은 Proposed로 유지.
+- AI가 추가한 4개 항목에 동의: 비운 `default`에 PSA `baseline`(D3), 토큰 용도별 분리(D4), 인증 실패 처리(D5), NetworkPolicy 후퇴 조건(D6).
 
 ## Options
 
@@ -80,7 +81,7 @@
 
 - `observer-net`은 세 수준 중 `privileged`밖에 쓸 수 없다. 좁히는 수단은 (1) 그 Namespace에 Pod를 만들 수 있는 주체를 관리자로 한정, (2) 수집기 자체의 securityContext 최소화(ADR-011 D5), (3) warn·audit 기록이다.
 - `default`에 `baseline`을 걸면 `kubectl debug node/…`가 만드는 디버그 Pod가 `default`에서 거부된다. 노드 디버그는 `-n observer-net`으로 실행한다(절차 변경).
-- `default` 적용은 AI 권장이고 사람 결정이 필요하다(승인 항목 3).
+- `default` 적용은 AI가 제안하고 사람이 동의했다(2026-11-17).
 
 ### D4. 워크로드 RBAC와 토큰
 
@@ -183,17 +184,17 @@
 | V6 | kubelet Probe | 정책 적용 뒤 Hub Pod 상태 | Ready 유지, 재시작 없음 | ⏳ |
 | V7 | Hub 재배치 직후 | E5-a(Hub 노드 정지) | 새 Hub의 첫 수신까지 걸린 시간과 그동안의 `503` 수를 기록 | ⏳ |
 | V8 | AI 계정 | `kubectl auth can-i --list --as=system:serviceaccount:observer-system:ai-diagnose`, Secret 조회 시도 | D8 표와 같음. Secret은 거부 | ⏳ |
-| V9 | Online Boutique 이전 | `ob-migrate.sh` 실행 뒤 | 11개 Deployment Available, 홈 화면 200, NodePort 30349 유지, `default`에 대상 리소스 없음 | ⏳ |
+| V9 | Online Boutique 이전 | `ob-migrate.sh` 실행 뒤 | 11개 Deployment Available, 홈 화면 200, NodePort 30349 유지, `default`에 대상 리소스 없음 | ✅ 2026-11-17 15:24 UTC(사람 실행). 11/11 Available, 200, 30349, `default`에는 `kubernetes` Service와 `default` ServiceAccount만 남음. 서비스 중단은 삭제부터 홈 화면 200까지 1분 안쪽(스크립트 출력의 AGE 41s 기준 추정) |
 | V10 | `default` PSA | `default`에 hostNetwork Pod 서버 dry-run | 거부 | ⏳ |
 
 ## 승인할 항목
 
 1. D1: Namespace 구성 (사람 결정 2026-11-17). `observer-dev` 미생성
 2. D2: Online Boutique를 `online-boutique`로 이전 (사람 결정 2026-11-17). 절차와 NodePort 고정
-3. D3: PSA 수준. `default`에 `baseline` 적용과 노드 디버그 절차 변경은 AI 권장 — 사람 확인 필요
-4. D4: 워크로드 RBAC와 토큰 audience 분리
-5. D5: Pod 토큰 검증 (방식은 사람 결정 2026-11-17). 확인 항목, 캐시 5분, 실패 처리는 AI 제안
-6. D6: Hub ingress만 제한 (사람 결정 2026-11-17). 후퇴 조건
+3. D3: PSA 수준. `default`에 `baseline` 적용과 노드 디버그 절차 변경 (AI 제안, 사람 동의 2026-11-17)
+4. D4: 워크로드 RBAC와 토큰 audience 분리 (분리는 AI 제안, 사람 동의 2026-11-17)
+5. D5: Pod 토큰 검증 (방식은 사람 결정 2026-11-17). 확인 항목, 캐시 5분, 실패 처리 (AI 제안, 사람 동의 2026-11-17)
+6. D6: Hub ingress만 제한 (사람 결정 2026-11-17). 후퇴 조건 (AI 제안, 사람 동의 2026-11-17)
 7. D7: 수집기 추가 통제 보류 (사람 결정 2026-11-17)
 8. D8: AI 읽기 계정 (사람 결정 2026-11-17, Proposed 유지). 조회 범위 표
 9. D9: 적용 주체
