@@ -22,6 +22,8 @@
 | 11-17 | 질문 (사람) | kubelet 토큰 관리 방식, cgroup 경로의 비용, Hub 장애 영향, "과제 조건 우선이면 어느 쪽인가" |
 | 11-17 | 결정 (사람) | 혼합안 선택 |
 | 11-17 | 초안 (AI) | ADR-003 작성, ADR-004 D2·D3 정합 수정 |
+| 11-17 | 실측 1차 (사람 실행) | `adr-003-check.sh`. master-3 VM이 꺼져 있어 V1·V3은 2노드만 확인(§6.1) |
+| 11-17 | 실측 2차 (사람 실행) | master-3을 켠 뒤 재실행. V1~V3 통과(§6.2) |
 
 ## 3. 설계 쟁점별 기록
 
@@ -43,7 +45,40 @@
 
 ## 5. 남은 불확실성
 
-- V1~V3(Summary 필드, `/proc` 전제, 토큰·TLS) 모두 미확인이다. 구현 전에 확인한다.
+- ~~V1~V3 미확인~~ → 2026-11-17 확인(§6).
+- 실행 중인 hostNetwork Pod의 network 통계(§6.2).
 - kubelet 갱신 간격의 분포와 E1 탐지 지연(V4, V6).
 - kubelet의 토큰 검증 캐시 시간과 API 서버 장애 중 동작.
 - hostNetwork Pod의 network 통계가 무엇을 뜻하는지.
+
+## 6. 실측 (2026-11-17, 사람 실행, master-1 셸)
+
+스크립트 `adr-003-check.sh`는 임시 Namespace·ServiceAccount·ClusterRole(`nodes/stats` `get`)·Pod 1개를 만들고 끝나면 지운다. 토큰 값은 출력하지 않는다.
+
+### 6.1 1차 (04:26 UTC) — master-3 VM이 꺼진 상태
+
+- master-3: API 서버 경유 Summary 조회가 `502`(kubelet 10250 연결 실패), 직접 호출도 연결 실패. 원인은 VM이 꺼져 있었기 때문(사람 확인).
+- master-1·2: V1·V3 통과. V2는 master-2에서 통과.
+- 이 결과만으로는 "3노드" 기준을 채우지 못해 (부분)으로 두고 재실행했다.
+
+### 6.2 2차 (04:35 UTC) — 3노드 Ready
+
+| 검증 | 관찰 | 판정 |
+|---|---|---|
+| V1 Summary | 3노드 모두 `node`에 `cpu`·`memory`·`network`·`fs`·`runtime`. `node.cpu`·Pod `cpu`에 `usageCoreNanoSeconds`·`usageNanoCores`·`time`·`psi`. Pod `network`에 `rxBytes`·`txBytes`·`rxErrors`·`txErrors`·`interfaces`. Summary의 Pod 수 9/8/1, 전부 network 있음. 컨테이너 키: `cpu`·`io`·`logs`·`memory`·`rootfs`·`startTime`·`swap` | ✅ |
+| V1 노드 네트워크 | `node.network`의 최상위에는 `name`(빈 문자열)·`time`·`interfaces`만 있고 합계 값이 없다. `interfaces`는 `enp0s1`·`flannel.1`·`cni0`이며 각각 `rxBytes`·`txBytes`·`rxErrors`·`txErrors` | 초안 보정(DR-9) |
+| V1 hostNetwork Pod | hostNetwork Pod는 `default`의 `node-debugger-*` 8개뿐이고 모두 종료 상태(Succeeded 7, Failed 1)라 Summary에 없다 | 미확인 |
+| V2 `/proc` | 메모리 limit 64Mi·비루트·Capability 전부 제거한 Pod에서 `MemTotal` = 노드 capacity와 같음(master-2: 3027488kB, master-3: 3027496kB), `/proc/stat`의 CPU 줄 수 3 = 노드 CPU 3 | ✅ (master-2·3) |
+| V3 토큰·권한·TLS | `nodes/stats`만 가진 토큰: 3노드 `200`. 권한 없는 토큰: 3노드 `403`. `kube-root-ca.crt`(`CN=k3s-server-ca@1788513697`)로 kubelet 인증서 검증 성공 | ✅ (master-1 호스트에서 호출) |
+
+### 6.3 쟁점별 기록
+
+| ID | 대상 | 발견 | 근거 | 결론 | 반영 위치 |
+|---|---|---|---|---|---|
+| DR-9 | D1 노드 네트워크 | Pod와 달리 노드에는 합계 값이 없고 인터페이스 목록만 있다 | §6.2 | 출처를 `node.network.interfaces[]`로 구체화. 노드 NIC는 `enp0s1`, 선택은 설정값 | ADR-003 D1 |
+| DR-10 | D2 `/proc` 전제 | 전제 성립(2노드) | §6.2 V2 | 혼합안 유지. hostPath 불필요 | ADR-003 D2, V2 |
+| DR-11 | ADR-010 TLS 메모 | "SA `ca.crt`가 kubelet 인증서를 서명한 CA와 같은지 미확인"이 이 실측으로 확인됨 | §6.2 V3 | ADR-010(Accepted) 본문은 고치지 않고 여기와 ADR-003 변경 이력에 기록 | ADR-003 변경 이력 |
+| DR-12 | (새 발견) CPU 압력 지표 | Summary에 `psi`(`some`·`full`의 `avg10`·`avg60`·`avg300`·`total`)가 노드·Pod 단위로 있다. 평상시 노드 `some.avg10` 약 0.5~1.3 | §6.2 | E1의 보조 신호 후보로 ADR-006에 넘김. 이 ADR의 결정은 바꾸지 않음 | ADR-006 입력 |
+| DR-13 | (새 발견) Pod 배치 변화 | master-3이 꺼져 있던 동안 그 노드의 Online Boutique Pod가 다른 노드로 옮겨졌다. 2차 실측 시 Summary의 Pod 수가 master-1 9, master-2 8, master-3 1 | §6.1·§6.2 | 기준선의 Pod 배치(§2.1)는 더 이상 맞지 않는다. Namespace 이전 뒤 다시 기록 | cluster-baseline 갱신 예정 |
+| DR-14 | (정리) 남은 디버그 Pod | `default`에 `node-debugger-*` 8개가 종료 상태로 남아 있다 | §6.2 | 사람이 삭제(명령 전달함) | — |
+
