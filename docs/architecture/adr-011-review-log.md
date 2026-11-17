@@ -326,3 +326,15 @@ master-2  orig 10.42.0.0:49272   -> 10.42.1.26:8080       reply 10.42.1.26:8080 
 | DR-51 | **절차 (Playbook 준수)** | 전달 보고에 따르면 시험한 AI 세션이 노드 SSH(일회용 공개키를 원격 `authorized_keys`에 추가·제거)와 Pod 생성·삭제를 직접 했다. CLAUDE.md·Playbook은 AI의 노드 SSH, 클러스터·노드 변경, AI 전용 ServiceAccount 준비 전 직접 접근을 금지한다(§7, §7.4, §7.5) | 전달 보고 "정리 상태" | 결과는 기록하되 절차 위반으로 남긴다. **사람 결정(2026-11-11)**: 클러스터 시험은 사람이 실행하고 출력을 전달한다. AI의 노드 SSH를 허용하는 Playbook 개정은 하지 않는다 | 이 로그 |
 | DR-52 | (새 발견) `default` Namespace의 PSA | `hostNetwork` + `NET_ADMIN` + `runAsUser: 0` Pod가 `default`에서 서버 측 dry-run과 실제 생성을 통과함. `default`(Online Boutique 위치)에 PSA `baseline` 이상이 강제되지 않는다는 뜻 | V14 생성 결과 | ADR-008(권한)과 Playbook §7.1 Namespace 정책 검토 항목으로 넘김(사람 동의). 주의: 수집기는 hostNetwork·`NET_ADMIN` 때문에 `restricted`·`baseline`과 충돌하므로 전용 Namespace에 격리하고 필요한 예외만 허용하는 정책을 따로 설계한다. `default`에 정책을 바로 적용할지는 Online Boutique 영향과 함께 ADR-008에서 정한다 | ADR-008 입력 |
 
+## 12. D0·D6 사람 결정 (2026-11-17)
+
+ADR-002·003·008 선택지 검토 중에 정해졌다. ADR 상태는 `Proposed` 그대로다.
+
+| ID | 대상 | 내용 | 근거 | 결론 | 반영 위치 |
+|---|---|---|---|---|---|
+| DR-53 | D0 | 사람이 선택지 A를 택함 | 보너스 L1~L3 방침, ADR-002 D7 보완(주문 구간 관측)에 실제 연결 관측이 필요 | 선택지 A. U-B는 확인하지 않음 | ADR D0, 승인 항목 0 |
+| DR-54 | D6 | 사람이 `curl` 스크립트를 택함 | 이미지 빌드가 없고 실험·시연 때만 켤 수 있음. 홈 화면 구간은 Agent의 읽기 업무 호출(ADR-002 D1)이 계속 만듦 | `curl` 스크립트(둘러보기 + 장바구니 + 주문). 사람이 실행하는 실험 절차 | ADR D6, 승인 항목 5 |
+| DR-55 | D2·D6 | (새 쟁점) Agent의 읽기 업무 호출이 만든 연결이 토폴로지에 섞임 | ADR-002 D1 | Observer Pod 출발 Edge는 "Observer 발"로 분리 표기. frontend 뒤쪽 연결은 사용자 트래픽과 구분되지 않음을 한계로 기록 | ADR D6 |
+
+남은 것: 실행 UID(V14 재시험 — 수집기 실제 이미지가 생긴 뒤), V1(같은 노드 호출 — 주문 트래픽 스크립트로 재시도), V12 (a)(c), 수집기 추가 통제(ADR-008, 사람이 보류).
+
