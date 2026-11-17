@@ -40,7 +40,7 @@
 |---|---|---|---|
 | 노드 | CPU 사용률 | `/proc/stat` 누적값의 차분 | Agent가 직접 계산 |
 | 노드 | 메모리(전체·가용), swap 사용 | `/proc/meminfo` | 기준선 #7(master-1 swap 증가) 추적용으로 swap 포함 |
-| 노드 | 네트워크 I/O | kubelet Summary `node.network` | 컨테이너의 `/proc/net/dev`는 Pod 자신의 netns 값이라 쓸 수 없음 |
+| 노드 | 네트워크 I/O | kubelet Summary `node.network.interfaces[]` | 컨테이너의 `/proc/net/dev`는 Pod 자신의 netns 값이라 쓸 수 없음. 노드 쪽에는 합계 값이 없고 인터페이스 목록(`enp0s1`·`flannel.1`·`cni0`)만 있다(V1). 노드 NIC는 `enp0s1`이며, 어느 인터페이스를 쓸지는 설정값으로 둔다 |
 | 노드 | 디스크 사용량 | kubelet Summary `node.fs` | 구두 요구사항의 "디스크". 문서 버전에는 없음(승인 항목 4) |
 | Pod·컨테이너 | CPU | kubelet Summary의 누적 CPU 시간 차분 | D3 |
 | Pod·컨테이너 | 메모리(working set) | kubelet Summary | |
@@ -52,11 +52,11 @@
 
 ### D2. 권한 (ADR-011 D5의 질문에 대한 답)
 
-- 주 Agent는 **hostPath·hostPID·hostNetwork가 필요 없다.** `/proc/stat`·`/proc/meminfo`는 일반 컨테이너 안에서도 노드 전체 값을 보여 준다는 전제다(가정, V2). 전제가 틀리면 노드 CPU·메모리도 kubelet Summary `node`에서 얻고(Option A로 후퇴), hostPath는 쓰지 않는다.
+- 주 Agent는 **hostPath·hostPID·hostNetwork가 필요 없다.** `/proc/stat`·`/proc/meminfo`는 일반 컨테이너 안에서도 노드 전체 값을 보여 준다는 전제다(V2에서 확인). 전제가 틀리면 노드 CPU·메모리도 kubelet Summary `node`에서 얻고(Option A로 후퇴), hostPath는 쓰지 않는다.
 - 주 Agent ServiceAccount에 `nodes/stats` `get`(ClusterRole)을 준다. `nodes/proxy`는 주지 않는다(Playbook §7.7).
 - kubelet 인증에 ServiceAccount 토큰이 필요하다. 토큰은 kubelet이 Pod에 파일로 주고 자동 교체하므로 사람이 관리하지 않는다. Agent는 요청마다 파일을 다시 읽는다.
 - 이에 따라 ADR-004 D2의 "주 Agent는 토큰을 마운트하지 않는다"를 "Kubernetes API 서버 조회 권한이 없다"로 고친다(같은 PR).
-- kubelet 서버 인증서는 Pod의 `ca.crt`로 검증한다(ADR-010 TLS 메모의 가정, V3). 검증되지 않으면 사람에게 묻고, 인증서 검증을 끄는 것으로 넘어가지 않는다.
+- kubelet 서버 인증서는 Pod의 `ca.crt`로 검증한다(ADR-010 TLS 메모의 가정, V3에서 확인). 검증되지 않으면 사람에게 묻고, 인증서 검증을 끄는 것으로 넘어가지 않는다.
 
 ### D3. 주기와 계산
 
@@ -97,13 +97,13 @@ E1에서 kubelet 갱신 간격 때문에 CPU 과부하 탐지 지연 목표(30�
 
 ## Verification
 
-상태: ⏳ = 아직 확인하지 않음. V1~V3은 구현 전에 사람이 확인 스크립트(`adr-003-check.sh`, 세션에서 전달)로 실행한다.
+상태: ✅ = 통과 기준 충족, ⏳ = 아직 확인하지 않음. V1~V3은 사람이 확인 스크립트(`adr-003-check.sh`, 세션에서 전달)로 2026-11-17에 실행했다. 결과는 [adr-003-review-log.md](../architecture/adr-003-review-log.md) §6에 있다.
 
 | # | 검증 | 방법 | 통과 기준 | 상태 |
 |---|---|---|---|---|
-| V1 | Summary 내용 | 스크립트: 관리자 권한으로 노드별 Summary 1회 조회, 필드 유무 요약 | `pods[].network`, `node.network`, `node.fs`, 통계별 측정 시각이 있음. hostNetwork Pod의 network 유무 기록 | ⏳ |
-| V2 | `/proc` 전제 | 스크립트: 메모리 limit 64Mi인 일반 Pod에서 `/proc/meminfo` MemTotal·`/proc/stat` CPU 수를 읽어 노드 값과 비교 | 노드 전체 값과 같음(limit 값이 아님) | ⏳ |
-| V3 | 토큰·권한·TLS | 스크립트: 임시 ServiceAccount에 `nodes/stats`만 주고 단기 토큰으로 3노드 kubelet 호출. CA는 `kube-root-ca.crt` | 3노드 `200`, 인증서 검증 성공. 권한 없는 토큰은 `403` | ⏳ |
+| V1 | Summary 내용 | 스크립트: 관리자 권한으로 노드별 Summary 1회 조회, 필드 유무 요약 | `pods[].network`, `node.network`, `node.fs`, 통계별 측정 시각이 있음. hostNetwork Pod의 network 유무 기록 | ✅ 3노드. 단, 실행 중인 hostNetwork Pod가 없어 그 경우의 network 통계는 확인하지 못함 |
+| V2 | `/proc` 전제 | 스크립트: 메모리 limit 64Mi인 일반 Pod에서 `/proc/meminfo` MemTotal·`/proc/stat` CPU 수를 읽어 노드 값과 비교 | 노드 전체 값과 같음(limit 값이 아님) | ✅ master-2·master-3에서 확인(master-1은 시험하지 않음) |
+| V3 | 토큰·권한·TLS | 스크립트: 임시 ServiceAccount에 `nodes/stats`만 주고 단기 토큰으로 3노드 kubelet 호출. CA는 `kube-root-ca.crt` | 3노드 `200`, 인증서 검증 성공. 권한 없는 토큰은 `403` | ✅ 3노드. 호출은 master-1 호스트에서 했다(Pod 안에서의 호출은 구현 Task에서 확인) |
 | V4 | 갱신 간격 | Agent 로그에서 Summary 측정 시각의 간격 분포 | 간격을 기록. D3 중복 제거가 동작 | ⏳ |
 | V5 | 값 대조 | 같은 시각의 Agent 값과 `kubectl top pods`·`kubectl top nodes` | 차이를 기록(허용 범위는 측정 후 정함) | ⏳ |
 | V6 | E1 탐지 지연 | CPU 부하 주입(사람) | 30초 이내. D6 판단 자료 | ⏳ |
@@ -133,4 +133,12 @@ E1에서 kubelet 갱신 간격 때문에 CPU 과부하 탐지 지연 목표(30�
 - Linux `/proc`(`/proc/stat`, `/proc/meminfo`): https://man7.org/linux/man-pages/man5/proc.5.html
 - K3s certificate: https://docs.k3s.io/cli/certificate
 
-출처 확인 범위: 위 문서 본문은 이 세션에서 직접 열지 못했다. `/stats/summary`가 `nodes/stats`를 요구한다는 점은 기준선 실측(403/200)과 일치하지만, 필드 구성과 `/proc` 전제는 V1·V2로 확인하기 전까지 가정이다.
+출처 확인 범위: 위 문서 본문은 이 세션에서 직접 열지 못했다. `/stats/summary`가 `nodes/stats`를 요구한다는 점, 필드 구성, `/proc` 전제는 V1~V3 실측(2026-11-17)으로 이 클러스터에서 확인했다.
+
+## 변경 이력
+
+| 날짜 | 변경 | 근거 |
+|---|---|---|
+| 2026-11-17 | Verification V1~V3 상태를 ✅로 갱신. D1 노드 네트워크 출처를 `node.network.interfaces[]`로 구체화 | 사람이 실행한 `adr-003-check.sh` 결과(review-log §6). ADR-010 TLS 메모의 미확인 가정(Pod의 `ca.crt`로 kubelet 인증서 검증)도 이 결과로 확인됨 |
+
+상태는 `Proposed` 그대로다.
