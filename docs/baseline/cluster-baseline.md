@@ -51,6 +51,18 @@
 
 배치는 재스케줄 시 바뀐다. 실험 직전에 `kubectl get pods -A -o wide`로 다시 기록한다.
 
+**갱신 (2026-11-17 15:24 UTC, Namespace 이전 직후)**: Online Boutique를 `default`에서 `online-boutique`로 옮겼다(ADR-008 D2, 사람 실행). 위 표는 이전 전 값이다.
+
+| 노드 | Online Boutique (`online-boutique`) | Pod IP |
+|---|---|---|
+| master-1 | checkoutservice, emailservice, frontend, recommendationservice | 10.42.0.49~52 |
+| master-2 | paymentservice, redis-cart | 10.42.1.47~48 |
+| master-3 | adservice, cartservice, currencyservice, productcatalogservice, shippingservice | 10.42.2.33~37 |
+
+- kube-system 배치는 이번에 다시 조회하지 않았다.
+- Service ClusterIP는 모두 새 값이다(예: frontend `10.43.193.37`, frontend-external `10.43.218.152`, NodePort 30349 유지). 이전 전 실측(ADR-011 등)에 적힌 Pod IP·ClusterIP는 과거 값이다.
+- 이전 직전(2026-11-17 04:35 UTC)에는 master-3이 한동안 꺼져 있던 영향으로 Online Boutique Pod가 master-1·2에만 있었다(ADR-003 review-log DR-13).
+
 ### 2.2 노드 자원 (2026-11-09 15:5x UTC)
 
 | 노드 | `kubectl top` CPU / MEM | `free -m` available | swap 사용 |
@@ -87,11 +99,13 @@ loadgenerator가 없어 사용자 트래픽이 없는 상태의 값이다.
 | 1 | metrics-server가 master-1 kubelet 스크랩에서 `401 Unauthorized` (15:37~15:42 UTC 로그). 이후 `/metrics/resource` 토큰 요청 3노드 200, `kubectl top` 정상, 최근 5분 401 0건 | 해소. 원인 미확인 (VM 일시정지 관련 추정, 미검증) |
 | 2 | master-3 Pod 다수와 svclb-traefik의 재시작 시각이 `<invalid> ago`로 표시 (kubectl 실행 노드 기준 미래 시각) | 현재 노드 시각은 일치. 과거 시계 점프 의심, 미검증 |
 | 3 | 첫 조회의 master-1 Summary 측정 시각이 2026-10-28로 표시. 재조회 시 정상 갱신(약 6초 간격) | 해소. 원인 미확인 |
-| 4 | `svclb-frontend-external` 3개 Pending, `frontend-external` EXTERNAL-IP `<pending>` | traefik의 hostPort 80 점유로 추정, 미검증. 접속은 NodePort 30349 사용 가능 |
+| 4 | `svclb-frontend-external` 3개 Pending, `frontend-external` EXTERNAL-IP `<pending>` | traefik의 hostPort 80 점유로 추정, 미검증. 접속은 NodePort 30349 사용 가능. 이전 뒤(2026-11-17)에도 EXTERNAL-IP `<pending>` 그대로 |
 | 5 | CoreDNS replica 1개가 master-2에만 있음 | master-2 장애 시 클러스터 DNS 중단. E5 대상 선정 시 고려 |
 | 6 | master-2·3이 `--server https://192.168.64.11:6443`(master-1)로 가입 | K3s 문서상 디스크에 etcd 데이터가 있으면 `--server` 등 데이터스토어 인자는 무시됨. 재가입·데이터 복구 시 master-1 주소 의존 여부는 별도 확인 |
 | 7 | master-1에서만 swap 사용·증가 | 지연 측정 잡음 가능. 추이 관찰 |
 | 8 | 노드 간 hostname 해석 안 됨(`master-2` 이름 해석 실패), SSH 키 미설정 | 운영 편의 문제. 설계 영향 없음 |
+| 9 | 2026-11-17 04:26 UTC 무렵 master-3 VM이 꺼져 있었고, 그동안 master-3의 Online Boutique Pod가 다른 노드로 옮겨졌다 | 사람이 VM을 켜지 않은 것. VM 전원 상태를 실험 전 점검 항목에 포함 |
+| 10 | `default`에 종료된 `node-debugger-*` Pod 8개가 남아 있었다 | 2026-11-17 사람이 삭제 |
 
 ## 4. 실험 절차에 반영할 사항
 
