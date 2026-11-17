@@ -1,9 +1,9 @@
 # ADR-002: Probe 전략 — 종류, 대상, 출발지, 주기, E4 대응
 
-- Status: Proposed
+- Status: Accepted (2026-11-17, Human)
 - Date: 2026-11-17
 - Deciders: Human (최종), AI (초안)
-- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-003](ADR-003-metrics-collection-path.md) D2 (Proposed), [ADR-004](ADR-004-k8s-api-access.md) D2·D3 (Proposed), [ADR-011](ADR-011-observed-communication.md) D3·D6 (Proposed), [cluster-baseline.md](../baseline/cluster-baseline.md) §2.3, [adr-002-review-log.md](../architecture/adr-002-review-log.md), 후속 ADR-005·006(판정 규칙)·ADR-008(권한)
+- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-003](ADR-003-metrics-collection-path.md) D2 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D2·D3 (Accepted), [ADR-011](ADR-011-observed-communication.md) D3·D6 (Proposed), [cluster-baseline.md](../baseline/cluster-baseline.md) §2.3, [adr-002-review-log.md](../architecture/adr-002-review-log.md), 후속 ADR-005·006(판정 규칙)·ADR-008(권한)
 
 ## Context
 
@@ -24,7 +24,7 @@
 
 사람이 정한 것 (2026-11-17)
 
-- Probe 종류는 헬스 엔드포인트 + 업무 호출(frontend `GET /`)까지(C안). 조건: 부하가 작을 것.
+- Probe 종류는 헬스 엔드포인트 + 업무 호출(frontend `GET /`)까지(C안). 조건: 부하가 작을 것 → 측정 후 허용으로 확정(V2).
 - 출발지는 모든 Agent → 모든 대상(B안). 주기 5초·Timeout 2초(A안).
 - E4는 읽기 업무 호출이 지나는 구간에서 차단 대상을 고른다(A안). 쓰기·결제 같은 중요 구간도 볼 방법을 검토했으나(D7), 과제 요구사항을 어길 소지가 있으면 채택하지 않는다.
 - 읽기 업무 호출은 홈 화면만 한다(D8).
@@ -46,7 +46,7 @@
 
 ## Decision
 
-권장안 (Proposed — 사람이 `Accepted`로 바꾸기 전에는 구현 근거로 쓰지 않는다)
+결정 (Accepted, 2026-11-17, Human)
 
 ### D1. Probe 종류
 
@@ -154,7 +154,7 @@
 | # | 검증 | 방법 | 통과 기준 | 상태 |
 |---|---|---|---|---|
 | V1 | gRPC Health 직접 구현 | 개발 Task에서 표준 라이브러리 HTTP/2로 Online Boutique gRPC 서비스 1개 호출 | `SERVING` 응답 수신. 실패 시 사람에게 라이브러리 도입을 물음 | ⏳ |
-| V2 | 업무 호출 부하 | 사람, 스크립트(`adr-002-load-check.sh`): 초당 0.6회 `GET /`를 2분간 보내고 전·중·후 `kubectl top pods` 비교 | 증가량을 기록. 허용 여부는 사람이 판단 | 측정함(2026-11-17, review-log §6): 서비스별 CPU 증가 최대 약 7m. **사람 판단 대기** |
+| V2 | 업무 호출 부하 | 사람, 스크립트(`adr-002-load-check.sh`): 초당 0.6회 `GET /`를 2분간 보내고 전·중·후 `kubectl top pods` 비교 | 증가량을 기록. 허용 여부는 사람이 판단 | ✅ 측정(2026-11-17, review-log §6): 서비스별 CPU 증가 최대 약 7m. **사람 판단: 허용, 5초 주기 유지**(2026-11-17). 구현 뒤 Agent 출발로 다시 잰다 |
 | V3 | 방식 자동 결정 | Hub 진단 API의 대상 목록을 기준선 §2.3 표와 대조 | 11개 대상의 방식·포트가 일치 | ⏳ |
 | V4 | 응답 불능 구분 | 사람: 대상 컨테이너의 프로세스를 정지(SIGSTOP) | 연결은 성공, 헬스는 제한 시간 초과로 기록 | ⏳ |
 | V5 | E2·E3·E4 | 실험(사람) | 탐지 지연 목표 이내. E4는 차단 구간이 "관련 서비스"로 표시 | ⏳ |
@@ -163,7 +163,7 @@
 
 ## 승인할 항목
 
-1. D1: 연결 + 헬스 + 읽기 업무 호출 (사람 결정 2026-11-17, 부하 조건 V2)
+1. D1: 연결 + 헬스 + 읽기 업무 호출 (사람 결정 2026-11-17. 부하 조건은 V2 측정 뒤 허용으로 확정)
 2. D2: Service 주소 기준, readinessProbe로 방식 자동 결정, Pod 목록 자리와 취급 규칙 (AI 권장 — 사람 확인 필요)
 3. D3·D4: 모든 Agent → 모든 대상, 5초·2초 (사람 결정 2026-11-17). 업무 호출 4초는 제안값
 4. D5: 대상 목록을 배치 응답에 실어 전달

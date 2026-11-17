@@ -1,6 +1,6 @@
 # ADR-004: Kubernetes API 사용 — 조회 방식, 조회 주체, 조회 범위
 
-- Status: Proposed
+- Status: Accepted (2026-11-17, Human)
 - Date: 2026-11-14
 - Deciders: Human (최종), AI (초안)
 - Related: [ADR-001](ADR-001-observer-architecture.md) D1·D3 (Accepted), [ADR-007](ADR-007-storage-durability.md) D5 (Accepted), [ADR-010](ADR-010-go-build-image.md) 외부 라이브러리 정책 (Accepted), [ADR-011](ADR-011-observed-communication.md) D2 (Proposed), [cluster-baseline.md](../baseline/cluster-baseline.md), [adr-004-review-log.md](../architecture/adr-004-review-log.md), 후속 ADR-002(Probe 대상 전달)·ADR-005(Node Ready 보조 신호)·ADR-006(판정 규칙)·ADR-008(RBAC)
@@ -55,7 +55,7 @@ Observer는 Kubernetes API에서 다음을 알아야 한다.
 
 ## Decision
 
-권장안 (Proposed — 사람이 `Accepted`로 바꾸기 전에는 구현 근거로 쓰지 않는다)
+결정 (Accepted, 2026-11-17, Human)
 
 ### D1. 조회 방식: 표준 라이브러리 `net/http`로 5초마다 LIST
 
@@ -117,7 +117,7 @@ D2·D3·D4는 A로 바꿔도 그대로 둔다(동사에 `watch`가 추가될 뿐
 
 ## Security & Permission Impact
 
-- Hub ServiceAccount: `pods`·`services`·`nodes`에 `list`(클러스터 범위). `get`·`watch`·쓰기 동사, Secret·ConfigMap, `nodes/proxy`는 없다.
+- 이 ADR이 Hub ServiceAccount에 주는 권한: `pods`·`services`·`nodes`에 `list`(클러스터 범위). 이 리소스들의 `get`·`watch`·쓰기 동사, Secret·ConfigMap, `nodes/proxy`는 없다. Hub 수집 API 인증에 필요한 권한(`tokenreviews`)은 ADR-008에서 따로 정한다.
 - 클러스터 전체 Pod 정의에는 평문 `env` 값이 들어 있을 수 있다. Hub는 D3 표의 필드만 디코딩하고, 응답 원문을 로그·저장소·API에 내보내지 않는다.
 - conntrack 수집기에는 토큰이 없다. 특권을 가진 수집기가 침해돼도 API 자격 증명은 얻지 못한다. 주 Agent의 토큰은 API 서버 리소스 권한이 없다(kubelet `nodes/stats`는 ADR-003).
 - AI 계정 권한(Playbook §7)은 바뀌지 않는다.
@@ -160,8 +160,9 @@ D2·D3·D4는 A로 바꿔도 그대로 둔다(동사에 `watch`가 추가될 뿐
 | 2026-11-17 | D2: "주 Agent는 토큰을 마운트하지 않는다"를 "API 서버 조회 권한이 없다"로 수정. Security·V9·승인 항목 2 문구를 맞춤 | kubelet 경로(ADR-003)는 토큰 인증이 필요하다. ADR-003보다 먼저 좁혀 적은 것을 바로잡음(adr-003-review-log DR-1) |
 | 2026-11-17 | D3: `pods` 필드에 컨테이너별 `resources.requests`·`limits` 추가 | E1의 limit 대비 비율 계산(ADR-003 D4) |
 | 2026-11-17 | D3: `pods` 필드에 컨테이너별 `readinessProbe` 추가 | Probe 방식(gRPC·HTTP·TCP) 자동 결정(ADR-002 D2) |
+| 2026-11-17 | Security: "Hub ServiceAccount 권한"을 "이 ADR이 주는 권한"으로 한정 | Hub 수집 API 인증(ADR-008)에서 `tokenreviews` 권한이 추가될 수 있어, 이 문장이 Hub 권한 전체로 읽히지 않게 함 |
 
-상태는 `Proposed` 그대로다.
+위 변경은 승인 전(`Proposed`)에 한 것이다. 2026-11-17 사람이 `Accepted`로 승인했다.
 
 ## References
 

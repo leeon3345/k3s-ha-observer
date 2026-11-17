@@ -14,11 +14,11 @@
 - [adr-010-review-log.md](adr-010-review-log.md) — ADR-010 설계 검토·트러블슈팅 기록
 - [ADR-011](../decisions/ADR-011-observed-communication.md) — 실제 통신 관측 (Proposed)
 - [adr-011-review-log.md](adr-011-review-log.md) — ADR-011 설계 검토·실측 기록
-- [ADR-004](../decisions/ADR-004-k8s-api-access.md) — Kubernetes API 사용 (Proposed)
+- [ADR-004](../decisions/ADR-004-k8s-api-access.md) — Kubernetes API 사용 (Accepted)
 - [adr-004-review-log.md](adr-004-review-log.md) — ADR-004 설계 검토 기록
-- [ADR-003](../decisions/ADR-003-metrics-collection-path.md) — Node·Container 메트릭 수집 경로 (Proposed)
+- [ADR-003](../decisions/ADR-003-metrics-collection-path.md) — Node·Container 메트릭 수집 경로 (Accepted)
 - [adr-003-review-log.md](adr-003-review-log.md) — ADR-003 설계 검토 기록
-- [ADR-002](../decisions/ADR-002-probe-strategy.md) — Probe 전략 (Proposed)
+- [ADR-002](../decisions/ADR-002-probe-strategy.md) — Probe 전략 (Accepted)
 - [adr-002-review-log.md](adr-002-review-log.md) — ADR-002 설계 검토 기록
 
 ## 미결정 항목
@@ -29,16 +29,16 @@
 | ~~Go Module 경로와 `go.mod` 생성 시점~~ | **결정됨**: `github.com/leeon3345/k3s-ha-observer`, `go.mod`는 TASK-001 (ADR-010 D2) |
 | 구성 요소의 실행 단위와 배포 구조 | **일부 결정**: `cmd/agent`·`cmd/hub` 두 바이너리, 단일 이미지(ADR-001 D2, ADR-010 D2). `internal/` 세부 구조는 TASK-001, Agent 권한·배포 위치는 ADR-008 |
 | ~~Agent ↔ Collector 데이터 전송 방식~~ | **결정됨**: Agent → Hub HTTP POST 배치 ([ADR-001](../decisions/ADR-001-observer-architecture.md) D3) |
-| Kubernetes API 사용 방식 | **제안됨(미승인)**: 표준 라이브러리 5초 LIST, Hub만 조회, 클러스터 전체 `pods`·`services`·`nodes` ([ADR-004](../decisions/ADR-004-k8s-api-access.md), Proposed) |
-| Probe 조합 | **제안됨(미승인)**: 연결 + 헬스(gRPC·HTTP) + 읽기 업무 호출, 모든 Agent → 모든 Service, 5초 ([ADR-002](../decisions/ADR-002-probe-strategy.md), Proposed). 읽기 업무 호출은 홈만, 합성 주문은 하지 않음 |
+| ~~Kubernetes API 사용 방식~~ | **결정됨**: 표준 라이브러리 5초 LIST, Hub만 조회, 클러스터 전체 `pods`·`services`·`nodes` ([ADR-004](../decisions/ADR-004-k8s-api-access.md)) |
+| ~~Probe 조합~~ | **결정됨**: 연결 + 헬스(gRPC·HTTP) + 읽기 업무 호출(홈), 모든 Agent → 모든 Service, 5초. 합성 주문은 하지 않음 ([ADR-002](../decisions/ADR-002-probe-strategy.md)) |
 | Heartbeat 처리 방식 | 노드 장애(E5) 판정과 연결 |
 | Storage 기술과 데이터 구조 | **대부분 결정**: 메모리 1차 + 외부 관리형 PostgreSQL 2차, 보존 초기 추정값([ADR-007](../decisions/ADR-007-storage-durability.md)). 제공자 선정은 V-P 확인 후 |
 | Detection Engine 상태 판정 로직 | 임계값, 상태 전이, 중복 억제, Unreachable/Suspected |
 | Dashboard 구현 방식 | One-Screen, 자동 갱신 |
-| Agent 수집 경로와 RBAC | **제안됨(미승인)**: Pod·컨테이너는 kubelet Summary(`nodes/stats`), 노드 CPU·메모리는 `/proc` 직접 ([ADR-003](../decisions/ADR-003-metrics-collection-path.md), Proposed). RBAC 확정은 ADR-008 |
+| Agent 수집 경로와 RBAC | **수집 경로 결정됨**: Pod·컨테이너는 kubelet Summary(`nodes/stats`), 노드 CPU·메모리는 `/proc` 직접 ([ADR-003](../decisions/ADR-003-metrics-collection-path.md)). RBAC 확정은 ADR-008 |
 | Agent 개발·배포 위치 | `observer-dev` restricted 정책과 hostPath 필요성 충돌 (Playbook §7.3) |
 | AI ServiceAccount 구성 | Level 1·2 단일 또는 분리 (Playbook §7.6) |
-| metrics-server 의존 여부 | **제안됨(미승인)**: 의존하지 않음 (ADR-003 D1, Proposed) |
+| ~~metrics-server 의존 여부~~ | **결정됨**: 의존하지 않음 (ADR-003 D1) |
 | Playbook §7.1 Namespace 정책 | Online Boutique가 `default`에 있음(기준선). 앱 이전 또는 정책 수정은 보안·권한 정책 변경으로 별도 승인 |
 | ~~반복 가능한 트래픽 발생 수단~~ | **결정됨(사람, 2026-11-17)**: `curl` 스크립트를 사람이 실험·시연 동안 실행 ([ADR-011](../decisions/ADR-011-observed-communication.md) D6). 홈 화면 구간은 Agent의 읽기 업무 호출이 만듦(ADR-002 D1, Proposed) |
 
