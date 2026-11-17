@@ -1,9 +1,9 @@
 # ADR-002: Probe 전략 — 종류, 대상, 출발지, 주기, E4 대응
 
-- Status: Proposed
+- Status: Accepted (2026-11-17, Human)
 - Date: 2026-11-17
 - Deciders: Human (최종), AI (초안)
-- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-003](ADR-003-metrics-collection-path.md) D2 (Proposed), [ADR-004](ADR-004-k8s-api-access.md) D2·D3 (Proposed), [ADR-011](ADR-011-observed-communication.md) D3·D6 (Proposed), [cluster-baseline.md](../baseline/cluster-baseline.md) §2.3, [adr-002-review-log.md](../architecture/adr-002-review-log.md), 후속 ADR-005·006(판정 규칙)·ADR-008(권한)
+- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-003](ADR-003-metrics-collection-path.md) D2 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D2·D3 (Accepted), [ADR-011](ADR-011-observed-communication.md) D3·D6 (Proposed), [cluster-baseline.md](../baseline/cluster-baseline.md) §2.3, [adr-002-review-log.md](../architecture/adr-002-review-log.md), 후속 ADR-005·006(판정 규칙)·ADR-008(권한)
 
 ## Context
 
@@ -46,7 +46,7 @@
 
 ## Decision
 
-권장안 (Proposed — 사람이 `Accepted`로 바꾸기 전에는 구현 근거로 쓰지 않는다)
+결정 (Accepted, 2026-11-17, Human)
 
 ### D1. Probe 종류
 

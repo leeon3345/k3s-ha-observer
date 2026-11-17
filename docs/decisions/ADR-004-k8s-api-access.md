@@ -1,6 +1,6 @@
 # ADR-004: Kubernetes API 사용 — 조회 방식, 조회 주체, 조회 범위
 
-- Status: Proposed
+- Status: Accepted (2026-11-17, Human)
 - Date: 2026-11-14
 - Deciders: Human (최종), AI (초안)
 - Related: [ADR-001](ADR-001-observer-architecture.md) D1·D3 (Accepted), [ADR-007](ADR-007-storage-durability.md) D5 (Accepted), [ADR-010](ADR-010-go-build-image.md) 외부 라이브러리 정책 (Accepted), [ADR-011](ADR-011-observed-communication.md) D2 (Proposed), [cluster-baseline.md](../baseline/cluster-baseline.md), [adr-004-review-log.md](../architecture/adr-004-review-log.md), 후속 ADR-002(Probe 대상 전달)·ADR-005(Node Ready 보조 신호)·ADR-006(판정 규칙)·ADR-008(RBAC)
@@ -55,7 +55,7 @@ Observer는 Kubernetes API에서 다음을 알아야 한다.
 
 ## Decision
 
-권장안 (Proposed — 사람이 `Accepted`로 바꾸기 전에는 구현 근거로 쓰지 않는다)
+결정 (Accepted, 2026-11-17, Human)
 
 ### D1. 조회 방식: 표준 라이브러리 `net/http`로 5초마다 LIST
 
@@ -162,7 +162,7 @@ D2·D3·D4는 A로 바꿔도 그대로 둔다(동사에 `watch`가 추가될 뿐
 | 2026-11-17 | D3: `pods` 필드에 컨테이너별 `readinessProbe` 추가 | Probe 방식(gRPC·HTTP·TCP) 자동 결정(ADR-002 D2) |
 | 2026-11-17 | Security: "Hub ServiceAccount 권한"을 "이 ADR이 주는 권한"으로 한정 | Hub 수집 API 인증(ADR-008)에서 `tokenreviews` 권한이 추가될 수 있어, 이 문장이 Hub 권한 전체로 읽히지 않게 함 |
 
-위 변경은 승인 전(`Proposed`)에 한 것이다.
+위 변경은 승인 전(`Proposed`)에 한 것이다. 2026-11-17 사람이 `Accepted`로 승인했다.
 
 ## References
 

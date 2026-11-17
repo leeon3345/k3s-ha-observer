@@ -1,9 +1,9 @@
 # ADR-003: Node·Container 메트릭 수집 경로
 
-- Status: Proposed
+- Status: Accepted (2026-11-17, Human)
 - Date: 2026-11-17
 - Deciders: Human (최종), AI (초안)
-- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D2·D3 (Proposed), [ADR-010](ADR-010-go-build-image.md) TLS 메모 (Accepted), [ADR-011](ADR-011-observed-communication.md) D5 (Proposed), [cluster-baseline.md](../baseline/cluster-baseline.md), [adr-003-review-log.md](../architecture/adr-003-review-log.md), 후속 ADR-006(E1 규칙)·ADR-008(Agent RBAC·PSA)
+- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D2·D3 (Accepted), [ADR-010](ADR-010-go-build-image.md) TLS 메모 (Accepted), [ADR-011](ADR-011-observed-communication.md) D5 (Proposed), [cluster-baseline.md](../baseline/cluster-baseline.md), [adr-003-review-log.md](../architecture/adr-003-review-log.md), 후속 ADR-006(E1 규칙)·ADR-008(Agent RBAC·PSA)
 
 ## Context
 
@@ -32,7 +32,7 @@
 
 ## Decision
 
-권장안 (Proposed — 사람이 `Accepted`로 바꾸기 전에는 구현 근거로 쓰지 않는다)
+결정 (Accepted, 2026-11-17, Human)
 
 ### D1. 수집 경로
 
@@ -142,4 +142,4 @@ E1에서 kubelet 갱신 간격 때문에 CPU 과부하 탐지 지연 목표(30�
 | 2026-11-17 | Verification V1~V3 상태를 ✅로 갱신. D1 노드 네트워크 출처를 `node.network.interfaces[]`로 구체화 | 사람이 실행한 `adr-003-check.sh` 결과(review-log §6). ADR-010 TLS 메모의 미확인 가정(Pod의 `ca.crt`로 kubelet 인증서 검증)도 이 결과로 확인됨 |
 | 2026-11-17 | 노드 디스크 사용량 포함을 사람 결정으로 기록 | 사람 지시("포함하라") |
 
-위 변경은 승인 전(`Proposed`)에 한 것이다.
+위 변경은 승인 전(`Proposed`)에 한 것이다. 2026-11-17 사람이 `Accepted`로 승인했다.
