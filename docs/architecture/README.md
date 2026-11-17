@@ -20,6 +20,8 @@
 - [adr-003-review-log.md](adr-003-review-log.md) — ADR-003 설계 검토 기록
 - [ADR-002](../decisions/ADR-002-probe-strategy.md) — Probe 전략 (Accepted)
 - [adr-002-review-log.md](adr-002-review-log.md) — ADR-002 설계 검토 기록
+- [ADR-008](../decisions/ADR-008-permissions-isolation.md) — 권한과 격리 (Proposed)
+- [adr-008-review-log.md](adr-008-review-log.md) — ADR-008 설계 검토 기록
 
 ## 미결정 항목
 
@@ -36,10 +38,10 @@
 | Detection Engine 상태 판정 로직 | 임계값, 상태 전이, 중복 억제, Unreachable/Suspected |
 | Dashboard 구현 방식 | One-Screen, 자동 갱신 |
 | Agent 수집 경로와 RBAC | **수집 경로 결정됨**: Pod·컨테이너는 kubelet Summary(`nodes/stats`), 노드 CPU·메모리는 `/proc` 직접 ([ADR-003](../decisions/ADR-003-metrics-collection-path.md)). RBAC 확정은 ADR-008 |
-| Agent 개발·배포 위치 | `observer-dev` restricted 정책과 hostPath 필요성 충돌 (Playbook §7.3) |
-| AI ServiceAccount 구성 | Level 1·2 단일 또는 분리 (Playbook §7.6) |
+| Agent 개발·배포 위치 | **제안됨(미승인)**: `observer-system`(PSA `restricted`)에 Hub·주 Agent, `observer-net`(`privileged`)에 conntrack 수집기. `observer-dev`는 만들지 않음 ([ADR-008](../decisions/ADR-008-permissions-isolation.md), Proposed) |
+| AI ServiceAccount 구성 | **제안됨(미승인)**: Level 1 읽기 전용 계정만 (ADR-008 D8, Proposed) |
 | ~~metrics-server 의존 여부~~ | **결정됨**: 의존하지 않음 (ADR-003 D1) |
-| Playbook §7.1 Namespace 정책 | Online Boutique가 `default`에 있음(기준선). 앱 이전 또는 정책 수정은 보안·권한 정책 변경으로 별도 승인 |
+| Playbook §7.1 Namespace 정책 | **제안됨(미승인)**: Online Boutique를 `online-boutique`로 이전(사람 결정 2026-11-17, ADR-008 D2). Playbook 표의 `observer-dev` 등 차이는 Playbook 개정 안건 |
 | ~~반복 가능한 트래픽 발생 수단~~ | **결정됨(사람, 2026-11-17)**: `curl` 스크립트를 사람이 실험·시연 동안 실행 ([ADR-011](../decisions/ADR-011-observed-communication.md) D6). 홈 화면 구간은 Agent의 읽기 업무 호출이 만듦(ADR-002 D1, Proposed) |
 
 ## Go 개발 기준
