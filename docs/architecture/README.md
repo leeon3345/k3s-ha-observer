@@ -18,6 +18,8 @@
 - [adr-004-review-log.md](adr-004-review-log.md) — ADR-004 설계 검토 기록
 - [ADR-003](../decisions/ADR-003-metrics-collection-path.md) — Node·Container 메트릭 수집 경로 (Proposed)
 - [adr-003-review-log.md](adr-003-review-log.md) — ADR-003 설계 검토 기록
+- [ADR-002](../decisions/ADR-002-probe-strategy.md) — Probe 전략 (Proposed)
+- [adr-002-review-log.md](adr-002-review-log.md) — ADR-002 설계 검토 기록
 
 ## 미결정 항목
 
@@ -28,7 +30,7 @@
 | 구성 요소의 실행 단위와 배포 구조 | **일부 결정**: `cmd/agent`·`cmd/hub` 두 바이너리, 단일 이미지(ADR-001 D2, ADR-010 D2). `internal/` 세부 구조는 TASK-001, Agent 권한·배포 위치는 ADR-008 |
 | ~~Agent ↔ Collector 데이터 전송 방식~~ | **결정됨**: Agent → Hub HTTP POST 배치 ([ADR-001](../decisions/ADR-001-observer-architecture.md) D3) |
 | Kubernetes API 사용 방식 | **제안됨(미승인)**: 표준 라이브러리 5초 LIST, Hub만 조회, 클러스터 전체 `pods`·`services`·`nodes` ([ADR-004](../decisions/ADR-004-k8s-api-access.md), Proposed) |
-| Probe 조합 | TCP / HTTP / gRPC |
+| Probe 조합 | **제안됨(미승인)**: 연결 + 헬스(gRPC·HTTP) + 읽기 업무 호출, 모든 Agent → 모든 Service, 5초 ([ADR-002](../decisions/ADR-002-probe-strategy.md), Proposed). 읽기 업무 호출은 홈만, 합성 주문은 하지 않음 |
 | Heartbeat 처리 방식 | 노드 장애(E5) 판정과 연결 |
 | Storage 기술과 데이터 구조 | **대부분 결정**: 메모리 1차 + 외부 관리형 PostgreSQL 2차, 보존 초기 추정값([ADR-007](../decisions/ADR-007-storage-durability.md)). 제공자 선정은 V-P 확인 후 |
 | Detection Engine 상태 판정 로직 | 임계값, 상태 전이, 중복 억제, Unreachable/Suspected |
