@@ -252,15 +252,17 @@ if [ "${hub_ready:-0}" != 1 ] || [ -z "${query_ip:-}" ]; then
 else
 	printf '        조회 Service clusterIP: %s\n' "$query_ip"
 	cleanup
+	# Only the label the NetworkPolicy selects. The Agent's name/component
+	# labels are left off on purpose: with them the DaemonSet controller
+	# would treat this Pod as one of its own.
 	probe_pod "$PROBE_POD_ALLOW" "$NS" \
-		'    app.kubernetes.io/name: observer
-    app.kubernetes.io/component: agent
+		'    observer.k3s/hub-client: "true"
     observer.k3s/probe: netpol' "$query_ip" | kube apply -f - >/dev/null
 	probe_pod "$PROBE_POD_DENY" "$DENY_NS" \
 		'    observer.k3s/probe: netpol' "$query_ip" | kube apply -f - >/dev/null
 	allow_out=$(probe_result "$PROBE_POD_ALLOW" "$NS")
 	deny_out=$(probe_result "$PROBE_POD_DENY" "$DENY_NS")
-	judge_probe "허용 출발지(Agent 라벨, $NS)" "$allow_out" REACHED REACHED
+	judge_probe "허용 출발지(hub-client 라벨, $NS)" "$allow_out" REACHED REACHED
 	judge_probe "차단 출발지($DENY_NS)" "$deny_out" BLOCKED REACHED
 	cleanup
 fi

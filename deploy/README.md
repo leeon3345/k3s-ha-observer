@@ -16,7 +16,7 @@ TASK-011 산출물이다. 근거는 [ADR-008](../docs/decisions/ADR-008-permissi
 | 1 | `00-namespace.yaml` | `observer-system` + PSA `restricted`(enforce·warn·audit) |
 | 2 | `10-rbac.yaml` | SA `hub`·`agent`, ClusterRole 2개와 바인딩 |
 | 3 | `20-hub-service.yaml` | 수집 `observer-hub` ClusterIP `10.43.0.50`:8080, 조회 `observer-hub-query` NodePort 30080 → 8090 |
-| 4 | `30-networkpolicy-hub.yaml` | Hub ingress 제한 (egress 제한 없음) |
+| 4 | `30-networkpolicy-hub.yaml` | Hub ingress 제한: 수집 포트는 `observer.k3s/hub-client: "true"` Pod만, 조회 포트는 출발지 제한 없음 (egress 제한 없음) |
 | 5 | `40-hub-deployment.yaml` | Hub replica 1 |
 | 6 | `50-agent-daemonset.yaml` | Agent DaemonSet |
 
@@ -75,7 +75,10 @@ docker.io/leeon3345/k3s-ha-observer@sha256:4a19d3fc3e562f45787852388caafb56d6dec
 조회 포트(8090)를 보므로 이 이미지로는 Hub가 Ready가 되지 않는다. TASK-012 이미지를 올릴 때
 `40-hub-deployment.yaml`과 `50-agent-daemonset.yaml`의 digest를 같이 바꾼다.
 
-TASK-001 이미지로 먼저 올려 보려면 두 Probe 블록을 임시로 주석 처리한다(저장소에는 반영하지 않는다).
+TASK-001 이미지 상태에서 나머지를 먼저 올리고 검증하려면 `scripts/apply.sh --no-workloads`를 쓴다.
+매니페스트 6개를 모두 서버 dry-run(AC1)하고, 실제 적용은 Namespace·RBAC·Service·NetworkPolicy까지만
+한다. Hub·Agent는 적용하지 않으므로 `verify.sh`는 V1·V2·V10을 판정하고 V4·V6은 SKIP이 된다.
+TASK-012 이미지에서 digest를 바꾼 뒤 옵션 없이 다시 실행하면 나머지가 올라간다.
 
 ## TASK-012가 맞춰야 하는 것
 
@@ -94,6 +97,7 @@ TASK-001 이미지로 먼저 올려 보려면 두 Probe 블록을 임시로 주�
 | Agent 노드 이름 | `OBSERVER_NODE_NAME` (downward API `spec.nodeName`) |
 | Agent 노드 주소 | `OBSERVER_HOST_IP` (downward API `status.hostIP`) |
 | Agent → Hub 주소 | `OBSERVER_HUB_URL=http://10.43.0.50:8080` |
+| 수집 포트로 보내는 Pod | `observer.k3s/hub-client: "true"` 라벨이 있어야 NetworkPolicy를 통과한다 |
 | Hub 인증 토큰 | 파일 `/var/run/secrets/observer/hub-token/token`, 경로는 `OBSERVER_HUB_TOKEN_FILE`, audience `observer-hub`, 만료 1시간 |
 
 - 두 Secret은 `optional: true`로 마운트된다. 없으면 Hub는 **뜬다**: DB 없음 → 메모리 저장소만,
@@ -116,7 +120,8 @@ Task 범위 안의 배포 세부값이다. 바꾸는 비용은 매니페스트 �
 | `runAsUser`/`runAsGroup` 65532 | 명시 | 이미지의 `User`가 비숫자 문자열 `nonroot:nonroot`여서 `runAsNonRoot`만으로는 kubelet이 `CreateContainerConfigError`로 거부한다(TASK-001 H6) |
 | Secret 파일 모드 | `0444` | Secret 볼륨 파일 소유자는 root다. `fsGroup` 없이 비루트 UID가 읽으려면 other 읽기 권한이 필요하다 |
 | Probe 주기 | readiness 5초/3회, liveness 10초/3회 | 기본값(10초)보다 짧게. 탐지 실험의 판정값이 아니다 |
-| 라벨 | `app.kubernetes.io/name=observer`, `component=hub|agent`, `part-of=k3s-ha-observer` | Service selector와 NetworkPolicy가 이 라벨을 쓴다. 바꾸면 세 파일을 같이 바꿔야 한다 |
+| 식별 라벨 | `app.kubernetes.io/name=observer`, `component=hub\|agent`, `part-of=k3s-ha-observer` | Deployment·DaemonSet selector와 Service selector가 쓴다. 바꾸면 세 파일을 같이 바꿔야 한다 |
+| 수집 포트 허용 라벨 | `observer.k3s/hub-client: "true"` (Agent template에만, selector 아님) | NetworkPolicy의 수집 포트 규칙이 고르는 라벨을 식별 라벨과 분리했다. 그래야 `verify.sh` V4의 임시 Pod에 허용 라벨만 달 수 있고, DaemonSet 컨트롤러가 그 Pod을 자기 Pod으로 가져가지 않는다 |
 
 ## 한계
 

@@ -2,9 +2,16 @@
 # Applies deploy/ to the cluster in order (TASK-011 Scope 7, ADR-008 D9: the
 # operator applies, never the AI session).
 #
-#   scripts/apply.sh            preflight -> server dry-run -> apply
-#   scripts/apply.sh --dry-run  preflight -> server dry-run, applies nothing
+#   scripts/apply.sh                 preflight -> server dry-run -> apply
+#   scripts/apply.sh --dry-run       preflight -> server dry-run, applies nothing
+#   scripts/apply.sh --no-workloads  dry-run everything, apply 00..30 only
 #   KUBECTL="sudo k3s kubectl" scripts/apply.sh
+#
+# --no-workloads is for the TASK-001 image: its Hub opens the ingest port
+# only, so the readiness and liveness probes on the query port would never
+# pass. The Namespace, RBAC, Services and NetworkPolicy are applied and
+# verifiable (ADR-008 V1, V2, V10) while the Hub and Agent are left out until
+# the TASK-012 image exists.
 #
 # Two addresses are fixed and cannot be shared (ADR-005 D1, ADR-009 D5):
 # clusterIP 10.43.0.50 and nodePort 30080. The preflight stops if anything
@@ -29,12 +36,22 @@ FILES="00-namespace.yaml
 40-hub-deployment.yaml
 50-agent-daemonset.yaml"
 
+# Everything above the workloads: what --no-workloads applies.
+BASE_FILES="10-rbac.yaml
+20-hub-service.yaml
+30-networkpolicy-hub.yaml"
+
+WORKLOAD_FILES="40-hub-deployment.yaml
+50-agent-daemonset.yaml"
+
 DRY_RUN_ONLY=no
+WITH_WORKLOADS=yes
 case ${1:-} in
 "") : ;;
 --dry-run) DRY_RUN_ONLY=yes ;;
+--no-workloads) WITH_WORKLOADS=no ;;
 *)
-	printf 'usage: %s [--dry-run]\n' "$0" >&2
+	printf 'usage: %s [--dry-run|--no-workloads]\n' "$0" >&2
 	exit 2
 	;;
 esac
@@ -118,21 +135,40 @@ if [ "$DRY_RUN_ONLY" = yes ]; then
 	exit 0
 fi
 
+if [ "$WITH_WORKLOADS" = yes ]; then
+	apply_files="$BASE_FILES
+$WORKLOAD_FILES"
+else
+	apply_files=$BASE_FILES
+fi
+
 step "적용"
-for f in $FILES; do
-	[ "$f" = 00-namespace.yaml ] && continue
+for f in $apply_files; do
 	printf -- '-- %s\n' "$f"
 	kube apply -f "$DEPLOY_DIR/$f"
 done
+if [ "$WITH_WORKLOADS" = no ]; then
+	printf '\n--no-workloads: 아래는 서버 dry-run만 하고 적용하지 않았다.\n'
+	for f in $WORKLOAD_FILES; do
+		printf '  %s\n' "$f"
+	done
+	printf 'TASK-012 이미지에서 digest를 바꾼 뒤 옵션 없이 다시 실행한다.\n'
+fi
 
 step "결과"
 kube -n "$NS" get serviceaccount,service,networkpolicy,deployment,daemonset,pod -o wide || true
 printf '\nSecret (없어도 Hub는 뜬다. scripts/create-secrets.sh 참고):\n'
 kube -n "$NS" get secret observer-db observer-dashboard-token 2>&1 || true
 
-printf '\n검증: scripts/verify.sh\n'
-printf 'Hub Ready 대기: %s -n %s rollout status deployment/observer-hub --timeout=120s\n' "$KUBECTL_BIN" "$NS"
-printf 'Agent 대기:     %s -n %s rollout status daemonset/observer-agent --timeout=120s\n' "$KUBECTL_BIN" "$NS"
+printf '\n검증: scripts/verify.sh'
+if [ "$WITH_WORKLOADS" = no ]; then
+	printf ' (V1·V2·V10만 판정되고 V4·V6은 SKIP이다)'
+fi
+printf '\n'
+if [ "$WITH_WORKLOADS" = yes ]; then
+	printf 'Hub Ready 대기: %s -n %s rollout status deployment/observer-hub --timeout=120s\n' "$KUBECTL_BIN" "$NS"
+	printf 'Agent 대기:     %s -n %s rollout status daemonset/observer-agent --timeout=120s\n' "$KUBECTL_BIN" "$NS"
+fi
 
 printf '\n전부 되돌리려면 (Secret은 남는다):\n'
 for f in 50-agent-daemonset.yaml 40-hub-deployment.yaml 30-networkpolicy-hub.yaml 20-hub-service.yaml 10-rbac.yaml; do

@@ -29,12 +29,14 @@ spec:
       app.kubernetes.io/component: hub
   policyTypes: ["Ingress"]
   ingress:
-    # Ingest port: Agent Pods in this Namespace only.
+    # Ingest port: Pods in this Namespace carrying the dedicated client
+    # label only. A separate label, not the Agent's identity labels, so a
+    # short-lived test Pod (scripts/verify.sh V4) can be an allowed source
+    # without the DaemonSet controller adopting it as one of its Pods.
     - from:
         - podSelector:
             matchLabels:
-              app.kubernetes.io/name: observer
-              app.kubernetes.io/component: agent
+              observer.k3s/hub-client: "true"
       ports:
         - protocol: TCP
           port: 8080

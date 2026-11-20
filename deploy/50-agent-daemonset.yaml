@@ -20,9 +20,16 @@ spec:
         app.kubernetes.io/name: observer
         app.kubernetes.io/component: agent
         app.kubernetes.io/part-of: k3s-ha-observer
+        # What the Hub's NetworkPolicy allows on the ingest port
+        # (30-networkpolicy-hub.yaml). Not part of the selector above, so
+        # it can be granted to a test Pod without that Pod being adopted
+        # by this DaemonSet.
+        observer.k3s/hub-client: "true"
     spec:
       serviceAccountName: agent
-      # Kept for the kubelet Summary API call through the API server
+      # Kept because the Agent calls its own node's kubelet directly at
+      # https://<status.hostIP>:10250/stats/summary and authenticates with
+      # this token, re-read per request because kubelet rotates it
       # (ADR-003 D2). The Hub is authenticated with the separate projected
       # token below, never with this one (ADR-008 D4).
       automountServiceAccountToken: true
