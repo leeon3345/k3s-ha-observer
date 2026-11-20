@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/leeon3345/k3s-ha-observer/internal/collector"
 	"github.com/leeon3345/k3s-ha-observer/internal/wire"
 )
 
@@ -134,7 +133,7 @@ func drive(t *testing.T, s *Sender) {
 
 func TestAppliedSetsConnected(t *testing.T) {
 	rec := &recorder{}
-	srv := hubStub(t, rec, replyResult(string(collector.ResultApplied)))
+	srv := hubStub(t, rec, replyResult(string(wire.ResultApplied)))
 	s := newSender(t, srv.URL)
 
 	drive(t, s)
@@ -146,7 +145,7 @@ func TestAppliedSetsConnected(t *testing.T) {
 	if st.LastSuccessAt.IsZero() {
 		t.Error("LastSuccessAt was not set")
 	}
-	if st.LastResult != string(collector.ResultApplied) {
+	if st.LastResult != string(wire.ResultApplied) {
 		t.Errorf("LastResult = %q", st.LastResult)
 	}
 	if st.ConsecutiveFailures != 0 {
@@ -159,7 +158,7 @@ func TestAppliedSetsConnected(t *testing.T) {
 
 // AC5: a stale result is accepted (200) but does not advance last_success_at.
 func TestStaleResultsSetNotApplied(t *testing.T) {
-	for _, result := range []string{string(collector.ResultStaleSeq), string(collector.ResultStaleBoot)} {
+	for _, result := range []string{string(wire.ResultStaleSeq), string(wire.ResultStaleBoot)} {
 		t.Run(result, func(t *testing.T) {
 			rec := &recorder{}
 			applied := true
@@ -582,8 +581,8 @@ func TestInitialStateIsUnknown(t *testing.T) {
 func TestEndpointJoinsBasePath(t *testing.T) {
 	for _, base := range []string{"http://hub:8080", "http://hub:8080/", "http://hub:8080/prefix"} {
 		s := newSender(t, base, func(o *Options) { o.HubURL = base })
-		if !strings.HasSuffix(s.endpoint, collector.Path) {
-			t.Errorf("endpoint %q does not end with %q", s.endpoint, collector.Path)
+		if !strings.HasSuffix(s.endpoint, wire.Path) {
+			t.Errorf("endpoint %q does not end with %q", s.endpoint, wire.Path)
 		}
 	}
 }
@@ -642,7 +641,7 @@ func TestRedirectIsNotFollowed(t *testing.T) {
 			defer target.Close()
 
 			redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				http.Redirect(w, r, target.URL+collector.Path, status)
+				http.Redirect(w, r, target.URL+wire.Path, status)
 			}))
 			defer redirector.Close()
 
@@ -730,7 +729,7 @@ func TestRedirectPolicyAppliesToSuppliedClient(t *testing.T) {
 	defer target.Close()
 
 	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, target.URL+collector.Path, http.StatusTemporaryRedirect)
+		http.Redirect(w, r, target.URL+wire.Path, http.StatusTemporaryRedirect)
 	}))
 	defer redirector.Close()
 

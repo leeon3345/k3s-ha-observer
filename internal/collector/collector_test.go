@@ -138,7 +138,7 @@ func (f *fixture) expect(b wire.Batch, wantStatus int, wantKey, wantValue string
 // Row 1: an unknown agent_id with room in the table.
 func TestNewAgentApplied(t *testing.T) {
 	f := newFixture(t, Options{})
-	f.expect(batch("master-1", 1, 1, base, base), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("master-1", 1, 1, base, base), http.StatusOK, "result", string(wire.ResultApplied))
 
 	s := f.c.Snapshot()
 	if len(s.Agents) != 1 {
@@ -159,9 +159,9 @@ func TestNewAgentApplied(t *testing.T) {
 // Row 4: the same boot with a higher seq updates the state.
 func TestSameBootHigherSeqApplied(t *testing.T) {
 	f := newFixture(t, Options{})
-	f.expect(batch("master-1", 1, 1, base, base), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("master-1", 1, 1, base, base), http.StatusOK, "result", string(wire.ResultApplied))
 	f.clk.advance(5 * time.Second)
-	f.expect(batch("master-1", 1, 2, base, f.clk.Now()), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("master-1", 1, 2, base, f.clk.Now()), http.StatusOK, "result", string(wire.ResultApplied))
 
 	if got := f.c.Snapshot().Agents[0].LastSeq; got != 2 {
 		t.Fatalf("LastSeq = %d, want 2", got)
@@ -171,10 +171,10 @@ func TestSameBootHigherSeqApplied(t *testing.T) {
 // Row 5: the same boot with a seq at or below the last one does not change state.
 func TestSameBootStaleSeqNotApplied(t *testing.T) {
 	f := newFixture(t, Options{})
-	f.expect(batch("master-1", 1, 5, base, base), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("master-1", 1, 5, base, base), http.StatusOK, "result", string(wire.ResultApplied))
 
 	for _, seq := range []uint64{5, 4, 1} {
-		f.expect(batch("master-1", 1, seq, base, f.clk.Now()), http.StatusOK, "result", string(ResultStaleSeq))
+		f.expect(batch("master-1", 1, seq, base, f.clk.Now()), http.StatusOK, "result", string(wire.ResultStaleSeq))
 	}
 	s := f.c.Snapshot()
 	if got := s.Agents[0].LastSeq; got != 5 {
@@ -188,11 +188,11 @@ func TestSameBootStaleSeqNotApplied(t *testing.T) {
 // Row 6: a different boot that started later replaces the current boot.
 func TestNewerBootReplaces(t *testing.T) {
 	f := newFixture(t, Options{})
-	f.expect(batch("master-1", 1, 9, base, base), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("master-1", 1, 9, base, base), http.StatusOK, "result", string(wire.ResultApplied))
 
 	newerStart := base.Add(time.Second)
 	f.clk.advance(2 * time.Second)
-	f.expect(batch("master-1", 2, 1, newerStart, f.clk.Now()), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("master-1", 2, 1, newerStart, f.clk.Now()), http.StatusOK, "result", string(wire.ResultApplied))
 
 	a := f.c.Snapshot().Agents[0]
 	if a.BootID != bootID(2) || a.LastSeq != 1 {
@@ -205,11 +205,11 @@ func TestNewerBootReplaces(t *testing.T) {
 func TestOlderBootStaleBootWhileCurrentIsActive(t *testing.T) {
 	f := newFixture(t, Options{})
 	newerStart := base.Add(time.Second)
-	f.expect(batch("master-1", 2, 3, newerStart, newerStart), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("master-1", 2, 3, newerStart, newerStart), http.StatusOK, "result", string(wire.ResultApplied))
 
 	// Normal Agent cadence: 5s < boot-takeover-after 15s.
 	f.clk.advance(5 * time.Second)
-	f.expect(batch("master-1", 1, 100, base, f.clk.Now()), http.StatusOK, "result", string(ResultStaleBoot))
+	f.expect(batch("master-1", 1, 100, base, f.clk.Now()), http.StatusOK, "result", string(wire.ResultStaleBoot))
 
 	a := f.c.Snapshot().Agents[0]
 	if a.BootID != bootID(2) || a.LastSeq != 3 {
@@ -219,7 +219,7 @@ func TestOlderBootStaleBootWhileCurrentIsActive(t *testing.T) {
 		t.Errorf("StaleBootTotal = %d, want 1", f.c.Snapshot().Counters.StaleBootTotal)
 	}
 	// Equal start times behave the same way.
-	f.expect(batch("master-1", 3, 1, newerStart, f.clk.Now()), http.StatusOK, "result", string(ResultStaleBoot))
+	f.expect(batch("master-1", 3, 1, newerStart, f.clk.Now()), http.StatusOK, "result", string(wire.ResultStaleBoot))
 }
 
 // Row 8: once the current boot has been quiet for longer than
@@ -230,10 +230,10 @@ func TestTakeoverAfterCurrentBootGoesQuiet(t *testing.T) {
 	// future relative to recv_time.
 	f.clk.advance(2 * time.Minute)
 	newerStart := base.Add(time.Minute)
-	f.expect(batch("master-1", 2, 7, newerStart, f.clk.Now()), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("master-1", 2, 7, newerStart, f.clk.Now()), http.StatusOK, "result", string(wire.ResultApplied))
 
 	f.clk.advance(15*time.Second + time.Millisecond)
-	f.expect(batch("master-1", 1, 1, base, f.clk.Now()), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("master-1", 1, 1, base, f.clk.Now()), http.StatusOK, "result", string(wire.ResultApplied))
 
 	s := f.c.Snapshot()
 	if s.Agents[0].BootID != bootID(1) {
@@ -250,12 +250,12 @@ func TestNoTakeoverAtNormalCadence(t *testing.T) {
 	f := newFixture(t, Options{})
 	f.clk.advance(2 * time.Minute)
 	newerStart := base.Add(time.Minute)
-	f.expect(batch("master-1", 2, 1, newerStart, f.clk.Now()), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("master-1", 2, 1, newerStart, f.clk.Now()), http.StatusOK, "result", string(wire.ResultApplied))
 
 	for seq := uint64(2); seq <= 10; seq++ {
 		f.clk.advance(5 * time.Second)
-		f.expect(batch("master-1", 2, seq, newerStart, f.clk.Now()), http.StatusOK, "result", string(ResultApplied))
-		f.expect(batch("master-1", 1, seq, base, f.clk.Now()), http.StatusOK, "result", string(ResultStaleBoot))
+		f.expect(batch("master-1", 2, seq, newerStart, f.clk.Now()), http.StatusOK, "result", string(wire.ResultApplied))
+		f.expect(batch("master-1", 1, seq, base, f.clk.Now()), http.StatusOK, "result", string(wire.ResultStaleBoot))
 	}
 	s := f.c.Snapshot()
 	if s.Agents[0].BootID != bootID(2) {
@@ -274,11 +274,11 @@ func TestFutureBootPreemptsAndRecoversAfterSenderStops(t *testing.T) {
 	f := newFixture(t, Options{MaxClockSkew: 30 * time.Second, BootTakeoverAfter: 15 * time.Second})
 
 	// The real Agent holds the slot.
-	f.expect(batch("master-1", 1, 1, base, base), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("master-1", 1, 1, base, base), http.StatusOK, "result", string(wire.ResultApplied))
 
 	// A batch claiming a start time inside recv+30s wins the slot.
 	preempt := f.clk.Now().Add(30 * time.Second)
-	f.expect(batch("master-1", 2, 1, preempt, preempt), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("master-1", 2, 1, preempt, preempt), http.StatusOK, "result", string(wire.ResultApplied))
 	if got := f.c.Snapshot().Agents[0].BootID; got != bootID(2) {
 		t.Fatalf("BootID = %q, want the preempting boot", got)
 	}
@@ -286,13 +286,13 @@ func TestFutureBootPreemptsAndRecoversAfterSenderStops(t *testing.T) {
 	// While it keeps sending, the real Agent stays stale.
 	for i := 0; i < 3; i++ {
 		f.clk.advance(5 * time.Second)
-		f.expect(batch("master-1", 2, uint64(2+i), preempt, later(preempt, f.clk.Now())), http.StatusOK, "result", string(ResultApplied))
-		f.expect(batch("master-1", 1, uint64(2+i), base, f.clk.Now()), http.StatusOK, "result", string(ResultStaleBoot))
+		f.expect(batch("master-1", 2, uint64(2+i), preempt, later(preempt, f.clk.Now())), http.StatusOK, "result", string(wire.ResultApplied))
+		f.expect(batch("master-1", 1, uint64(2+i), base, f.clk.Now()), http.StatusOK, "result", string(wire.ResultStaleBoot))
 	}
 
 	// Once it stops for longer than boot-takeover-after, the real Agent wins.
 	f.clk.advance(15*time.Second + time.Millisecond)
-	f.expect(batch("master-1", 1, 99, base, f.clk.Now()), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("master-1", 1, 99, base, f.clk.Now()), http.StatusOK, "result", string(wire.ResultApplied))
 	if got := f.c.Snapshot().Agents[0].BootID; got != bootID(1) {
 		t.Fatalf("BootID = %q, want the real Agent to have recovered", got)
 	}
@@ -302,7 +302,7 @@ func TestFutureBootPreemptsAndRecoversAfterSenderStops(t *testing.T) {
 // so it cannot preempt at all.
 func TestFutureBeyondSkewCannotPreempt(t *testing.T) {
 	f := newFixture(t, Options{MaxClockSkew: 30 * time.Second})
-	f.expect(batch("master-1", 1, 1, base, base), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("master-1", 1, 1, base, base), http.StatusOK, "result", string(wire.ResultApplied))
 
 	tooFar := f.clk.Now().Add(31 * time.Second)
 	f.expect(batch("master-1", 2, 1, tooFar, tooFar), http.StatusBadRequest, "error", wire.ReasonAgentTimeInFuture)
@@ -321,9 +321,9 @@ func TestFutureBeyondSkewCannotPreempt(t *testing.T) {
 func TestMaxAgentsAndExpiry(t *testing.T) {
 	f := newFixture(t, Options{MaxAgents: 2, AgentExpiry: 60 * time.Second})
 
-	f.expect(batch("node-a", 1, 1, base, base), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("node-a", 1, 1, base, base), http.StatusOK, "result", string(wire.ResultApplied))
 	f.clk.advance(time.Second)
-	f.expect(batch("node-b", 2, 1, base, f.clk.Now()), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("node-b", 2, 1, base, f.clk.Now()), http.StatusOK, "result", string(wire.ResultApplied))
 
 	// Row 3: full table, nothing expired yet.
 	f.clk.advance(time.Second)
@@ -337,10 +337,10 @@ func TestMaxAgentsAndExpiry(t *testing.T) {
 
 	// node-b keeps reporting; node-a goes quiet past agent-expiry.
 	f.clk.advance(61 * time.Second)
-	f.expect(batch("node-b", 2, 2, base, f.clk.Now()), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("node-b", 2, 2, base, f.clk.Now()), http.StatusOK, "result", string(wire.ResultApplied))
 
 	// Row 2: the oldest expired entry (node-a) is evicted for node-c.
-	f.expect(batch("node-c", 3, 1, base, f.clk.Now()), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("node-c", 3, 1, base, f.clk.Now()), http.StatusOK, "result", string(wire.ResultApplied))
 
 	s := f.c.Snapshot()
 	if s.Counters.EvictedTotal != 1 {
@@ -360,13 +360,13 @@ func TestMaxAgentsAndExpiry(t *testing.T) {
 func TestFullTableOfActiveAgentsRefuses(t *testing.T) {
 	f := newFixture(t, Options{MaxAgents: 3, AgentExpiry: 60 * time.Second})
 	for i, id := range []string{"node-a", "node-b", "node-c"} {
-		f.expect(batch(id, i+1, 1, base, base), http.StatusOK, "result", string(ResultApplied))
+		f.expect(batch(id, i+1, 1, base, base), http.StatusOK, "result", string(wire.ResultApplied))
 	}
 	// All three keep reporting well inside agent-expiry.
 	for round := uint64(2); round < 5; round++ {
 		f.clk.advance(5 * time.Second)
 		for i, id := range []string{"node-a", "node-b", "node-c"} {
-			f.expect(batch(id, i+1, round, base, f.clk.Now()), http.StatusOK, "result", string(ResultApplied))
+			f.expect(batch(id, i+1, round, base, f.clk.Now()), http.StatusOK, "result", string(wire.ResultApplied))
 		}
 		f.expect(batch("node-d", 9, 1, base, f.clk.Now()), http.StatusServiceUnavailable, "error", ErrAgentTableFull)
 	}
@@ -378,9 +378,9 @@ func TestFullTableOfActiveAgentsRefuses(t *testing.T) {
 // A stale batch still counts as receipt, so it keeps the entry from expiring.
 func TestStaleBatchRefreshesLastRecvTime(t *testing.T) {
 	f := newFixture(t, Options{})
-	f.expect(batch("master-1", 1, 5, base, base), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("master-1", 1, 5, base, base), http.StatusOK, "result", string(wire.ResultApplied))
 	f.clk.advance(10 * time.Second)
-	f.expect(batch("master-1", 1, 1, base, f.clk.Now()), http.StatusOK, "result", string(ResultStaleSeq))
+	f.expect(batch("master-1", 1, 1, base, f.clk.Now()), http.StatusOK, "result", string(wire.ResultStaleSeq))
 
 	a := f.c.Snapshot().Agents[0]
 	if !a.LastRecvTime.Equal(f.clk.Now()) {
@@ -475,7 +475,7 @@ func TestContentTypeWithCharsetAccepted(t *testing.T) {
 		t.Fatalf("Marshal() = %v", err)
 	}
 	status, body := f.postRaw("application/json; charset=utf-8", string(b))
-	if status != http.StatusOK || body["result"] != string(ResultApplied) {
+	if status != http.StatusOK || body["result"] != string(wire.ResultApplied) {
 		t.Fatalf("status = %d, body = %v", status, body)
 	}
 }
@@ -483,7 +483,7 @@ func TestContentTypeWithCharsetAccepted(t *testing.T) {
 // AC6: while shutting down the receive API answers 503, which is retryable.
 func TestShuttingDownReturns503(t *testing.T) {
 	f := newFixture(t, Options{})
-	f.expect(batch("master-1", 1, 1, base, base), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("master-1", 1, 1, base, base), http.StatusOK, "result", string(wire.ResultApplied))
 
 	f.c.SetShuttingDown(true)
 	status, body := f.post(batch("master-1", 1, 2, base, base))
@@ -495,7 +495,7 @@ func TestShuttingDownReturns503(t *testing.T) {
 	}
 
 	f.c.SetShuttingDown(false)
-	f.expect(batch("master-1", 1, 2, base, base), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("master-1", 1, 2, base, base), http.StatusOK, "result", string(wire.ResultApplied))
 }
 
 func TestMethodNotAllowed(t *testing.T) {
@@ -524,7 +524,7 @@ func TestSamplesFieldAccepted(t *testing.T) {
 		`","seq":1,"boot_started_at":"2026-11-11T03:00:00Z","agent_time":"2026-11-11T03:00:00Z",` +
 		`"samples":[{"name":"cpu","value":1}]}`
 	status, decoded := f.postRaw("application/json", body)
-	if status != http.StatusOK || decoded["result"] != string(ResultApplied) {
+	if status != http.StatusOK || decoded["result"] != string(wire.ResultApplied) {
 		t.Fatalf("status = %d, body = %v", status, decoded)
 	}
 }
@@ -581,7 +581,7 @@ func TestConcurrentPosts(t *testing.T) {
 // Snapshot must be a copy: mutating it must not reach the live table.
 func TestSnapshotIsACopy(t *testing.T) {
 	f := newFixture(t, Options{})
-	f.expect(batch("master-1", 1, 3, base, base), http.StatusOK, "result", string(ResultApplied))
+	f.expect(batch("master-1", 1, 3, base, base), http.StatusOK, "result", string(wire.ResultApplied))
 	s := f.c.Snapshot()
 	s.Agents[0].LastSeq = 999
 	if got := f.c.Snapshot().Agents[0].LastSeq; got != 3 {
@@ -651,7 +651,7 @@ func TestTrailingWhitespaceAccepted(t *testing.T) {
 		t.Fatalf("Marshal() = %v", err)
 	}
 	status, body := f.postRaw("application/json", string(first)+"\n\t  \r\n")
-	if status != http.StatusOK || body["result"] != string(ResultApplied) {
+	if status != http.StatusOK || body["result"] != string(wire.ResultApplied) {
 		t.Fatalf("status = %d, body = %v, want 200 applied", status, body)
 	}
 }
@@ -719,7 +719,7 @@ func TestBodyExactlyAtLimitAccepted(t *testing.T) {
 	}
 	f := newFixture(t, Options{MaxBodyBytes: int64(len(first))})
 	status, body := f.postRaw("application/json", string(first))
-	if status != http.StatusOK || body["result"] != string(ResultApplied) {
+	if status != http.StatusOK || body["result"] != string(wire.ResultApplied) {
 		t.Fatalf("status = %d, body = %v, want 200 applied", status, body)
 	}
 }

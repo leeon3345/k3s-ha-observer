@@ -14,6 +14,13 @@ import (
 // (ADR-001 D3 "스키마").
 const SchemaVersion = 1
 
+// Path is the receive endpoint. ADR-001 D3 makes the transmission itself the
+// heartbeat, so a sample-less batch arrives here too rather than on a
+// dedicated heartbeat path. The Agent builds its request URL from this and the
+// Hub routes it, so the path is part of the transport contract and lives here
+// rather than on either side (ADR-001 D1·D2, TASK-003 Scope 3).
+const Path = "/v1/batches"
+
 // Limits on the free-form strings an Agent sends. Hub /diag echoes them, so
 // they are bounded here (TASK-001 "Security Considerations").
 const (
@@ -35,6 +42,18 @@ type Batch struct {
 	AgentTime     time.Time `json:"agent_time"`
 	AgentVersion  string    `json:"agent_version,omitempty"`
 }
+
+// Result tells the Agent whether the accepted batch changed the current state.
+// HTTP 200 means accepted; it does not mean applied (TASK-001 "응답 의미").
+// The Hub writes it and the Agent reads it, so it belongs to the contract
+// rather than to the receive path (TASK-003 Scope 3).
+type Result string
+
+const (
+	ResultApplied   Result = "applied"
+	ResultStaleSeq  Result = "stale_seq"
+	ResultStaleBoot Result = "stale_boot"
+)
 
 // Rejection reasons. These are returned to the Agent as {"error":"<reason>"}
 // with status 400 and are recorded by the Hub.

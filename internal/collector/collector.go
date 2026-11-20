@@ -21,22 +21,9 @@ import (
 	"github.com/leeon3345/k3s-ha-observer/internal/wire"
 )
 
-// Path is the receive endpoint. ADR-001 D3 makes the transmission itself the
-// heartbeat, so a sample-less batch arrives here too rather than on a
-// dedicated heartbeat path.
-const Path = "/v1/batches"
-
-// Result tells the Agent whether the accepted batch changed the current state.
-// HTTP 200 means accepted; it does not mean applied (TASK-001 "응답 의미").
-type Result string
-
-const (
-	ResultApplied   Result = "applied"
-	ResultStaleSeq  Result = "stale_seq"
-	ResultStaleBoot Result = "stale_boot"
-)
-
-// Error codes returned as {"error":"<code>"}.
+// Error codes returned as {"error":"<code>"}. These stay here rather than in
+// wire: the Agent does not branch on them, it only classifies the status code
+// (TASK-003 Scope 3).
 const (
 	ErrShuttingDown     = "shutting_down"
 	ErrAgentTableFull   = "agent_table_full"
@@ -233,7 +220,7 @@ func (c *Collector) serveBatches(w http.ResponseWriter, r *http.Request) {
 // apply runs the current-boot decision table. It is the only place that
 // mutates shared state, it holds the lock for the whole decision, and it does
 // no decoding or outbound calls (ADR-001 D1 "전제").
-func (c *Collector) apply(b *wire.Batch, recvTime time.Time) (Result, bool) {
+func (c *Collector) apply(b *wire.Batch, recvTime time.Time) (wire.Result, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -250,7 +237,7 @@ func (c *Collector) apply(b *wire.Batch, recvTime time.Time) (Result, bool) {
 		}
 		c.agents[b.AgentID] = newEntry(b, recvTime)
 		c.counters.AppliedTotal++
-		return ResultApplied, true
+		return wire.ResultApplied, true
 	}
 
 	if e.bootID == b.BootID {
@@ -259,14 +246,14 @@ func (c *Collector) apply(b *wire.Batch, recvTime time.Time) (Result, bool) {
 			// order (ADR-001 D3 "이유"). Receipt is recorded, state is not.
 			e.lastRecvTime = recvTime
 			c.counters.StaleSeqTotal++
-			return ResultStaleSeq, true
+			return wire.ResultStaleSeq, true
 		}
 		e.lastSeq = b.Seq
 		e.agentVersion = b.AgentVersion
 		e.lastRecvTime = recvTime
 		e.lastAppliedAt = recvTime
 		c.counters.AppliedTotal++
-		return ResultApplied, true
+		return wire.ResultApplied, true
 	}
 
 	// A different boot of the same agent.
@@ -277,7 +264,7 @@ func (c *Collector) apply(b *wire.Batch, recvTime time.Time) (Result, bool) {
 		// the new one.
 		e.lastRecvTime = recvTime
 		c.counters.StaleBootTotal++
-		return ResultStaleBoot, true
+		return wire.ResultStaleBoot, true
 	}
 	if !newer {
 		// Took over only because the current boot went quiet: a boot with an
@@ -287,7 +274,7 @@ func (c *Collector) apply(b *wire.Batch, recvTime time.Time) (Result, bool) {
 	}
 	*e = *newEntry(b, recvTime)
 	c.counters.AppliedTotal++
-	return ResultApplied, true
+	return wire.ResultApplied, true
 }
 
 // oldestExpiredLocked returns the agent_id with the oldest receipt among the

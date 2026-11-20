@@ -88,7 +88,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 			return map[string]any{"agents": s.Agents, "counters": s.Counters}
 		},
 	})
-	mux.Handle(collector.Path, col.Handler())
+	mux.Handle(wire.Path, col.Handler())
 
 	ln, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {

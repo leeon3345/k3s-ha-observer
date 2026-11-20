@@ -1,0 +1,77 @@
+# Machine verdict for every change (TASK-003 Scope 1). The cloud workspace
+# cannot download the go1.27 toolchain, so this workflow is the first place
+# the module's tests actually run.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Read-only, no secrets. pull_request_target is deliberately not used: it
+# would run with write permissions in the base repository's context
+# (TASK-003 Security Considerations).
+permissions:
+  contents: read
+
+env:
+  # Pin the toolchain to the one setup-go installs instead of letting go.mod
+  # pull a different one (ADR-010 D1).
+  GOTOOLCHAIN: local
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.27.4
+
+      - name: Report toolchain
+        run: go version
+
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "these files are not gofmt'd:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      # Build tags for Linux-only code (netlink, /proc) are only resolved for
+      # the target platform, so the deployment target is vetted as well
+      # (ADR-010 Consequences).
+      - name: go vet (linux/arm64)
+        env:
+          GOOS: linux
+          GOARCH: arm64
+        run: go vet ./...
+
+      # Version-pinned development tool, not a module dependency: it is not in
+      # go.mod and go.sum (TASK-003 Q2). 2026.2.2 is the first release whose
+      # notes state support for the Go 1.27 export data format.
+      - name: staticcheck
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@2026.2.2
+          staticcheck ./...
+
+      - name: go test -race
+        run: go test -race -count=1 ./...
+
+      - name: Cross build (linux/arm64)
+        env:
+          CGO_ENABLED: 0
+          GOOS: linux
+          GOARCH: arm64
+        run: go build ./...
