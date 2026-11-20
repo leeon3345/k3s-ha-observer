@@ -24,7 +24,7 @@ ADR-003의 혼합 경로로 노드·Pod·컨테이너 지표를 모아 `[]wire.M
    - 제한 시간(제안 3초). 실패는 `metrics_error`(TASK-004 `kind`)로 돌려주고 Heartbeat를 막지 않는다(ADR-003 D5).
    - 응답은 필요한 필드만 디코딩한다.
 2. **지표 계산** (ADR-003 D1·D3)
-   - Pod·컨테이너 CPU: 누적 CPU 시간 차분 ÷ 측정 시각 차분. 측정 시각이 직전과 같으면 보내지 않는다. 차분이 음수(재시작)면 그 구간을 버리고 새 기준으로 삼는다.
+   - Pod·컨테이너 CPU: 누적 CPU 시간 차분 ÷ 측정 시각 차분(Pod 단위는 만들지 않는다 — 아래 결정 기록). 측정 시각이 직전과 같으면 보내지 않는다. 차분이 음수(재시작)면 그 구간을 버리고 새 기준으로 삼는다.
    - 컨테이너 메모리 working set, Pod 네트워크 누적(rx·tx 바이트·오류), Pod·노드 `psi` `some.avg10`.
    - 노드 네트워크: `node.network.interfaces[]` 중 설정한 인터페이스(기본 `enp0s1`).
    - 노드 디스크: `node.fs` 사용량·용량.
@@ -39,6 +39,10 @@ ADR-003의 혼합 경로로 노드·Pod·컨테이너 지표를 모아 `[]wire.M
 | 배치에 싣기·5초 주기 | TASK-002, TASK-012 |
 | CPU limit 대비 비율 | Hub(TASK-007 Pod 캐시 + TASK-009 엔진) |
 | cgroup 직접 읽기 | ADR-003 D6 조건이 생기면 개정안 |
+
+## 결정 기록
+
+- **Pod 단위 `cpu_usage_cores`는 만들지 않는다** (2026-11-21, Human). TASK-004가 고정한 `wire` 어휘는 이 이름을 컨테이너 대상에만 정의하고, 과제 요구("노드 및 컨테이너/Pod CPU")와 [ADR-006](../../decisions/ADR-006-detection-engine.md) 자원 규칙은 컨테이너 CPU로 충족된다. 대시보드에 Pod 단위 값이 필요하면 Hub가 컨테이너 값을 합친다. 따라서 ADR-003 D1의 "Pod·컨테이너 CPU" 문구는 이 범위에서 컨테이너만 뜻하고, `wire` 어휘를 바꾸지 않는다.
 
 ## Acceptance Criteria
 
