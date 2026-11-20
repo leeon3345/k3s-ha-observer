@@ -1,6 +1,6 @@
 # TASK-003: 결정론적 검증 기반 — CI, 패키지 경계 테스트, `wire` 퍼징
 
-- Status: DRAFT
+- Status: APPROVED (2026-11-20, Human)
 - Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1·D2 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) D1·D2 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/003-verification-baseline`
@@ -54,10 +54,16 @@ AI의 자체 보고와 무관하게 기계가 판정하는 검사를 저장소�
      1. `test -z "$(gofmt -l .)"` — 실패 시 파일 목록 출력
      2. `go vet ./...`
      3. `GOOS=linux GOARCH=arm64 go vet ./...` — Linux 전용 빌드 태그 코드도 검사
-     4. staticcheck (버전 고정, Q2)
+     4. staticcheck (버전 고정, Q2). go1.27을 지원하는 릴리스가 없으면 이 단계만 빼고 진행하고, 사유와 확인한 버전을 Evidence에 적는다. 이 단계 때문에 CI 전체를 막지 않는다
      5. `go test -race -count=1 ./...`
      6. `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build ./...` — ADR-010 D3 빌드 조건
-   - 서드파티 Action 고정 방식은 Q3.
+   - Action은 GitHub 공식 `actions/checkout`·`actions/setup-go`만 쓰고 **커밋 SHA로 고정**한다. 태그는 주석으로 병기한다(Q3).
+   - `paths` 필터를 쓰지 않는다. 나중에 필수 검사(Q4)를 켰을 때 docs만 바꾼 PR이 검사 대기에서 멈추지 않게 하기 위해서다.
+1-1. **수동 실행 워크플로** `.github/workflows/fuzz.yml` (Q5)
+   - 트리거: `workflow_dispatch`만. 입력: `target`(퍼징 대상 이름), `fuzztime`(기본 `60s`).
+   - 단계: `go test ./internal/wire -run=^$ -fuzz=<target> -fuzztime=<fuzztime>`, `go list -deps ./cmd/agent`. crash가 나오면 `testdata/fuzz/` 아래 입력을 아티팩트로 올린다.
+   - 권한·Go 버전·Action 고정은 `ci.yml`과 같다.
+   - AI가 REST API(`POST /repos/{owner}/{repo}/actions/workflows/fuzz.yml/dispatches`)로 실행하고 로그를 읽는다. 클라우드 작업 공간은 go1.27을 받을 수 없어 이 경로가 AC2·AC3·AC5의 실행 환경이다.
 2. **패키지 경계 테스트**
    - 위치 제안: `internal/archtest/boundary_test.go` (테스트 파일만 있는 패키지). 다른 위치를 쓰면 이유를 적는다.
    - 표준 라이브러리(`go/parser` `ImportsOnly`, `filepath.WalkDir`)만 사용. `_test.go`는 검사 대상에서 뺀다.
@@ -65,15 +71,18 @@ AI의 자체 보고와 무관하게 기계가 판정하는 검사를 저장소�
 
      | 패키지 | 허용하는 모듈 내부 import |
      |---|---|
-     | `internal/wire`, `internal/buildinfo` | 없음 |
+     | `internal/wire`, `internal/buildinfo`, `internal/auth` | 없음 |
      | `internal/config` | `wire` |
      | `internal/diag` | `buildinfo` |
-     | `internal/agent` | `wire` |
-     | `internal/collector` | `wire` |
-     | `cmd/agent` | `agent`, `buildinfo`, `config`, `diag`, `wire` |
-     | `cmd/hub` | `collector`, `buildinfo`, `config`, `diag`, `wire` |
+     | `internal/agent`, `internal/metrics`, `internal/probe` (Agent 쪽) | `wire` |
+     | `internal/k8s`, `internal/store`, `internal/engine`, `internal/api` (Hub 쪽) | `wire` |
+     | `internal/targets` | `k8s`, `wire` |
+     | `internal/collector` | `wire`, `store`, `auth` |
+     | `cmd/agent` | `agent`, `metrics`, `probe`, `buildinfo`, `config`, `diag`, `wire` |
+     | `cmd/hub` | `collector`, `store`, `auth`, `k8s`, `targets`, `engine`, `api`, `buildinfo`, `config`, `diag`, `wire` |
 
-   - 표에 없는 새 패키지가 생기면 테스트가 실패해 규칙 추가를 강제한다(ADR-001 D1의 `engine`·`api`가 생길 때 표를 갱신).
+   - **묶음 2에서 만들 패키지까지 미리 적는다.** 디렉터리가 아직 없는 줄은 건너뛴다. 그래서 묶음 2 Task는 이 파일을 건드리지 않고, 병렬 브랜치끼리 충돌하지 않는다(2026-11-20 검토 반영).
+   - 표에 없는 새 패키지가 생기면 테스트가 실패해 규칙 추가를 강제한다. TASK-012(DB 저장 패키지)·TASK-014(conntrack)는 자기 Task에서 한 줄씩 추가한다.
    - 실패 메시지에 위반 파일·import 경로·허용 목록을 출력한다.
 3. **알려진 경계 위반 수정** (동작 변경 없음)
    - `collector.Path`와 `collector.Result`·`Result*` 상수를 `wire`로 옮기고 `agent`·`collector`와 이를 참조하는 테스트가 `wire`에서 참조한다.
@@ -93,7 +102,7 @@ AI의 자체 보고와 무관하게 기계가 판정하는 검사를 저장소�
 | 탐지 엔진 속성 테스트 | ADR-006 승인 후 엔진 Task |
 | 실험 증거 자동 기록·스크린샷 | E1~E5 실험 Task |
 | Playbook §12 Hook(PostToolUse gofmt 등)·`.claude/` 설정 | 별도 정책 변경. 이 Task에서 `.claude/`를 만들지 않는다 |
-| GitHub Branch protection(CI 통과 필수) 설정 | 사람이 GitHub 설정에서 결정(Q4) |
+| GitHub Branch protection(CI 통과 필수) 설정 | 비공개 저장소·Free 플랜이라 지금은 쓸 수 없다(Q4). 머지 절차로 대체 |
 | golangci-lint, TLA+, Lean, UI 퍼징, 자동 수정 PR | 도입하지 않음 (아래 "도입 검토 결과") |
 
 ## Acceptance Criteria
@@ -105,7 +114,8 @@ AI의 자체 보고와 무관하게 기계가 판정하는 검사를 저장소�
 | AC3 | `go list -deps ./cmd/agent`에 `internal/collector`가 없다 | 명령 출력 |
 | AC4 | 경로·`result` JSON 값이 바뀌지 않았다. 기존 `agent`·`collector` 테스트가 수정 없이(import 경로 변경 제외) 통과한다 | `git diff`(테스트 파일), 테스트 로그 |
 | AC5 | 퍼징 대상의 seed가 `go test`에서 실행된다. 대상별로 `go test -run=^$ -fuzz=<대상> -fuzztime=60s`를 1회 실행해 결과를 기록한다. crash가 나오면 고치고 해당 입력을 seed로 남긴다 | 퍼징 출력 |
-| AC6 | 워크플로에 `permissions: contents: read`가 있고 Secret 참조·`pull_request_target`이 없다 | 워크플로 파일 |
+| AC6 | 워크플로(`ci.yml`·`fuzz.yml`)에 `permissions: contents: read`가 있고 Secret 참조·`pull_request_target`이 없다. Action이 커밋 SHA로 고정돼 있다 | 워크플로 파일 |
+| AC7 | `fuzz.yml`을 REST API로 실행해 퍼징 대상별 결과와 `go list -deps ./cmd/agent` 출력을 얻는다 | 실행 링크·로그 |
 
 ## Test Plan
 
@@ -113,7 +123,7 @@ AI의 자체 보고와 무관하게 기계가 판정하는 검사를 저장소�
 - AI: 워크플로·테스트 작성 → PR에서 CI 결과 확인 → 실패 시 수정.
 - AC2 임시 위반, AC3 `go list`, AC5 퍼징은 go1.27이 필요하다. 실행 환경은 둘 중 하나다.
   - 사람의 Mac(Go 1.27.4 설치 시). 실행할 명령은 스크립트로 제공한다.
-  - CI의 수동 실행 워크플로(`workflow_dispatch`). 추가할지는 Q5.
+  - CI의 수동 실행 워크플로(`workflow_dispatch`, Scope 1-1). **기본 경로**다(Q5 결정).
 
 ## Expected Evidence
 
@@ -131,14 +141,14 @@ AI의 자체 보고와 무관하게 기계가 판정하는 검사를 저장소�
 
 ## 승인 전 확인할 질문
 
-| ID | 질문 | 제안 |
-|---|---|---|
-| Q1 | 번호를 TASK-003으로 쓰는가 (002는 Ring Buffer 예약) | 003 |
-| Q2 | staticcheck를 개발 도구로 허용하는가. `go.mod`에 넣지 않고 CI에서 `go install honnef.co/go/tools/cmd/staticcheck@<버전>`으로 실행 | 허용. go1.27을 지원하는 릴리스를 구현 시 확인해 고정하고 Evidence에 기록 |
-| Q3 | Action 고정 방식: 커밋 SHA 고정 / 메이저 태그(`@v5`) | SHA 고정(태그는 주석으로 병기) |
-| Q4 | `main` Branch protection에서 CI 통과를 필수로 할 것인가 | 권장. 사람이 GitHub 설정에서 결정 |
-| Q5 | 퍼징·`go list` 실행용 `workflow_dispatch` 워크플로를 추가할 것인가 | 사람 Mac에 Go 1.27이 없으면 추가 |
-| Q6 | 경계 위반 수정(Scope 3)을 이 Task에 포함하는가 | 포함. 빼면 경계 테스트에 예외를 두어야 한다 |
+| ID | 질문 | 제안 | 결정 (2026-11-20, Human) |
+|---|---|---|---|
+| Q1 | 번호를 TASK-003으로 쓰는가 (002는 Ring Buffer 예약) | 003 | 003 |
+| Q2 | staticcheck를 개발 도구로 허용하는가. `go.mod`에 넣지 않고 CI에서 `go install honnef.co/go/tools/cmd/staticcheck@<버전>`으로 실행 | 허용. go1.27을 지원하는 릴리스를 구현 시 확인해 고정하고 Evidence에 기록 | 허용. 지원 릴리스가 없으면 그 단계만 빼고 사유 기록 |
+| Q3 | Action 고정 방식: 커밋 SHA 고정 / 메이저 태그(`@v5`) | SHA 고정(태그는 주석으로 병기) | SHA 고정. 공식 Action 2개만 |
+| Q4 | `main` Branch protection에서 CI 통과를 필수로 할 것인가 | 권장. 사람이 GitHub 설정에서 결정 | **지금은 불가**: 비공개 저장소에서 API가 "Upgrade to GitHub Pro or make this repository public"(403)을 돌려줌(2026-11-20 확인). 대신 **머지 절차**: Claude는 PR 머지 전에 REST API로 head 커밋의 check run이 모두 `success`인지 확인하고, 아니면 머지하지 않는다. Pro를 받으면 다시 검토 |
+| Q5 | 퍼징·`go list` 실행용 `workflow_dispatch` 워크플로를 추가할 것인가 | 사람 Mac에 Go 1.27이 없으면 추가 | 추가(Scope 1-1). AI가 사람 없이 실행 |
+| Q6 | 경계 위반 수정(Scope 3)을 이 Task에 포함하는가 | 포함. 빼면 경계 테스트에 예외를 두어야 한다 | 포함. TASK-004(응답 스키마 통일)보다 먼저 머지 |
 
 ## 후속 Task에 넣을 테스트
 

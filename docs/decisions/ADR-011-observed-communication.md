@@ -1,9 +1,9 @@
 # ADR-011: 실제 통신 관측 — 토폴로지 Edge 발견과 Edge 품질 (보너스 L1~L3)
 
-- Status: Proposed
+- Status: Accepted (2026-11-20, Human, 조건부 — D2 개정 조건: V1·V12 (c)에서 출발 노드 항목이 없는 경로가 확인되면 그 경로만 후보 키 병합으로 개정)
 - Date: 2026-11-10
 - Deciders: Human (최종), AI (초안)
-- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-007](ADR-007-storage-durability.md) K7·D3 (Accepted), [ADR-010](ADR-010-go-build-image.md) (Accepted), [cluster-baseline.md](../baseline/cluster-baseline.md) §1, [adr-011-review-log.md](../architecture/adr-011-review-log.md), [ADR-002](ADR-002-probe-strategy.md) D1~D3 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D2·D3 (Accepted), [ADR-005](ADR-005-heartbeat-node-failure.md) D1 (Proposed), [ADR-008](ADR-008-permissions-isolation.md) D4~D6 (Proposed), [ADR-009](ADR-009-dashboard.md) D6 (Proposed)
+- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-007](ADR-007-storage-durability.md) K7·D3 (Accepted), [ADR-010](ADR-010-go-build-image.md) (Accepted), [cluster-baseline.md](../baseline/cluster-baseline.md) §1, [adr-011-review-log.md](../architecture/adr-011-review-log.md), [ADR-002](ADR-002-probe-strategy.md) D1~D3 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D2·D3 (Accepted), [ADR-005](ADR-005-heartbeat-node-failure.md) D1 (Accepted), [ADR-008](ADR-008-permissions-isolation.md) D4~D6 (Accepted), [ADR-009](ADR-009-dashboard.md) D6 (Accepted)
 
 ## Context
 
@@ -26,7 +26,7 @@
 
 ## Decision
 
-권장안 (Proposed — 사람이 `Accepted`로 바꾸기 전에는 구현 근거로 쓰지 않는다)
+결정 (Accepted, 2026-11-20, Human, 조건부 — D2 개정 조건)
 
 ### D0. 관측 방향: 실제 통신 관측 유지(선택지 A) — 사람 결정 (2026-11-17)
 
@@ -249,4 +249,4 @@ Edge는 실제 호출이 있어야 생긴다. 실측 때 Mac에서 NodePort(3034
 | 2026-11-20 | D5: 실행 방식 `cmd/agent --mode=conntrack`, 수집기 출발 주소 표기 정정 | "ADR-010 범위에서 검토"의 결론이 없었음(검토 [25]). ADR-008 DR-1과 불일치(검토 [15]) |
 | 2026-11-20 | Related·D2·D6·Consequences·Security·V1: ADR-004(EndpointSlice 미조회, `list`만)·ADR-003·ADR-007 상태와 사람 결정(D6)에 맞춰 표기 정리 | 검토 [15] |
 
-- 위 변경은 승인 전(`Proposed`)에 한 것이다. 검토 기록: [adr-review-2026-11-20.md](../architecture/adr-review-2026-11-20.md). 사람이 권고를 일괄 채택했다(2026-11-20).
+- 위 변경은 승인 전(`Proposed`)에 한 것이다. 2026-11-20 사람이 `Accepted`로 승인했다(조건부). 검토 기록: [adr-review-2026-11-20.md](../architecture/adr-review-2026-11-20.md). 사람이 권고를 일괄 채택했다(2026-11-20).

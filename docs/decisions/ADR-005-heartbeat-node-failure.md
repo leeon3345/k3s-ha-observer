@@ -1,9 +1,9 @@
 # ADR-005: Heartbeat와 노드 장애 판정
 
-- Status: Proposed
+- Status: Accepted (2026-11-20, Human)
 - Date: 2026-11-18
 - Deciders: Human (최종), AI (초안)
-- Related: [ADR-001](ADR-001-observer-architecture.md) D3·D4 (Accepted), [ADR-002](ADR-002-probe-strategy.md) D3 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D3·D4 (Accepted), [ADR-007](ADR-007-storage-durability.md) D5 (Accepted), [ADR-008](ADR-008-permissions-isolation.md) D5 (Proposed), [requirements-analysis.md](../architecture/requirements-analysis.md) §2·§3, [cluster-baseline.md](../baseline/cluster-baseline.md), [adr-005-review-log.md](../architecture/adr-005-review-log.md), 후속 ADR-006(상태 전이·Incident 공통 규칙)·ADR-009(표시)
+- Related: [ADR-001](ADR-001-observer-architecture.md) D3·D4 (Accepted), [ADR-002](ADR-002-probe-strategy.md) D3 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D3·D4 (Accepted), [ADR-007](ADR-007-storage-durability.md) D5 (Accepted), [ADR-008](ADR-008-permissions-isolation.md) D5 (Accepted), [requirements-analysis.md](../architecture/requirements-analysis.md) §2·§3, [cluster-baseline.md](../baseline/cluster-baseline.md), [adr-005-review-log.md](../architecture/adr-005-review-log.md), 후속 ADR-006(상태 전이·Incident 공통 규칙)·ADR-009(표시)
 
 ## Context
 
@@ -44,7 +44,7 @@
 
 ## Decision
 
-권장안 (Proposed — 사람이 `Accepted`로 바꾸기 전에는 구현 근거로 쓰지 않는다)
+결정 (Accepted, 2026-11-20, Human)
 
 ### D1. Heartbeat와 2단계 판정
 
@@ -205,4 +205,4 @@ Heartbeat 상태가 Suspected 이상이 되면 아래 근거를 함께 모아 In
 | 2026-11-20 | D5: 입력 시각 상한 1시간, 시계 역전 배치 기록 | TASK-001 입력 검증(30초 상한, 역전 거부)이 "시계 오차를 판정에 쓰지 않는다"와 충돌(검토 [24]) |
 | 2026-11-20 | Context·D2·D3·교차 검증 질문: grace period를 v1.36 문서 기본 50초로 정리 | 검토 [14] |
 
-- 위 변경은 승인 전(`Proposed`)에 한 것이다. 검토 기록: [adr-review-2026-11-20.md](../architecture/adr-review-2026-11-20.md). 사람이 권고를 일괄 채택했다(2026-11-20).
+- 위 변경은 승인 전(`Proposed`)에 한 것이다. 2026-11-20 사람이 `Accepted`로 승인했다. 검토 기록: [adr-review-2026-11-20.md](../architecture/adr-review-2026-11-20.md). 사람이 권고를 일괄 채택했다(2026-11-20).

@@ -1,0 +1,56 @@
+# TASK-010: Dashboard — 조회 API, 읽기 전용 토큰, 직접 그린 SVG 화면
+
+- Status: DRAFT
+- Related ADR: [ADR-009](../../decisions/ADR-009-dashboard.md) D1~D8 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D4 (Accepted), [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1 (Accepted)
+- Date: 2026-11-20
+- Branch: `task/010-dashboard`
+- 선행: TASK-004 머지, ADR-009 Accepted(2026-11-20 승인됨). 화면 시안(Scope 1)을 먼저 만든다
+- 패키지: 새 `internal/api`(조회 API·토큰·정적 파일 `embed`). 다른 패키지는 건드리지 않는다. 데이터는 함수로 받고 개발 중에는 목업 데이터를 쓴다. 실제 데이터 연결은 TASK-012
+- 병렬: 묶음 2의 다른 Task와 동시에 진행 가능
+
+> `APPROVED` 전에는 구현하지 않는다(Playbook §4).
+
+## Objective
+
+ADR-009의 기본 한 화면과 조회 API를 만든다. 라이브러리 없이 순수 JS·SVG로 그린다.
+
+## Scope / Out of Scope
+
+### Scope
+
+1. **화면 시안 먼저** (ADR-009 V2): 목업 JSON으로 열리는 정적 HTML을 만들고, 사람이 Mac 브라우저에서 1440×900·1920×1080으로 확인·승인한 뒤 본 구현으로 옮긴다.
+2. **기본 화면** (ADR-009 D4): 상단 요약(노드·서비스 상태 수, 관측자 상태, "N초 전 갱신"), 노드 띠(Heartbeat 상태, CPU·메모리·디스크), 서비스 카드(상태, 원인 분류, 응답 시간, 1분 오류율, CPU·메모리 비율), 차트(CPU·메모리, 응답 시간 최근 15분, 임계값 선), 장애 목록(열린·최근 Incident, 근거 펼치기, 노드 Incident 아래 연결된 서비스 Incident 묶음).
+3. **UX 기준** (ADR-009 D1): 어두운 배경, 상태 색 고정(UP 초록, WARN 노랑, DOWN 빨강, Suspected·Unreachable 회보라, 관측자 문제 파랑), 색 + 글자·아이콘, 고정폭 숫자·단위, 스크롤 없음, 새 Incident 몇 초 강조(깜빡임 없음), 시각은 KST.
+4. **갱신** (ADR-009 D3): 5초 폴링, 실패 시 마지막 화면 유지 + "Hub 연결 끊김, 마지막 갱신 N초 전" 띠, 재시작 유예 띠.
+5. **조회 API** (ADR-009 D8): `/api/v1/summary`, `/nodes`, `/services`, `/incidents?since=`, `/metrics?target=&since=`, `/topology`(TASK-014 전에는 빈 목록), `/export?since=&until=`(시간 범위 필수·최대 범위 제한). 응답에 생성 시각. 응답 크기 제한.
+6. **읽기 전용 토큰** (ADR-009 D5): Secret 파일에서 읽음. 브라우저는 토큰 입력 → **상태 없는 HMAC 쿠키**(`HttpOnly`·`SameSite=Strict`, `Secure` 없음), `curl`은 `Authorization: Bearer`. 상수 시간 비교, 실패는 횟수만 기록. 토큰 파일이 없으면 모든 요청을 거부한다(fail closed).
+   - **토큰을 요구하는 경로: 화면(`/`)·`/api/v1/*`·`/diag`.** `/healthz`·`/readyz`는 kubelet Probe가 쓰므로 인증하지 않는다(2026-11-20 확정). 지금 `diag.Register`는 셋을 한꺼번에 등록하므로, TASK-012가 조회 포트에 헬스(무인증)와 `/diag`(이 Task의 토큰 미들웨어로 감쌈)를 나눠 붙인다. 이 Task는 토큰 미들웨어를 따로 내보낸다.
+7. 토폴로지 탭은 자리만 둔다(그리기는 TASK-014).
+8. **함수 계약**: `api.New(api.Options{...})`가 `http.Handler`(화면·API)와 토큰 미들웨어를 내보낸다. 데이터는 `Options`의 함수가 api 패키지의 응답 구조체로 돌려준다(TASK-012가 저장소·엔진에서 변환). 조회 포트는 컨테이너 포트 8090(제안, NodePort 30080은 TASK-011), 리스너 연결은 TASK-012.
+
+### Out of Scope
+
+| 항목 | 담당 |
+|---|---|
+| 토폴로지 배치·Edge 표현 | TASK-014 |
+| 실제 데이터 연결, 리스너 분리 | TASK-012 |
+| 번들의 Incident·K4 DB 구간 | TASK-012. 메트릭 구간은 Hub 15분 메모리만(메트릭 DB 저장은 3단계) |
+
+## Acceptance Criteria
+
+| ID | 기준 | 판정 |
+|---|---|---|
+| AC1 | 시안을 사람이 승인했다(V2) | 사람 확인 기록 |
+| AC2 | 목업 데이터(정상·장애 2종)로 1440×900·1920×1080에서 스크롤 없이 요약·서비스·차트·장애 목록이 보인다(V1) | 스크린샷(사람 Mac) |
+| AC3 | 토큰 없음·틀림 → 401, 맞음 → 200. 쿠키가 Hub 재생성(같은 Secret) 뒤에도 유효하다. 토큰 파일이 없으면 전부 거부. 로그에 토큰 값이 없다(V5) | 테스트 로그 |
+| AC4 | 정적 파일에 외부 스크립트·CDN 참조가 없다(V9) | 테스트(파일 검사) |
+| AC5 | API 응답 스키마 테스트, CI 통과 | CI 링크 |
+
+## Test Plan
+
+- AI: API·토큰 테스트, 정적 파일 검사, CI. 화면 확인용 정적 HTML 제공.
+- 사람: 시안 승인, 해상도별 스크린샷(클라우드 브라우저는 클러스터 NodePort에 닿지 않음).
+
+## Expected Evidence
+
+- 시안 승인 기록, 스크린샷, CI 링크, 변경 파일과 Diff

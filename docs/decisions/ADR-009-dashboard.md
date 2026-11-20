@@ -1,9 +1,9 @@
 # ADR-009: Dashboard — 구현 방식, 화면, 갱신, 노출, Edge 표현
 
-- Status: Proposed
+- Status: Accepted (2026-11-20, Human)
 - Date: 2026-11-20
 - Deciders: Human (최종), AI (초안)
-- Related: [ADR-001](ADR-001-observer-architecture.md) D1·D2 (Accepted), [ADR-007](ADR-007-storage-durability.md) D4 (Accepted), [ADR-010](ADR-010-go-build-image.md) (Accepted), [ADR-005](ADR-005-heartbeat-node-failure.md) (Proposed), [ADR-006](ADR-006-detection-engine.md) (Proposed), [ADR-008](ADR-008-permissions-isolation.md) D5·D6 (Proposed), [ADR-011](ADR-011-observed-communication.md) D3·D6 (Proposed), [adr-009-review-log.md](../architecture/adr-009-review-log.md)
+- Related: [ADR-001](ADR-001-observer-architecture.md) D1·D2 (Accepted), [ADR-007](ADR-007-storage-durability.md) D4 (Accepted), [ADR-010](ADR-010-go-build-image.md) (Accepted), [ADR-005](ADR-005-heartbeat-node-failure.md) (Accepted), [ADR-006](ADR-006-detection-engine.md) (Accepted), [ADR-008](ADR-008-permissions-isolation.md) D5·D6 (Accepted), [ADR-011](ADR-011-observed-communication.md) D3·D6 (Accepted), [adr-009-review-log.md](../architecture/adr-009-review-log.md)
 
 ## Context
 
@@ -41,7 +41,7 @@
 
 ## Decision
 
-권장안 (Proposed — 사람이 `Accepted`로 바꾸기 전에는 구현 근거로 쓰지 않는다)
+결정 (Accepted, 2026-11-20, Human)
 
 ### D1. 구현 방식
 
@@ -209,4 +209,4 @@
 | 2026-11-20 | D5·Security: ADR-008 D6 반영 완료 표기 | 검토 [12] |
 | 2026-11-20 | D5: 조회 포트 NodePort를 30080으로 고정(사람 결정: AI 제안값 채택) | 자동 배정은 정적 구간(30000~30085) 밖부터 쓰므로 충돌 위험이 낮다(KEP-3668). 2026-11-20 `kubectl get svc -A` 기준 사용 중인 NodePort는 30349·31500·30375 |
 
-- 위 변경은 승인 전(`Proposed`)에 한 것이다. 검토 기록: [adr-review-2026-11-20.md](../architecture/adr-review-2026-11-20.md). 사람이 권고를 일괄 채택했다(2026-11-20).
+- 위 변경은 승인 전(`Proposed`)에 한 것이다. 2026-11-20 사람이 `Accepted`로 승인했다. 검토 기록: [adr-review-2026-11-20.md](../architecture/adr-review-2026-11-20.md). 사람이 권고를 일괄 채택했다(2026-11-20).
