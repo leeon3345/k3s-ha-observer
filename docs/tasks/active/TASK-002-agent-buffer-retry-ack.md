@@ -1,6 +1,6 @@
 # TASK-002: Agent 전송 — Ring Buffer, 재전송, Ack, Hub 인증 헤더
 
-- Status: DRAFT
+- Status: APPROVED (2026-11-21, Human)
 - Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1·D3·변경 이력 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 (Accepted), [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D4·D5 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/002-agent-buffer-retry-ack`

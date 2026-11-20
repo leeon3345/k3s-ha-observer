@@ -1,6 +1,6 @@
 # TASK-009: 탐지 엔진 — Heartbeat·노드 판정, 서비스·자원 판정, Incident
 
-- Status: DRAFT
+- Status: APPROVED (2026-11-21, Human)
 - Related ADR: [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1~D6 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1~D8 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D5 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/009-detection-engine`

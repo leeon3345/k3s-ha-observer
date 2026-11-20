@@ -1,6 +1,6 @@
 # TASK-010: Dashboard — 조회 API, 읽기 전용 토큰, 직접 그린 SVG 화면
 
-- Status: DRAFT
+- Status: APPROVED (2026-11-21, Human)
 - Related ADR: [ADR-009](../../decisions/ADR-009-dashboard.md) D1~D8 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D4 (Accepted), [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/010-dashboard`

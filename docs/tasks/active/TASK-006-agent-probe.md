@@ -1,6 +1,6 @@
 # TASK-006: Agent Probe — 연결·헬스·업무 호출 (한 바퀴 함수, 타이머 없음)
 
-- Status: DRAFT
+- Status: APPROVED (2026-11-21, Human)
 - Related ADR: [ADR-002](../../decisions/ADR-002-probe-strategy.md) D1~D5 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 판정 전제 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/006-agent-probe`
@@ -60,6 +60,6 @@ Hub가 준 대상 목록으로 ADR-002의 Probe를 한 바퀴 보내고 `[]wire.
 
 ## 승인 전 확인할 질문
 
-| ID | 질문 | 제안 |
-|---|---|---|
-| Q1 | 표준 라이브러리로 gRPC Health가 안 되면(AC3·AC4 실패) gRPC 라이브러리(`google.golang.org/grpc`)를 들이는가 | 그때 사람에게 묻는다(ADR-002 D1). 먼저 표준 라이브러리로 시도 |
+| ID | 질문 | 제안 | 결정 (2026-11-21, Human) |
+|---|---|---|---|
+| Q1 | 표준 라이브러리로 gRPC Health가 안 되면(AC3·AC4 실패) gRPC 라이브러리(`google.golang.org/grpc`)를 들이는가 | 그때 사람에게 묻는다(ADR-002 D1). 먼저 표준 라이브러리로 시도 | 제안대로. 표준 라이브러리로 먼저 하고, 안 되면 그때 사람에게 묻는다 |

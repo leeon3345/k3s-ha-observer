@@ -1,6 +1,6 @@
 # TASK-008: Hub 수신 확장 — 메모리 저장소, Heartbeat 표, Pod 토큰 인증
 
-- Status: DRAFT
+- Status: APPROVED (2026-11-21, Human)
 - Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1·D3 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D1·D2·D3-1 (Accepted), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 (Accepted), [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D4·D5 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/008-hub-ingest-store-auth`
