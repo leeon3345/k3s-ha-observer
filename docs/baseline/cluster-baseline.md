@@ -67,6 +67,7 @@
 
 - 정적 할당 구간(`10.43.0.1`~`10.43.1.0`)에서 쓰는 주소: `10.43.0.1`(default/kubernetes), `10.43.0.10`(kube-system/kube-dns). 나머지 Service(metrics-server, traefik, Online Boutique 12개)는 모두 이 구간 밖의 자동 배정 주소다.
 - `10.43.0.50`은 Hub Service용으로 예약한다(ADR-005 D1, ADR-008 D1).
+- NodePort 30080은 대시보드 조회 포트용으로 예약한다(ADR-009 D5). NodePort 정적 구간(30000~30085)에서 쓰는 번호는 아직 없다.
 - `frontend-external`은 `LoadBalancer`, ClusterIP `10.43.218.152`, NodePort 30349, EXTERNAL-IP `<pending>`. traefik은 `LoadBalancer`, EXTERNAL-IP는 세 노드 IP, NodePort 31500·30375.
 
 ### 2.2 노드 자원 (2026-11-09 15:5x UTC)

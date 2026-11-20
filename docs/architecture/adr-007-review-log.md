@@ -236,3 +236,18 @@ ADR-007 문서 작업을 이어갈 때 다음을 기준으로 한다. 저장 구
 
 - 이전 V-P 표(2026-11-10)의 P2 "Neon: Hub를 상시 켜 두면 탈락 조건"은 한 달 내내 켤 때의 계산이다. 남은 기간(약 10일)만 보면 한도 안이므로 2순위로 둔다.
 - 출처: [Supabase pricing](https://supabase.com/pricing), [Supabase regions](https://supabase.com/docs/guides/platform/regions), [Supabase connecting](https://supabase.com/docs/guides/database/connecting/connecting-to-postgres), [Supabase pausing](https://supabase.com/kb/faqs/platform/free-project-pausing), [Neon Free plan FAQ](https://neon.com/faqs/free-plan-limits-and-quotas), [Neon regions](https://neon.com/docs/introduction/regions), [Aiven free plan](https://aiven.io/docs/platform/concepts/free-plan), [Prisma Postgres free](https://www.prisma.io/postgres/free), [Render free](https://render.com/docs/free)
+
+### 12.1 선정 결과 (사람, 2026-11-20)
+
+- 같은 날 보류 결정을 바꿔 **Supabase Free**로 정하고 프로젝트를 만들었다.
+- 리전: **도쿄(ap-northeast-1)**. 생성 화면에서 서울을 고를 수 없었다(이유 미확인). 저장은 비동기라(D3-2) 지연시간은 저장 지연(V-L L1)과 재시작 복구에만 영향이 있다. 서울 기준 RTT는 L1에서 잰다.
+- 접속: **shared pooler, session mode, 포트 5432**(IPv4). 직접 연결은 IPv6 전용이라 쓰지 않는다. 연결 문자열 형식은 URI(Go `pgx`). 호스트·사용자(프로젝트 ID 포함)·비밀번호는 저장소에 적지 않고 `observer-system` Secret에만 둔다(ADR-007 Security).
+- Data API: 생성 때 껐다. Hub는 Postgres 프로토콜로만 접속한다. 테이블 자동 API 노출·자동 RLS도 켜지 않았다.
+- V-P 확인 상태
+  - P1·P5: 500MB/프로젝트, egress 5GB/월(§12 표)
+  - P3: 1주 동안 활동이 적으면 일시중지. Hub가 계속 쓰는 동안은 해당 없음. 클러스터를 오래 끄면 콘솔에서 다시 켠다
+  - P4: 자동 백업 없음 → **U6 적용: 실험일마다 사람이 Incident·K4 테이블을 `pg_dump`로 내려받는다.** 덤프 파일은 저장소에 넣지 않는다
+  - P6: 도쿄, RTT 미측정(L1)
+  - P9: TLS 인증서 검증(`sslmode=verify-full`)에 쓸 CA 제공 방식은 DB 연결 Task 첫 단계에서 확인한다
+  - P10: 카드 등록 여부는 미기록(사람 확인 후 적는다)
+- 남은 일: DB Task에서 Secret 생성 스크립트, 연결·TLS 확인(P9), 저장 지연 측정(L1).
