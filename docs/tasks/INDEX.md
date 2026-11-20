@@ -6,7 +6,7 @@
 | ID | 제목 | 상태 | 관련 ADR | 파일 |
 |---|---|---|---|---|
 | TASK-001 | Go 모듈·바이너리 골격과 빌드·이미지 경로 1회 통과 | DONE (2026-11-20, Human) | ADR-001, ADR-010 | [completed/TASK-001-go-skeleton.md](completed/TASK-001-go-skeleton.md) |
-| TASK-002 | Agent 전송 — Ring Buffer, 재전송, Ack, Hub 인증 헤더 | APPROVED (2026-11-21, Human) | ADR-001, ADR-006, ADR-008 | [active/TASK-002-agent-buffer-retry-ack.md](active/TASK-002-agent-buffer-retry-ack.md) |
+| TASK-002 | Agent 전송 — Ring Buffer, 재전송, Ack, Hub 인증 헤더 | DONE (2026-11-21, Human) | ADR-001, ADR-006, ADR-008 | [completed/TASK-002-agent-buffer-retry-ack.md](completed/TASK-002-agent-buffer-retry-ack.md) |
 | TASK-003 | 결정론적 검증 기반 — CI, 패키지 경계 테스트, `wire` 퍼징 | DONE (2026-11-20, Human) | ADR-001, ADR-010 | [completed/TASK-003-verification-baseline.md](completed/TASK-003-verification-baseline.md) |
 | TASK-004 | wire v1 계약 — 메트릭·Probe 페이로드, 응답 통일, 시각 검증 완화 | DONE (2026-11-21, Human) | ADR-001, ADR-002, ADR-003, ADR-005, ADR-006, ADR-007 | [completed/TASK-004-wire-v1-contract.md](completed/TASK-004-wire-v1-contract.md) |
 | TASK-005 | Agent 메트릭 수집 — kubelet Summary, `/proc`, 디스크 | APPROVED (2026-11-21, Human) | ADR-003 | [active/TASK-005-agent-metrics.md](active/TASK-005-agent-metrics.md) |
