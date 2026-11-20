@@ -124,4 +124,4 @@
 - Agent 루프: 고정 주기, 대상 동시 Probe, 업무 호출이 배치 전송을 막지 않음(ADR-006 D1 전제, 검토 [4])
 - Hub 상태: 주 Agent와 수집기를 경로·상태로 분리할 자리(ADR-005 D1, 검토 [1])
 
-사람이 할 일: 외부 DB 제공자 선정(ADR-007 V-P, 검토 [18]), Hub Service `clusterIP` 값 선택(`kubectl get svc -A`로 미사용 주소 확인, 검토 [9]).
+사람이 할 일: 외부 DB 제공자 선정 — 실험(E1~E5) 시작 전까지(사람 결정 2026-11-20, 후보는 adr-007-review-log §12). Hub Service `clusterIP`는 `10.43.0.50`으로 정했다(ADR-005 D1).

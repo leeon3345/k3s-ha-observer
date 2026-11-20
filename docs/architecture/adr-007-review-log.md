@@ -219,3 +219,20 @@ ADR-007 문서 작업을 이어갈 때 다음을 기준으로 한다. 저장 구
 | DR-42 | U6을 제공자 선정 후 결정 | 제공자 선정 전에는 백업 유무를 모름. 규칙까지 미루면 승인 범위가 비어 있음 | V-P P4(Supabase Free 백업 없음, Aiven Free 백업 포함, Neon 6시간 복원 창) | 규칙을 지금 정함: 백업이 없으면 실험일마다 `pg_dump`, 있으면 증거 번들로 충분. 적용 여부는 선정 때 기록 | ADR-007 U6 |
 | DR-43 | 제공자 미선정 상태로 승인 | V-P에서 모든 후보가 탈락하면 핵심 결정이 무너지는데 처리가 문서에 없음 | 승인 전 검토 | DB 관련 Task `BLOCKED` → 사람 재결정, 바뀌면 새 ADR로 대체. DB는 2차 저장이라 그동안 메모리만으로 동작 | ADR-007 Consequences |
 | DR-44 | ADR-010 "Secret이 없다", "시스템 CA는 필요 없다" | ADR-007은 외부 DB 자격 증명 Secret과 `verify-full` TLS(시스템 CA)를 씀. 두 ADR을 함께 승인하면 서로 모순 | ADR-010 Security·TLS 메모, ADR-007 Security | ADR-010: Secret 문구를 이미지 Pull 범위로 좁힘, TLS 메모에 외부 DB 항목 추가, Verification에 "CA 묶음" 추가. distroless `static`의 `ca-certificates` 포함은 공식 README로 확인, 실제 이미지에서 재확인 | ADR-010 TLS 메모, Security, Verification |
+
+## 12. 제공자 후보 조사와 선정 보류 (2026-11-20)
+
+- 사람 결정(2026-11-20): 제공자 선정은 **실험(E1~E5) 시작 전까지 보류**한다. 그동안 Hub는 메모리만으로 동작한다(`storage degraded`, Consequences "제공자를 고르지 못할 때"와 같은 상태). DB 코드(드라이버, 스키마, flusher, 재시작 복구)는 로컬 PostgreSQL(Mac Docker 등)로 개발·테스트하고, 연결 문자열은 Secret 설정값이라 제공자를 바꿔도 코드는 그대로다.
+- 늦출 수 있는 한계: (1) E5-H의 "Hub 노드 장애 뒤 이력 연속"은 DB가 있어야 보여 줄 수 있다. (2) DB가 없으면 증거 번들(D4)은 메모리 15분 범위뿐이라, 실험이 끝나고 15분 안에 번들을 받아야 한다. 그래서 실험 데이터를 모으기 전에는 정한다.
+- 기준: Hub가 10초마다 계속 씀(D3-2), 1단계는 Incident·K4만 저장(requirements-analysis §5.1), 무료, 서울 기준 지연시간.
+
+| 후보 | 핵심 조건 (2026-11-20 공개 정보, 선정 직전 재확인) | 판단 |
+|---|---|---|
+| Supabase Free (서울 ap-northeast-2) | 프로젝트당 500MB, 자동 백업 없음(U6 → 실험일 `pg_dump`), 1주 활동이 적으면 일시중지(계속 쓰면 해당 없음). 직접 연결은 IPv6 전용이라 IPv4 망에서는 shared pooler **session mode**(5432)로 접속 | 1순위. 지연시간 최소, 컴퓨트 시간 한도 없음 |
+| Neon Free (싱가포르) | 프로젝트당 1GB, 월 100 CU-hours(월 단위 초기화), 한도에 닿으면 다음 달까지 컴퓨트 정지. 0.25 CU 고정 시 하루 약 6 CU-hours(계산) — 남은 기간은 한도 안. 6시간 복원 창. 서울·도쿄 리전 없음 | 2순위. 최대 CU를 0.25로 고정해야 함 |
+| Aiven Free | 1GB, 단일 노드, 백업 포함. 제공자·리전을 Aiven이 바꿀 수 있고, 계속 쓰이지 않으면 꺼질 수 있음 | 예비 |
+| Prisma Postgres Free | 월 200,000 operations. 10초 저장만으로 하루 8,640건 | 탈락 |
+| Render Free | 1GB, 생성 30일 뒤 만료, 14일 유예 뒤 삭제, 백업 없음 | 탈락 |
+
+- 이전 V-P 표(2026-11-10)의 P2 "Neon: Hub를 상시 켜 두면 탈락 조건"은 한 달 내내 켤 때의 계산이다. 남은 기간(약 10일)만 보면 한도 안이므로 2순위로 둔다.
+- 출처: [Supabase pricing](https://supabase.com/pricing), [Supabase regions](https://supabase.com/docs/guides/platform/regions), [Supabase connecting](https://supabase.com/docs/guides/database/connecting/connecting-to-postgres), [Supabase pausing](https://supabase.com/kb/faqs/platform/free-project-pausing), [Neon Free plan FAQ](https://neon.com/faqs/free-plan-limits-and-quotas), [Neon regions](https://neon.com/docs/introduction/regions), [Aiven free plan](https://aiven.io/docs/platform/concepts/free-plan), [Prisma Postgres free](https://www.prisma.io/postgres/free), [Render free](https://render.com/docs/free)

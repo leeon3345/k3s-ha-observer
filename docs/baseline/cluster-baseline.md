@@ -63,6 +63,12 @@
 - Service ClusterIP는 모두 새 값이다(예: frontend `10.43.193.37`, frontend-external `10.43.218.152`, NodePort 30349 유지). 이전 전 실측(ADR-011 등)에 적힌 Pod IP·ClusterIP는 과거 값이다.
 - 이전 직전(2026-11-17 04:35 UTC)에는 master-3이 한동안 꺼져 있던 영향으로 Online Boutique Pod가 master-1·2에만 있었다(ADR-003 review-log DR-13).
 
+**Service ClusterIP (2026-11-20, `kubectl get svc -A`, 사람 실행)**
+
+- 정적 할당 구간(`10.43.0.1`~`10.43.1.0`)에서 쓰는 주소: `10.43.0.1`(default/kubernetes), `10.43.0.10`(kube-system/kube-dns). 나머지 Service(metrics-server, traefik, Online Boutique 12개)는 모두 이 구간 밖의 자동 배정 주소다.
+- `10.43.0.50`은 Hub Service용으로 예약한다(ADR-005 D1, ADR-008 D1).
+- `frontend-external`은 `LoadBalancer`, ClusterIP `10.43.218.152`, NodePort 30349, EXTERNAL-IP `<pending>`. traefik은 `LoadBalancer`, EXTERNAL-IP는 세 노드 IP, NodePort 31500·30375.
+
 ### 2.2 노드 자원 (2026-11-09 15:5x UTC)
 
 | 노드 | `kubectl top` CPU / MEM | `free -m` available | swap 사용 |

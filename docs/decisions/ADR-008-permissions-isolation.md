@@ -60,7 +60,7 @@
 | `default` | 비워 둠(`kubernetes` Service만 남음) | — |
 
 - `observer-dev`는 만들지 않는다. Playbook §7.3 Level 2는 활성화하지 않는다.
-- Hub Service는 `clusterIP`를 고정한다. 주 Agent와 conntrack 수집기가 DNS 없이 쓰는 Hub 주소다(ADR-005 D1, ADR-001 변경 이력). Service 환경변수는 같은 Namespace에만 주입되므로 `observer-net`의 수집기에는 쓸 수 없다.
+- Hub Service는 `clusterIP`를 **`10.43.0.50`**으로 고정한다. 주 Agent와 conntrack 수집기가 DNS 없이 쓰는 Hub 주소다(값의 근거는 ADR-005 D1, ADR-001 변경 이력). Service 환경변수는 같은 Namespace에만 주입되므로 `observer-net`의 수집기에는 쓸 수 없다.
 - Playbook §7.1 표(`observer-dev`, `kube-system` 조회 범위)와의 차이는 Playbook 개정 안건이다. 이 ADR은 Playbook을 바꾸지 않는다.
 
 ### D2. Online Boutique 이전

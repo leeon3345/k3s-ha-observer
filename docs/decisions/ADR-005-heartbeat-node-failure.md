@@ -66,7 +66,7 @@
   - 종료 중(`shutting_down`)·테이블 포화(`agent_table_full`) 503은 이 조건에 들지 않는다.
   - 인증되지 않은 요청 본문의 `agent_id`로 Agent별 예외를 두지 않는다(DR-5). 가드는 Hub 전체에 건다.
   - 검증 캐시가 살아 있으면 TokenReview를 부르지 않으므로 평상시 E5에는 개입하지 않는다. Hub 재배치(E5-H)와 캐시가 빈 동안의 API 서버 장애에서만 작동한다.
-- **Hub 주소**: 주 Agent와 conntrack 수집기는 고정한 Hub Service `clusterIP`(설정값)로 보내고 DNS 이름을 쓰지 않는다. CoreDNS(단일 Pod) 장애가 전 노드 Unreachable 오탐으로 번지지 않게 한다(ADR-001 D3 후보 (b), ADR-001 변경 이력). 주소는 적용 전 `kubectl get svc -A`로 `10.43.0.0/16` 안의 미사용 값을 골라 README에 적는다.
+- **Hub 주소**: 주 Agent와 conntrack 수집기는 고정한 Hub Service `clusterIP`(설정값)로 보내고 DNS 이름을 쓰지 않는다. CoreDNS(단일 Pod) 장애가 전 노드 Unreachable 오탐으로 번지지 않게 한다(ADR-001 D3 후보 (b), ADR-001 변경 이력). 주소는 **`10.43.0.50`**(설정값)이다. Service 대역 `10.43.0.0/16`의 정적 할당 구간(앞 256개, `10.43.0.1`~`10.43.1.0`) 안이라 자동 배정과 충돌할 위험이 낮다(KEP-3070: 자동 배정은 위쪽 구간부터 쓴다). 2026-11-20 `kubectl get svc -A` 기준 미사용이고, 같은 구간에서 쓰는 주소는 `10.43.0.1`(kubernetes)·`10.43.0.10`(kube-dns)뿐이다(cluster-baseline §2.1). 배포 Task에서 README에도 적는다.
 
 ### D2. 교차 근거와 분류
 
@@ -201,7 +201,7 @@ Heartbeat 상태가 Suspected 이상이 되면 아래 근거를 함께 모아 In
 |---|---|---|
 | 2026-11-20 | D1: Heartbeat는 주 Agent 경로만, 수집기 상태 분리 | 수집기도 노드 이름을 `agent_id`로 써서 주 Agent 장애가 가려짐(검토 [1]) |
 | 2026-11-20 | D1: 유예 종료에 "TokenReview 첫 성공 뒤 15초" 추가, 인증 검증 불가 가드 | ADR-008 D5의 "재시작 유예에 포함"이 정의되지 않았음. Agent별 예외는 미인증 입력을 믿게 되어 기각(검토 [2]) |
-| 2026-11-20 | D1: Hub 주소는 고정 `clusterIP` | CoreDNS 장애 시 전 노드 Unreachable 오탐(검토 [9]) |
+| 2026-11-20 | D1: Hub 주소는 고정 `clusterIP`, 값 `10.43.0.50`(사람 결정: AI 제안값 채택) | CoreDNS 장애 시 전 노드 Unreachable 오탐(검토 [9]) |
 | 2026-11-20 | D5: 입력 시각 상한 1시간, 시계 역전 배치 기록 | TASK-001 입력 검증(30초 상한, 역전 거부)이 "시계 오차를 판정에 쓰지 않는다"와 충돌(검토 [24]) |
 | 2026-11-20 | Context·D2·D3·교차 검증 질문: grace period를 v1.36 문서 기본 50초로 정리 | 검토 [14] |
 
