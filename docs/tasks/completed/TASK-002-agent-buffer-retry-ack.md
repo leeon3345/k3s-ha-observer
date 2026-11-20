@@ -1,6 +1,6 @@
 # TASK-002: Agent 전송 — Ring Buffer, 재전송, Ack, Hub 인증 헤더
 
-- Status: APPROVED (2026-11-21, Human)
+- Status: DONE (2026-11-21, Human)
 - Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1·D3·변경 이력 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 (Accepted), [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D4·D5 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/002-agent-buffer-retry-ack`
@@ -67,3 +67,34 @@ TASK-012로 넘기는 조건(2026-11-21 사람 확인)
 ## Expected Evidence
 
 - 테스트·CI 링크, `/diag` 예시, 변경 파일과 Diff
+
+## Evidence
+
+구현 PR: [#49](https://github.com/leeon3345/k3s-ha-observer/pull/49) (머지 `02697b0`). head 커밋 `8a20701`의 CI check run `verify`는 `success`였다.
+
+| 커밋 | 내용 |
+|---|---|
+| `7635681` | Ring Buffer·재전송·Ack·Hub 인증 헤더 구현 |
+| `0cf339c` | 사람 검토 반영: 목록 없는 응답에서 버전도 바꾸지 않음, `Round`에 한 바퀴 상한(`DefaultRoundTimeout` 3초) |
+| `57ddf7a` | `wire.Target` 오타 정정(TASK-002·006·007), TASK-006 AC7, TASK-012 크기 상한 조건 |
+
+변경 파일: `internal/agent/agent.go`·`agent_test.go`(수정), `buffer.go`·`send_test.go`·`targets.go`·`token.go`(새 파일).
+
+### AC별 판정
+
+| AC | 판정 | 근거 테스트 (`internal/agent`) |
+|---|---|---|
+| AC1 | 충족 | `TestBufferInvariantsUnderArbitraryOperations`(`testing/quick`, 2,000회), `TestFullBufferOverwritesTheOldest`, `TestRemoveIgnoresAnOverwrittenInFlightEntry`, `TestBufferCapsAndCountsOverwritesDuringAnOutage` |
+| AC2 | 충족 | `TestBufferedBatchesSurviveServiceUnavailable` |
+| AC3 | 충족 | `TestAuthFailureKeepsTheBatchAndRereadsTheToken`, `TestKnownInputErrorIsDiscardedAndFIFOKeepsMoving` |
+| AC4 | 충족 | `TestOversizedBatchDropsMetricsBeforeQueueing`, `TestProbesAreDroppedOnlyAfterEveryMetric` |
+| AC5 | 충족 | CI `verify`(`go test -race`), `TestTokenIsSentPerRequestAndNeverLeaks`, `TestURLQueryTokenNeverLeaks` |
+| AC6 | 충족 | `TestFixedRateClockKeepsItsPhase`, `TestStuckProbeLapDoesNotStopTheHeartbeat` |
+
+### 사람이 결정한 것과 넘긴 것 (2026-11-21, Human)
+
+- `Round`·`Targets()`는 TASK-004가 확정한 `[]wire.Target`을 쓴다(문서의 `wire.ProbeTarget`은 오타).
+- `dropped_probes`는 wire 필드로 만들지 않고 `/diag` 카운터로만 둔다. 메트릭을 다 덜어도 상한을 넘는 경우에만 생긴다.
+- 한 바퀴 상한은 ctx 신호다. `Round`가 ctx를 지키는지는 TASK-006 AC7로 확인한다. goroutine으로 감싸 버리는 방식은 쓰지 않는다.
+- 버퍼 용량·크기 상한·토큰 경로의 환경변수 배선은 TASK-012가 한다. Agent의 `MaxBodyBytes`는 Hub와 같은 `OBSERVER_MAX_BODY_BYTES`에서 읽는다.
+- Hub Pod 삭제 실험(Test Plan의 사람 검증)은 AC가 아니므로 TASK-012 통합 뒤 실험에서 확인한다.
