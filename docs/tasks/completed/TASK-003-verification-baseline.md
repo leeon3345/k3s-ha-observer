@@ -1,6 +1,6 @@
 # TASK-003: 결정론적 검증 기반 — CI, 패키지 경계 테스트, `wire` 퍼징
 
-- Status: APPROVED (2026-11-20, Human)
+- Status: DONE (2026-11-20, Human)
 - Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1·D2 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) D1·D2 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/003-verification-baseline`
