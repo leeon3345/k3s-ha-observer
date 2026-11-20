@@ -347,7 +347,7 @@ go version -m ./hub   | grep -E 'go1\.|CGO_ENABLED|GOARCH|GOOS|-trimpath'
 cd - >/dev/null
 ```
 
-- 통과: 실행 가능한 플랫폼 `linux/arm64`, user `nonroot:nonroot`, entrypoint 없음, Env에 `PATH`(distroless 기본)만, 베이스 대비 추가 파일이 두 바이너리뿐, CA 묶음 있음, 금지 패턴 0, `-ldflags`에는 `Version`·`GitSHA` 값만.
+- 통과: 실행 가능한 플랫폼 `linux/arm64`, user `nonroot:nonroot`, entrypoint 없음, Env에 distroless 기본값(`PATH`, `SSL_CERT_FILE`)만(추가 `ENV`·자격 증명 없음), 베이스 대비 추가 파일이 두 바이너리뿐, CA 묶음 있음, 금지 패턴 0, `-ldflags`에는 `Version`·`GitSHA` 값만.
 - `docker history`·Env에 비밀값이 보이면 출력 대신 "비밀값 보임 — 어느 줄"만 알려 준다.
 
 **P1 · Mac 터미널 — PR head 준비 (머지 전)**
@@ -441,6 +441,8 @@ spec:
   automountServiceAccountToken: false
   securityContext:
     runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
     seccompProfile: {type: RuntimeDefault}
   containers:
   - name: hub
@@ -473,7 +475,7 @@ metadata: {name: t001-agent, namespace: observer-dev}
 spec:
   restartPolicy: Never
   automountServiceAccountToken: false
-  securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+  securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
   containers:
   - name: agent
     image: docker.io/leeon3345/k3s-ha-observer@sha256:<DIGEST>
@@ -505,6 +507,7 @@ kubectl -n observer-dev delete pod t001-hub t001-agent    # 정리
 
 - 통과: 두 Pod 모두 Ready, 두 로그의 시작 줄에 `version`·`git_sha`, 두 `/diag`에 같은 SHA, Agent `hub.state=connected`, Hub `agents`에 해당 노드, 두 Pod의 `imageID`가 서로 같음.
 - `imageID`는 런타임에 따라 index digest가 아니라 `linux/arm64` manifest digest로 보일 수 있다. H3에서 기록한 두 digest 중 어느 쪽과 같은지 적고, index digest와 섞어 판정하지 않는다.
+- `gcr.io/distroless/static-debian12:nonroot`는 이미지 설정의 `User`가 숫자 UID가 아니라 `"nonroot:nonroot"` 문자열이므로, Pod `securityContext`에 `runAsNonRoot: true`만 두면 kubelet이 root 여부를 검증하지 못해 `CreateContainerConfigError`(`image has non-numeric user (nonroot), cannot verify user is non-root`)로 거부한다. 따라서 테스트 Pod에 숫자 `runAsUser: 65532`, `runAsGroup: 65532`를 함께 지정한다.
 
 ## Expected Evidence
 
@@ -610,16 +613,14 @@ out/agent: go1.27.4
 - **Dockerfile은 AI가 한 번도 실행하지 못했다.** 이 Mac에 Docker 데몬이 떠 있지 않다(`/Users/leeon/.docker/run/docker.sock` 없음). 문법·digest·`GIT_SHA` 40자 검증은 P2에서 처음 검증된다.
 - AI는 클러스터·노드·레지스트리에 접근하지 않았다. Docker Hub Push 없음.
 
-**사람 실행 단계 현황**
+**사람 실행 단계 현황 (A0~A5 기록 시점; P1~P3은 2026-11-12, H1~H6는 2026-11-20 아래에서 완료)**
 
-| 단계 | 상태 |
-|---|---|
-| H0 | 완료 (위 표) |
-| P1·P2·P3 | **미실행** — Docker Desktop 필요. 클러스터는 불필요 |
-| H1·H2·H3·H4·H5 | **미실행** — Docker Desktop + Docker Hub 필요. 클러스터는 불필요 |
-| H6 | **미실행** — master-1 VM(UTM) 필요 |
-
-AC8에서 사람이 판정하는 행은 전부 위 미실행 단계에 달려 있다. 현재 AC8 중 AI가 댈 수 있는 증거는 "Go 버전"의 `go.mod` 쪽과 "바이너리 속성"의 작업 공간 빌드 쪽뿐이다.
+| 단계 | 당시 상태 | 최종 상태 |
+|---|---|---|
+| H0 | 완료 (위 표) | 완료 |
+| P1·P2·P3 | 미실행 | 완료 (2026-11-12, 아래 `P1~P3`) |
+| H1·H2·H3·H4·H5 | 미실행 | 완료 (2026-11-20, 아래 `H1~H6`) |
+| H6 | 미실행 | 완료 (2026-11-20, 아래 `H1~H6`) |
 
 ### P1~P3 · 머지 전 로컬 빌드·검사 (2026-11-12, Claude가 사람의 Mac에서 실행)
 
@@ -691,14 +692,106 @@ UTM이 꺼져 있어 H6를 할 수 없으므로, H6 Pod 명세와 같은 제약(
 1. **블록 C의 Env 통과 기준 문구**: Task는 "Env에 `PATH`(distroless 기본)만"이라고 적었으나, 실제 distroless `static-debian12:nonroot`는 `PATH`와 **`SSL_CERT_FILE`** 두 개를 넣는다. 베이스 이미지와 우리 이미지의 `Config.Env`가 **완전히 동일**함을 확인했으므로 우리가 추가한 `ENV`는 없고 자격 증명도 없다. 기준 문구를 "distroless 기본값(`PATH`, `SSL_CERT_FILE`)만"으로 고칠지는 사람이 정한다(Task 수정이므로 Claude가 바꾸지 않았다).
 2. **`# syntax=docker/dockerfile:1`이 digest 고정이 아니다.** 이번 빌드는 `sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e`로 resolve됐다. ADR-010 D5는 베이스 이미지 digest 고정을 정했지만 Dockerfile frontend는 다루지 않는다. 빌드마다 다른 frontend가 올 수 있으므로 재현성·공급망 관점에서 고정 여부를 정할 가치가 있다. 새 기술 결정이라 ADR 사안으로 올리고 이 Task에서 바꾸지 않았다.
 
-**미실행으로 남은 것**
+**P 단계 시점 미실행 (아래 `H1~H6`에서 2026-11-20 모두 실행 완료)**
 
-| 단계 | 상태 | 막는 것 |
+| 단계 | P 단계 시점 상태 | 이후 결과 |
 |---|---|---|
-| H1~H5 | 미실행 | 머지가 먼저(Q5 순서). H2는 공개 게시라 사람이 실행 |
-| H6 | 미실행 | master-1 VM(UTM)이 꺼져 있음 |
-| AC8 "익명 Pull" | 미실행 | H5 |
-| AC8 "실행" | 미실행 | H6. 위 P3+는 컨테이너 기동까지만 |
+| H1~H5 | 미실행 (머지 전) | 완료 (`sha-775323f`) |
+| H6 | 미실행 (UTM 꺼짐) | 완료 (`t001-hub`, `t001-agent`) |
+| AC8 "익명 Pull" | 미실행 | 충족 (H5) |
+| AC8 "실행" | 미실행 | 충족 (H6) |
+
+### H1~H6 · 머지 후 공개 게시·익명 Pull·클러스터 실행 (2026-11-20, 사람 실행)
+
+사람이 Mac과 `master-1` VM에서 H1~H6를 실행하고 출력을 제출했다.
+
+- **빌드 대상 커밋**: `775323f04050c8d9a42edf4e145d7263a404a74b` (`TAG=sha-775323f`). `H1`의 `git pull --ff-only` 시점에 TASK-003(PR #37, CI 워크플로·경계 테스트·`collector.Path`/`Result*` → `wire` 이동, 런타임 동작 변경 없음)이 `main`에 머지돼 있어 `775323f`에서 빌드·게시했다.
+- H1의 `go mod verify` 출력은 사람이 붙여 준 로그에 포함되지 않았다(P1에서 `all modules verified`를 이미 확인했고 외부 의존성은 없다).
+
+**H2 · 빌드 및 Docker Hub 공개 Push**
+
+- 명령: `docker buildx build --platform linux/arm64 --build-arg GIT_SHA=$SHA -t docker.io/leeon3345/k3s-ha-observer:sha-775323f --push --progress=plain .` (`SHA=775323f04050c8d9a42edf4e145d7263a404a74b`)
+- 결과:
+  - 첫 시도는 Docker Hub에 `leeon3345/k3s-ha-observer` 저장소가 아직 없는 상태에서 `insufficient_scope: authorization failed`로 실패했다(`build exit=1`).
+  - 같은 명령을 재실행하자 저장소 생성(`2026-11-20T14:02:26Z`, `is_private: false` 공개 저장소) 및 레이어·매니페스트 Push가 완료됐다(`build exit=0`).
+
+**H3 · 레지스트리 플랫폼·digest·provenance**
+
+| 항목 | 값 |
+|---|---|
+| 이미지 태그 | `docker.io/leeon3345/k3s-ha-observer:sha-775323f` |
+| **OCI Image Index digest** | `sha256:4a19d3fc3e562f45787852388caafb56d6dec8b39a7282f123b2dd8caae40574` (`application/vnd.oci.image.index.v1+json`) |
+| **`linux/arm64` manifest digest** | `sha256:f872441a21a6cf632c9c2df8cdcb7b4d9f79112b336fce3b800012898f6946fb` (`application/vnd.oci.image.manifest.v1+json`) |
+| **attestation manifest digest** | `sha256:f5d88f3895060f57d57188c0e9ff8000c16bd352f0cb2febc788868586e293d9` (`Platform: unknown/unknown`, `vnd.docker.reference.type: attestation-manifest`, `vnd.docker.reference.digest: sha256:f872441a21a6cf632c9c2df8cdcb7b4d9f79112b336fce3b800012898f6946fb`) |
+| 실행 가능한 플랫폼 | `linux/arm64` 하나만 있음 (AC8 "이미지 플랫폼" 충족) |
+| Provenance (`source`·`revision`) | `"source": "docker/dockerfile:1"`, `"revision": "775323f04050c8d9a42edf4e145d7263a404a74b"`, `"source": "https://github.com/leeon3345/k3s-ha-observer.git"` (자격 증명 없음) |
+| `grep -cE 'GIT_SHA\|build-arg'` | `0` (`mode=min`) |
+
+**H4 · 게시된 이미지 블록 C 검사 (`REF=docker.io/leeon3345/k3s-ha-observer@sha256:4a19d3fc3e562f45787852388caafb56d6dec8b39a7282f123b2dd8caae40574`)**
+
+| 블록 C 항목 | 결과 |
+|---|---|
+| (1) `docker image inspect` | `linux/arm64 user=nonroot:nonroot entrypoint=null cmd=null env=["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt"]` |
+| (1) `docker history` | 붙여 준 부분(`COPY /out/agent /out/hub /usr/local/bin/ # buildkit 13.2MB`와 distroless bazel 레이어 12개) 기준 비밀값·`GIT_SHA` 없음(상단 일부는 터미널 스크롤로 잘림) |
+| (2) `docker cp` | `agent` 6.88MB, `hub` 6.29MB |
+| (2) `comm -13 base.txt rootfs.txt` | `usr/local/`, `usr/local/bin/`, `usr/local/bin/agent`, `usr/local/bin/hub` |
+| (2) CA 묶음·바이너리 확인 | `etc/ssl/certs/ca-certificates.crt`, `usr/local/bin/agent`, `usr/local/bin/hub` |
+| (3) 줄 수·금지 패턴 | `1443 base.txt`, `1447 rootfs.txt`, `1440 layers.txt`, 금지 패턴 `rootfs.txt:0`, `layers.txt:0` |
+| (4) `go version -m ./agent` | `go1.27.4`, `-trimpath=true`, `CGO_ENABLED=0`, `GOARCH=arm64`, `GOOS=linux` |
+| (4) `go version -m ./hub` | `go1.27.4`, `-trimpath=true`, `CGO_ENABLED=0`, `GOARCH=arm64`, `GOOS=linux` |
+
+**H5 · 익명 Pull**
+
+- `docker logout`으로 `https://index.docker.io/v1/` 자격 증명을 지우고 로컬 `sha-775323f` 및 `@sha256:4a19d3fc…` 이미지를 삭제했다(P2 로컬 이미지 `k3s-ha-observer:pr-sha-4580f35`만 남음).
+- 로그아웃 상태에서 `docker pull --platform linux/arm64 docker.io/leeon3345/k3s-ha-observer@sha256:4a19d3fc3e562f45787852388caafb56d6dec8b39a7282f123b2dd8caae40574` 성공(`exit=0`) 후 `docker login`으로 재로그인했다.
+
+**H6 · 클러스터 실행 (`master-1` VM, `observer-dev`)**
+
+- 첫 시도는 `observer-dev` Namespace가 없어 실패했고, Namespace 생성 뒤에는 이미지 `User`가 `"nonroot:nonroot"`(비숫자)이고 Pod에 `runAsNonRoot: true`만 지정돼 `CreateContainerConfigError`(`Error: container has runAsNonRoot and image has non-numeric user (nonroot), cannot verify user is non-root`)가 발생했다.
+- 두 Pod의 `securityContext`에 `runAsUser: 65532`, `runAsGroup: 65532`를 추가해 재실행하자 `t001-hub`(`10.42.1.50`)와 `t001-agent`(`10.42.0.54`) 모두 `Ready`에 도달했다(위 H6 명세에도 반영).
+
+시작 로그(발췌):
+
+```json
+{"time":"2026-11-20T14:23:34.72219422Z","level":"INFO","msg":"starting","component":"hub","version":"sha-775323f","git_sha":"775323f04050c8d9a42edf4e145d7263a404a74b","go_version":"go1.27.4","boot_id":"f798e3fa4b853b3eef5c8ba44a0016a5","config":{"agent_expiry":"1m0s","boot_takeover_after":"15s","listen_addr":":8080","log_level":"info","max_agents":"16","max_body_bytes":"65536","max_clock_skew":"30s","shutdown_timeout":"10s"}}
+{"time":"2026-11-20T14:23:34.724033148Z","level":"INFO","msg":"listening","component":"hub","addr":"[::]:8080"}
+{"time":"2026-11-20T14:23:47.875921333Z","level":"INFO","msg":"starting","component":"agent","version":"sha-775323f","git_sha":"775323f04050c8d9a42edf4e145d7263a404a74b","go_version":"go1.27.4","boot_id":"a39bb68c3eac25485183de81a5e1c8a5","config":{"hub_timeout":"3s","hub_url":"http://10.42.1.50:8080","interval":"5s","listen_addr":":8081","log_level":"info","node_name":"master-1","shutdown_timeout":"10s"}}
+{"time":"2026-11-20T14:23:47.876718879Z","level":"INFO","msg":"listening","component":"agent","addr":"[::]:8081"}
+```
+
+`/diag` 응답 원문 (`hub`, `agent`):
+
+```json
+{"agents":[{"agent_id":"master-1","boot_id":"a39bb68c3eac25485183de81a5e1c8a5","boot_started_at":"2026-11-20T14:23:47.875880958Z","last_seq":5,"agent_version":"sha-775323f","last_recv_time":"2026-11-20T14:24:07.899370153Z","age_seconds":2.917541984}],"boot_id":"f798e3fa4b853b3eef5c8ba44a0016a5","component":"hub","config":{"agent_expiry":"1m0s","boot_takeover_after":"15s","listen_addr":":8080","log_level":"info","max_agents":"16","max_body_bytes":"65536","max_clock_skew":"30s","shutdown_timeout":"10s"},"counters":{"received_total":5,"applied_total":5,"stale_seq_total":0,"stale_boot_total":0,"rejected_total":0,"too_large_total":0,"unsupported_media_total":0,"malformed_total":0,"table_full_total":0,"evicted_total":0,"takeover_total":0,"shutting_down_total":0},"git_sha":"775323f04050c8d9a42edf4e145d7263a404a74b","go_version":"go1.27.4","started_at":"2026-11-20T14:23:34.72215972Z","version":"sha-775323f"}
+```
+
+```json
+{"boot_id":"a39bb68c3eac25485183de81a5e1c8a5","component":"agent","config":{"hub_timeout":"3s","hub_url":"http://10.42.1.50:8080","interval":"5s","listen_addr":":8081","log_level":"info","node_name":"master-1","shutdown_timeout":"10s"},"git_sha":"775323f04050c8d9a42edf4e145d7263a404a74b","go_version":"go1.27.4","hub":{"state":"connected","last_attempt_at":"2026-11-20T14:24:07.883100278Z","last_success_at":"2026-11-20T14:24:07.883100278Z","last_seq":5,"last_result":"applied","not_applied_total":0,"consecutive_failures":0,"last_error_kind":"","last_error":""},"started_at":"2026-11-20T14:23:47.875880958Z","version":"sha-775323f"}
+```
+
+- `imageID` 비교:
+  - `t001-hub`: `docker.io/leeon3345/k3s-ha-observer@sha256:4a19d3fc3e562f45787852388caafb56d6dec8b39a7282f123b2dd8caae40574`
+  - `t001-agent`: `docker.io/leeon3345/k3s-ha-observer@sha256:4a19d3fc3e562f45787852388caafb56d6dec8b39a7282f123b2dd8caae40574`
+  - 두 Pod의 `imageID`가 서로 같으며, **H3에서 기록한 OCI Image Index digest와 일치**한다.
+- 확인 후 `kubectl -n observer-dev delete pod t001-hub t001-agent`로 테스트 Pod를 정리했다(`observer-dev` Namespace는 유지).
+
+**AC8 최종 판정 요약 (P + H 통합)**
+
+| 행 | 결과 | 근거 |
+|---|---|---|
+| Go 버전 | 충족 | `go.mod` `go 1.27`(A1), 빌더 `go1.27.4`(P2), 바이너리 `go1.27.4`(H4) |
+| 바이너리 속성 | 충족 | `agent`·`hub` 모두 `CGO_ENABLED=0`, `GOARCH=arm64`, `-trimpath=true` (H4) |
+| 이미지 플랫폼 | 충족 | 실행 가능한 플랫폼 `linux/arm64` 하나, 나머지는 `unknown/unknown` attestation (H3) |
+| 이미지 내용 | 충족 | 베이스 대비 추가 파일 두 바이너리뿐, 금지 패턴 `rootfs.txt:0`·`layers.txt:0` (H4) |
+| CA 묶음 | 충족 | `etc/ssl/certs/ca-certificates.crt` 존재 (H4) |
+| 이미지 메타데이터 | 충족 | Env는 distroless 기본값(`PATH`, `SSL_CERT_FILE`)만, provenance `GIT_SHA|build-arg` `0` (H3·H4) |
+| 익명 Pull | 충족 | `docker logout` 후 digest Pull `exit=0` (H5) |
+| 실행 | 충족 | 두 Pod Ready, 로그·`/diag`의 `version`=`sha-775323f`·`git_sha`=`775323f0…`, Agent `hub.state=connected`, Hub `agents`에 `master-1`, 동일 `imageID` (H6) |
+
+**P 단계에서 열어 두었던 판단 사항 2건 처리**
+
+1. **블록 C의 Env 기준 문구**: 사람이 판단을 위임함에 따라, 베이스 이미지와 동일한 distroless 기본값(`PATH`, `SSL_CERT_FILE`)을 허용하도록 본 문서 블록 C 기준 문구를 보완했다.
+2. **`# syntax=docker/dockerfile:1` digest 고정 여부**: 새 기술 결정(ADR 사안)이므로 이 문서 수정에 포함하지 않고 그대로 열어 둔다.
 
 ## Security Considerations
 
