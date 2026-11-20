@@ -6,6 +6,8 @@
 | ID | 제목 | 상태 | 관련 ADR | 파일 |
 |---|---|---|---|---|
 | TASK-001 | Go 모듈·바이너리 골격과 빌드·이미지 경로 1회 통과 | VERIFYING (APPROVED 2026-11-11, Human) | ADR-001, ADR-010 | [active/TASK-001-go-skeleton.md](active/TASK-001-go-skeleton.md) |
+| TASK-002 | Ring Buffer·재전송·Ack (예약, 문서 미작성) | — | ADR-001, ADR-007 | — |
+| TASK-003 | 결정론적 검증 기반 — CI, 패키지 경계 테스트, `wire` 퍼징 | DRAFT | ADR-001, ADR-010 | [active/TASK-003-verification-baseline.md](active/TASK-003-verification-baseline.md) |
 
 ## 파일 규칙
 
