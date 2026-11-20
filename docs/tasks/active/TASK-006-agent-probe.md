@@ -1,4 +1,4 @@
-# TASK-006: Agent Probe — 연결·헬스·업무 호출, 고정 주기
+# TASK-006: Agent Probe — 연결·헬스·업무 호출 (한 바퀴 함수, 타이머 없음)
 
 - Status: DRAFT
 - Related ADR: [ADR-002](../../decisions/ADR-002-probe-strategy.md) D1~D5 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 판정 전제 (Accepted)
@@ -12,7 +12,7 @@
 
 ## Objective
 
-Hub가 준 대상 목록으로 ADR-002의 Probe를 고정 주기로 보내고 `[]wire.ProbeResult`를 내놓는 실행기를 만든다.
+Hub가 준 대상 목록으로 ADR-002의 Probe를 한 바퀴 보내고 `[]wire.ProbeResult`를 내놓는 함수(`Round`)와 업무 호출 goroutine을 만든다. 5초 주기는 TASK-002의 타이머가 정한다.
 
 ## Scope / Out of Scope
 
