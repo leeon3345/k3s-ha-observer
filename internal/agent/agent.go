@@ -303,8 +303,15 @@ func (s *Sender) sendOnce(ctx context.Context) {
 	}
 }
 
-// readResult reads {"result":"..."} and keeps only the known values, so an
-// unexpected body cannot put an arbitrary string into the diagnostic API.
+// readResult reads the result out of the 200 body and keeps only the known
+// values, so an unexpected body cannot put an arbitrary string into the
+// diagnostic API. The rest of the response (exclusion counts, the probe
+// target list) is ignored here: TASK-002 and TASK-006 read those.
+//
+// All four results are acked, which for this build means the attempt counts
+// as a completed send with a known outcome (ADR-007 D3-1). Only "applied"
+// means connected: "duplicate", "stale_seq" and "stale_boot" leave the Agent
+// in not_applied, keeping the TASK-001 meaning of the two states intact.
 func (s *Sender) readResult(r io.Reader) string {
 	var decoded struct {
 		Result string `json:"result"`
@@ -312,12 +319,10 @@ func (s *Sender) readResult(r io.Reader) string {
 	if err := json.NewDecoder(io.LimitReader(r, 4096)).Decode(&decoded); err != nil {
 		return "unknown"
 	}
-	switch wire.Result(decoded.Result) {
-	case wire.ResultApplied, wire.ResultStaleSeq, wire.ResultStaleBoot:
+	if wire.Result(decoded.Result).Known() {
 		return decoded.Result
-	default:
-		return "unknown"
 	}
+	return "unknown"
 }
 
 func drain(r io.Reader) { _, _ = io.Copy(io.Discard, io.LimitReader(r, 4096)) }

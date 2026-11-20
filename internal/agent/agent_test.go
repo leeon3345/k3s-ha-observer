@@ -156,9 +156,16 @@ func TestAppliedSetsConnected(t *testing.T) {
 	}
 }
 
-// AC5: a stale result is accepted (200) but does not advance last_success_at.
+// AC5: a result other than applied is accepted (200) but does not advance
+// last_success_at. TASK-004 adds "duplicate" (ADR-007 D3-1) to the set: it is
+// acked like the others and, like them, is not "applied", so the TASK-001
+// meaning of connected and not_applied is unchanged (TASK-004 AC4).
 func TestStaleResultsSetNotApplied(t *testing.T) {
-	for _, result := range []string{string(wire.ResultStaleSeq), string(wire.ResultStaleBoot)} {
+	for _, result := range []string{
+		string(wire.ResultDuplicate),
+		string(wire.ResultStaleSeq),
+		string(wire.ResultStaleBoot),
+	} {
 		t.Run(result, func(t *testing.T) {
 			rec := &recorder{}
 			applied := true
@@ -745,5 +752,52 @@ func TestRedirectPolicyAppliesToSuppliedClient(t *testing.T) {
 	}
 	if supplied.CheckRedirect == nil {
 		t.Error("New did not install a redirect policy on the supplied client")
+	}
+}
+
+// AC4: the Agent keeps all four result values, so none of them is recorded as
+// "unknown". The response also carries members this build ignores; they must
+// not stop it reading the result (TASK-004 Scope 3).
+func TestAllResultsAreKept(t *testing.T) {
+	for _, result := range []wire.Result{
+		wire.ResultApplied,
+		wire.ResultDuplicate,
+		wire.ResultStaleSeq,
+		wire.ResultStaleBoot,
+	} {
+		t.Run(string(result), func(t *testing.T) {
+			rec := &recorder{}
+			srv := hubStub(t, rec, func(i int, w http.ResponseWriter) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusOK)
+				_ = json.NewEncoder(w).Encode(wire.Response{
+					Result:         result,
+					Excluded:       wire.Excluded{Count: 2, Reason: wire.ExcludedReasonSeriesLimit},
+					TargetsVersion: "t-7",
+					Targets: []wire.Target{{
+						ID:        "online-boutique/frontend:80",
+						Namespace: "online-boutique",
+						Service:   "frontend",
+						ClusterIP: "10.43.12.7",
+						Port:      80,
+						Method:    wire.ProbeMethodHTTP,
+					}},
+				})
+			})
+			s := newSender(t, srv.URL)
+			drive(t, s)
+
+			st := s.Status()
+			if st.LastResult != string(result) {
+				t.Fatalf("LastResult = %q, want %q", st.LastResult, result)
+			}
+			wantState := StateNotApplied
+			if result == wire.ResultApplied {
+				wantState = StateConnected
+			}
+			if st.State != wantState {
+				t.Fatalf("State = %q, want %q", st.State, wantState)
+			}
+		})
 	}
 }

@@ -59,6 +59,13 @@ type Counters struct {
 	EvictedTotal          uint64 `json:"evicted_total"`
 	TakeoverTotal         uint64 `json:"takeover_total"`
 	ShuttingDownTotal     uint64 `json:"shutting_down_total"`
+	// ClockBackwardTotal counts batches whose boot_started_at is after their
+	// agent_time: the Agent clock stepped backwards while the process was
+	// running. TASK-001 rejected those with 400; ADR-005 D5 accepts them and
+	// records the clock jump here instead, because a rejected batch is not a
+	// heartbeat and a clock problem alone must not make a live node
+	// Unreachable (TASK-004 Scope 4).
+	ClockBackwardTotal uint64 `json:"clock_backward_total"`
 }
 
 // AgentView is one row of the agent table as shown on GET /diag.
@@ -208,13 +215,26 @@ func (c *Collector) serveBatches(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The batch is valid, so agent_id is safe to log from here on.
+	if b.ClockWentBackward() {
+		c.bump(func(n *Counters) { n.ClockBackwardTotal++ })
+		c.log.Warn("agent clock stepped backwards",
+			"agent_id", b.AgentID, "seq", b.Seq,
+			"boot_started_at", b.BootStartedAt.UTC(), "agent_time", b.AgentTime.UTC())
+	}
+
 	result, ok := c.apply(&b, recvTime)
 	if !ok {
 		c.log.Warn("agent table full", "agent_id", b.AgentID)
 		writeError(w, http.StatusServiceUnavailable, ErrAgentTableFull)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"result": string(result)})
+	// One body shape for all four results (TASK-004 Scope 3). Excluded stays
+	// zero because this build excludes no samples, and the target list is
+	// empty until TASK-007 builds one: an Agent that sent no targets_version
+	// gets the same empty version back and so asks for nothing
+	// (ADR-002 D5, ADR-007 D3-1).
+	writeJSON(w, http.StatusOK, wire.Response{Result: result})
 }
 
 // apply runs the current-boot decision table. It is the only place that

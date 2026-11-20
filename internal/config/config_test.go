@@ -350,8 +350,10 @@ func TestHubSummaryValues(t *testing.T) {
 	if s["max_agents"] != "16" {
 		t.Errorf("max_agents = %q, want 16", s["max_agents"])
 	}
-	if s["max_clock_skew"] != "30s" {
-		t.Errorf("max_clock_skew = %q, want 30s", s["max_clock_skew"])
+	// An hour since ADR-005 D5: the bound defends against garbage values, it
+	// does not check clocks (TASK-004 Scope 4).
+	if s["max_clock_skew"] != "1h0m0s" {
+		t.Errorf("max_clock_skew = %q, want 1h0m0s", s["max_clock_skew"])
 	}
 }
 

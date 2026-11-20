@@ -34,7 +34,8 @@ func knownStatus(status int) bool {
 // cannot change the next one's answer (TASK-003 Scope 4).
 //
 // Properties checked: the handler does not panic, the status is one of the
-// documented set, and a 200 carries exactly one of the known result values.
+// documented set, and a 200 carries the whole response shape with one of the
+// four known result values (TASK-004 Scope 3).
 func FuzzCollectorPost(f *testing.F) {
 	clk := newClock(base)
 	valid, err := json.Marshal(batch("master-1", 1, 1, base, base))
@@ -50,6 +51,45 @@ func FuzzCollectorPost(f *testing.F) {
 	// reading only the first.
 	f.Add(append(append([]byte{}, valid...), valid...))
 	f.Add([]byte(strings.Repeat("[", 512)))
+	// TASK-004 fields, reaching the metric and probe rules through the
+	// receive path rather than only the envelope.
+	withSamples := batch("master-1", 1, 2, base, base)
+	withSamples.Attempt = 1
+	withSamples.QueueWaitMS = 5120
+	withSamples.TargetsVersion = "t-7"
+	withSamples.ProbeStatus = wire.ProbeStatusOK
+	withSamples.Metrics = []wire.MetricSample{{
+		Target:     wire.MetricTarget{Kind: wire.MetricTargetNode, Interface: "enp0s1"},
+		Name:       wire.MetricNetRxBytesTotal,
+		Value:      99812345,
+		ObservedAt: base,
+	}}
+	withSamples.Probes = []wire.ProbeResult{{
+		TargetID:   "online-boutique/frontend:80",
+		Kind:       wire.ProbeKindHealth,
+		ObservedAt: base,
+		ResponseMS: 12.5,
+		Outcome:    wire.ProbeOutcomeHTTPStatus,
+		HTTPStatus: 503,
+	}}
+	rawSamples, err := json.Marshal(withSamples)
+	if err != nil {
+		f.Fatalf("Marshal() = %v", err)
+	}
+	f.Add(rawSamples)
+
+	// A clock that stepped backwards is accepted since ADR-005 D5, so the
+	// corpus holds one.
+	backward := batch("master-1", 1, 3, base, base.Add(-time.Minute))
+	rawBackward, err := json.Marshal(backward)
+	if err != nil {
+		f.Fatalf("Marshal() = %v", err)
+	}
+	f.Add(rawBackward)
+
+	f.Add([]byte(`{"schema_version":1,"metrics":[{"target":{"kind":"pod"},"name":"net_rx_bytes_total","value":-1}]}`))
+	f.Add([]byte(`{"schema_version":1,"probes":[{"kind":"connect","outcome":"ok","connect_ms":1e400}]}`))
+	f.Add([]byte(`{"schema_version":1,"metrics":1,"probes":"none","metrics_error":[]}`))
 
 	f.Fuzz(func(t *testing.T, body []byte) {
 		c := New(Options{
@@ -71,14 +111,12 @@ func FuzzCollectorPost(f *testing.F) {
 		if rec.Code != http.StatusOK {
 			return
 		}
-		var decoded map[string]string
+		var decoded wire.Response
 		if err := json.Unmarshal(rec.Body.Bytes(), &decoded); err != nil {
-			t.Fatalf("200 body is not JSON: %v (%q)", err, rec.Body.String())
+			t.Fatalf("200 body is not a wire.Response: %v (%q)", err, rec.Body.String())
 		}
-		switch wire.Result(decoded["result"]) {
-		case wire.ResultApplied, wire.ResultStaleSeq, wire.ResultStaleBoot:
-		default:
-			t.Fatalf("result = %q, want one of applied, stale_seq, stale_boot", decoded["result"])
+		if !decoded.Result.Known() {
+			t.Fatalf("result = %q, want one of applied, duplicate, stale_seq, stale_boot", decoded.Result)
 		}
 	})
 }

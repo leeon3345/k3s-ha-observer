@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "agent_id": "worker-1",
+  "boot_id": "0f0e0d0c0b0a09080706050403020100",
+  "seq": 9,
+  "boot_started_at": "2026-11-11T03:00:00Z",
+  "agent_time": "2026-11-11T03:00:05Z",
+  "agent_version": "sha-02ce441",
+  "attempt": 1,
+  "metrics_error": {
+    "kind": "kubelet_forbidden",
+    "detail": "GET /stats/summary: 403"
+  },
+  "probe_status": "no_targets"
+}

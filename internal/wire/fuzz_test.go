@@ -51,6 +51,40 @@ func fuzzSeeds(f *testing.F) [][]byte {
 	b.AgentVersion = strings.Repeat("v", 65)
 	batches = append(batches, b)
 
+	// TASK-004 fields: the batch that carries all of them, and one rejection
+	// from each of the new field groups, so the corpus starts inside the
+	// metric, probe and clock rules rather than only on the envelope.
+	batches = append(batches, fullBatch())
+
+	b = fullBatch()
+	b.Metrics[0].Name = "cpu_usage"
+	batches = append(batches, b)
+
+	b = fullBatch()
+	b.Metrics[2].Target.PodUID = ""
+	batches = append(batches, b)
+
+	b = fullBatch()
+	b.Probes[1].Outcome = ProbeOutcomeRefused
+	batches = append(batches, b)
+
+	b = fullBatch()
+	b.Probes[0].ResponseMS = 5
+	batches = append(batches, b)
+
+	b = fullBatch()
+	b.MetricsError = &MetricsError{Kind: "kubelet_busy"}
+	batches = append(batches, b)
+
+	b = validBatch()
+	b.MetricsError = &MetricsError{Kind: MetricsErrorKubeletForbidden, Detail: "403"}
+	b.ProbeStatus = ProbeStatusNoTargets
+	batches = append(batches, b)
+
+	b = validBatch()
+	b.BootStartedAt = b.AgentTime.Add(time.Second)
+	batches = append(batches, b)
+
 	seeds := make([][]byte, 0, len(batches)+6)
 	for _, batch := range batches {
 		raw, err := json.Marshal(batch)
@@ -71,6 +105,12 @@ func fuzzSeeds(f *testing.F) [][]byte {
 			`","seq":7,"boot_started_at":"2026-11-11T03:00:00Z","agent_time":"2026-11-11T03:00:05Z",`+
 			`"samples":[{"name":"cpu","value":1}],"future_field":"x"}`),
 		[]byte(`{"schema_version":1,"seq":18446744073709551615}`),
+		// Shapes the typed seeds above cannot express: a metric value JSON
+		// accepts but float64 cannot hold, and the new fields with the wrong
+		// JSON type.
+		[]byte(`{"schema_version":1,"metrics":[{"target":{"kind":"node"},"name":"cpu_usage_ratio","value":1e400}]}`),
+		[]byte(`{"schema_version":1,"metrics":{},"probes":1,"attempt":"two","queue_wait_ms":-1}`),
+		[]byte(`{"schema_version":1,"metrics_error":"forbidden"}`),
 	)
 	return seeds
 }

@@ -1,10 +1,13 @@
 package collector
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -116,8 +119,42 @@ func (f *fixture) postRaw(contentType, body string) (int, map[string]string) {
 		f.t.Fatalf("Do() = %v", err)
 	}
 	defer resp.Body.Close()
-	var decoded map[string]string
-	_ = json.NewDecoder(resp.Body).Decode(&decoded)
+	// Since TASK-004 the 200 body also holds an object and an array, so it is
+	// decoded loosely here and the string-valued members ("result" on 200,
+	// "error" on a rejection) are handed back. The full 200 shape is checked
+	// by TestResponseShape.
+	var raw map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&raw)
+	decoded := make(map[string]string, len(raw))
+	for k, v := range raw {
+		if s, ok := v.(string); ok {
+			decoded[k] = s
+		}
+	}
+	return resp.StatusCode, decoded
+}
+
+// postResponse sends a batch and decodes the whole 200 body.
+func (f *fixture) postResponse(b wire.Batch) (int, wire.Response) {
+	f.t.Helper()
+	body, err := json.Marshal(b)
+	if err != nil {
+		f.t.Fatalf("Marshal() = %v", err)
+	}
+	req, err := http.NewRequest(http.MethodPost, f.srv.URL, bytes.NewReader(body))
+	if err != nil {
+		f.t.Fatalf("NewRequest() = %v", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := f.srv.Client().Do(req)
+	if err != nil {
+		f.t.Fatalf("Do() = %v", err)
+	}
+	defer resp.Body.Close()
+	var decoded wire.Response
+	if err := json.NewDecoder(resp.Body).Decode(&decoded); err != nil {
+		f.t.Fatalf("Decode() = %v", err)
+	}
 	return resp.StatusCode, decoded
 }
 
@@ -307,9 +344,11 @@ func TestFutureBeyondSkewCannotPreempt(t *testing.T) {
 	tooFar := f.clk.Now().Add(31 * time.Second)
 	f.expect(batch("master-1", 2, 1, tooFar, tooFar), http.StatusBadRequest, "error", wire.ReasonAgentTimeInFuture)
 
-	// agent_time inside the window but boot_started_at beyond it.
+	// agent_time inside the window but boot_started_at beyond it. Since
+	// ADR-005 D5 the order of the two is no longer a rejection, so this is
+	// rejected for the boot time alone (TASK-004 Scope 4).
 	b := batch("master-1", 2, 1, f.clk.Now().Add(31*time.Second), f.clk.Now())
-	f.expect(b, http.StatusBadRequest, "error", wire.ReasonBootStartedAtAfterAgent)
+	f.expect(b, http.StatusBadRequest, "error", wire.ReasonBootStartedAtInFuture)
 
 	if got := f.c.Snapshot().Agents[0].BootID; got != bootID(1) {
 		t.Fatalf("BootID = %q, want the original boot untouched", got)
@@ -406,11 +445,6 @@ func TestValidationRejections(t *testing.T) {
 		{"seq zero", func(b *wire.Batch) { b.Seq = 0 }, wire.ReasonInvalidSeq},
 		{"boot started missing", func(b *wire.Batch) { b.BootStartedAt = time.Time{} }, wire.ReasonMissingBootStartedAt},
 		{"agent time missing", func(b *wire.Batch) { b.AgentTime = time.Time{} }, wire.ReasonMissingAgentTime},
-		{
-			"boot started after agent time",
-			func(b *wire.Batch) { b.BootStartedAt = b.AgentTime.Add(time.Second) },
-			wire.ReasonBootStartedAtAfterAgent,
-		},
 		{
 			"agent version too long",
 			func(b *wire.Batch) { b.AgentVersion = strings.Repeat("v", 65) },
@@ -729,5 +763,183 @@ func TestEmptyBodyRejected(t *testing.T) {
 	status, body := f.postRaw("application/json", "")
 	if status != http.StatusBadRequest || body["error"] != ErrMalformedJSON {
 		t.Fatalf("status = %d, body = %v, want 400 %s", status, body, ErrMalformedJSON)
+	}
+}
+
+// --- TASK-004: the unified 200 response and the relaxed time rules ---
+
+// AC4: every 200 carries the same four members. targets_version is empty and
+// targets null until TASK-007 builds a list, and excluded is zero because this
+// build excludes no samples (ADR-002 D5, ADR-007 D3-1).
+func TestResponseShape(t *testing.T) {
+	f := newFixture(t, Options{})
+
+	status, got := f.postResponse(batch("master-1", 1, 5, base, base))
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want 200", status)
+	}
+	want := wire.Response{Result: wire.ResultApplied}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("response = %+v, want %+v", got, want)
+	}
+
+	// A stale batch gets the same shape with a different result.
+	status, got = f.postResponse(batch("master-1", 1, 1, base, f.clk.Now()))
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want 200", status)
+	}
+	if got.Result != wire.ResultStaleSeq {
+		t.Fatalf("result = %q, want %q", got.Result, wire.ResultStaleSeq)
+	}
+	if got.Excluded != (wire.Excluded{}) || got.TargetsVersion != "" || got.Targets != nil {
+		t.Fatalf("response = %+v, want zero excluded and no targets", got)
+	}
+}
+
+// Every member is written out, including the empty ones: the Agent reads a
+// fixed shape (TASK-004 Scope 3).
+func TestResponseKeysAlwaysPresent(t *testing.T) {
+	f := newFixture(t, Options{})
+	body, err := json.Marshal(batch("master-1", 1, 1, base, base))
+	if err != nil {
+		t.Fatalf("Marshal() = %v", err)
+	}
+	req, err := http.NewRequest(http.MethodPost, f.srv.URL, bytes.NewReader(body))
+	if err != nil {
+		t.Fatalf("NewRequest() = %v", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := f.srv.Client().Do(req)
+	if err != nil {
+		t.Fatalf("Do() = %v", err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("ReadAll() = %v", err)
+	}
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &keys); err != nil {
+		t.Fatalf("Unmarshal() = %v (%s)", err, raw)
+	}
+	for _, key := range []string{"result", "excluded", "targets_version", "targets"} {
+		if _, ok := keys[key]; !ok {
+			t.Errorf("200 body has no %q member: %s", key, raw)
+		}
+	}
+	if got := string(keys["targets"]); got != "null" {
+		t.Errorf("targets = %s, want null", got)
+	}
+}
+
+// A rejection keeps the TASK-001 error body: one string member, no response
+// shape (TASK-004 Scope 3).
+func TestRejectionBodyStaysErrorOnly(t *testing.T) {
+	f := newFixture(t, Options{})
+	status, raw := f.postRaw("application/json", `{"schema_version":2}`)
+	if status != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", status)
+	}
+	if raw["error"] != wire.ReasonUnsupportedSchemaVersion {
+		t.Fatalf("error = %q, want %q", raw["error"], wire.ReasonUnsupportedSchemaVersion)
+	}
+	if _, ok := raw["result"]; ok {
+		t.Fatalf("rejection body carries a result: %v", raw)
+	}
+}
+
+// AC3: an Agent clock two minutes ahead is accepted under the ADR-005 D5
+// default, because a rejected batch is not a heartbeat.
+func TestLargeSkewIsAccepted(t *testing.T) {
+	f := newFixture(t, Options{MaxClockSkew: time.Hour})
+	ahead := f.clk.Now().Add(2 * time.Minute)
+	f.expect(batch("master-1", 1, 1, base, ahead), http.StatusOK, "result", string(wire.ResultApplied))
+	if n := f.c.Snapshot().Counters.RejectedTotal; n != 0 {
+		t.Fatalf("RejectedTotal = %d, want 0", n)
+	}
+	if n := f.c.Snapshot().Counters.ClockBackwardTotal; n != 0 {
+		t.Fatalf("ClockBackwardTotal = %d, want 0", n)
+	}
+}
+
+// AC3: boot_started_at after agent_time is accepted and counted as a clock
+// jump instead of rejected (ADR-005 D5).
+func TestClockBackwardIsCountedNotRejected(t *testing.T) {
+	f := newFixture(t, Options{MaxClockSkew: time.Hour})
+	// The process started at base, then the clock stepped back a minute.
+	stepped := base.Add(-time.Minute)
+	f.expect(batch("master-1", 1, 1, base, stepped), http.StatusOK, "result", string(wire.ResultApplied))
+
+	s := f.c.Snapshot()
+	if s.Counters.ClockBackwardTotal != 1 {
+		t.Fatalf("ClockBackwardTotal = %d, want 1", s.Counters.ClockBackwardTotal)
+	}
+	if s.Counters.RejectedTotal != 0 {
+		t.Fatalf("RejectedTotal = %d, want 0", s.Counters.RejectedTotal)
+	}
+	if s.Counters.AppliedTotal != 1 {
+		t.Fatalf("AppliedTotal = %d, want 1", s.Counters.AppliedTotal)
+	}
+
+	// A normal batch does not raise the counter.
+	f.expect(batch("master-1", 1, 2, base, f.clk.Now()), http.StatusOK, "result", string(wire.ResultApplied))
+	if n := f.c.Snapshot().Counters.ClockBackwardTotal; n != 1 {
+		t.Fatalf("ClockBackwardTotal = %d, want 1", n)
+	}
+}
+
+// The counter is part of the /diag counters document (AC3).
+func TestClockBackwardCounterIsInDiag(t *testing.T) {
+	f := newFixture(t, Options{MaxClockSkew: time.Hour})
+	f.expect(batch("master-1", 1, 1, base, base.Add(-time.Minute)), http.StatusOK, "result", string(wire.ResultApplied))
+	raw, err := json.Marshal(f.c.Snapshot().Counters)
+	if err != nil {
+		t.Fatalf("Marshal() = %v", err)
+	}
+	if !strings.Contains(string(raw), `"clock_backward_total":1`) {
+		t.Fatalf("counters = %s, want clock_backward_total 1", raw)
+	}
+}
+
+// A batch carrying metrics and probe results is accepted by the receive path
+// unchanged: this build stores none of it (TASK-008), but it must not reject
+// what the contract allows (TASK-004 Scope 1).
+func TestBatchWithMetricsAndProbesAccepted(t *testing.T) {
+	f := newFixture(t, Options{})
+	b := batch("master-1", 1, 1, base, base)
+	b.Attempt = 1
+	b.QueueWaitMS = 20
+	b.TargetsVersion = "t-7"
+	b.ProbeStatus = wire.ProbeStatusOK
+	b.Metrics = []wire.MetricSample{{
+		Target:     wire.MetricTarget{Kind: wire.MetricTargetNode},
+		Name:       wire.MetricCPUUsageRatio,
+		Value:      0.5,
+		ObservedAt: base,
+	}}
+	b.Probes = []wire.ProbeResult{{
+		TargetID:   "online-boutique/frontend:80",
+		Kind:       wire.ProbeKindConnect,
+		ObservedAt: base,
+		ConnectMS:  1.5,
+		Outcome:    wire.ProbeOutcomeOK,
+	}}
+	f.expect(b, http.StatusOK, "result", string(wire.ResultApplied))
+}
+
+// A bad sample inside an otherwise valid batch is a 400 with the sample's own
+// reason (AC2 through the receive path).
+func TestBadSampleRejectedWithItsReason(t *testing.T) {
+	f := newFixture(t, Options{})
+	b := batch("master-1", 1, 1, base, base)
+	b.Metrics = []wire.MetricSample{{
+		Target:     wire.MetricTarget{Kind: wire.MetricTargetNode},
+		Name:       "cpu_usage",
+		Value:      0.5,
+		ObservedAt: base,
+	}}
+	f.expect(b, http.StatusBadRequest, "error", wire.ReasonInvalidMetricName)
+	if n := f.c.Snapshot().Counters.RejectedTotal; n != 1 {
+		t.Fatalf("RejectedTotal = %d, want 1", n)
 	}
 }
