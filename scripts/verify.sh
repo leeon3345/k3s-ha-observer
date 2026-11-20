@@ -94,11 +94,22 @@ psa_reject() {
 	fi
 }
 
-# $1 serviceaccount, $2 verb, $3 resource, $4 expected yes|no
+# $1 serviceaccount, $2 verb, $3 resource or resource/subresource,
+# $4 expected yes|no
+#
+# "nodes/stats" has to be split: `kubectl auth can-i VERB TYPE/NAME` reads the
+# part after the slash as a resource NAME, so `get nodes/stats` asks about the
+# node named "stats" and always comes back no. A subresource belongs in
+# --subresource (kubectl auth can-i -h).
 cani() {
-	local got
-	if kube auth can-i "$2" "$3" -n "$NS" \
-		--as="system:serviceaccount:$NS:$1" -q >/dev/null 2>&1; then
+	local got resource subresource
+	resource=${3%%/*}
+	subresource=${3#*/}
+	if [ "$subresource" = "$3" ]; then
+		subresource=""
+	fi
+	if kube auth can-i "$2" "$resource" ${subresource:+--subresource="$subresource"} \
+		-n "$NS" --as="system:serviceaccount:$NS:$1" -q >/dev/null 2>&1; then
 		got=yes
 	else
 		got=no
@@ -227,13 +238,21 @@ cani agent create tokenreviews.authentication.k8s.io no
 cani agent get secrets no
 
 head2 "V6 kubelet Probe — Hub가 Ready를 유지하는가"
-kube -n "$NS" get deployment observer-hub -o wide 2>&1 | sed 's/^/        /'
-kube -n "$NS" get pods -l app.kubernetes.io/component=hub -o wide 2>&1 | sed 's/^/        /'
+if kube -n "$NS" get deployment observer-hub >/dev/null 2>&1; then
+	hub_deployed=yes
+	kube -n "$NS" get deployment observer-hub -o wide 2>&1 | sed 's/^/        /'
+	kube -n "$NS" get pods -l app.kubernetes.io/component=hub -o wide 2>&1 | sed 's/^/        /'
+else
+	hub_deployed=no
+	printf '        Hub Deployment이 없다 (apply.sh --no-workloads 로 적용한 상태)\n'
+fi
 hub_ready=$(kube -n "$NS" get deployment observer-hub \
 	-o go-template='{{if .status.readyReplicas}}{{.status.readyReplicas}}{{else}}0{{end}}' 2>/dev/null)
 hub_restarts=$(kube -n "$NS" get pods -l app.kubernetes.io/component=hub \
 	-o go-template='{{range .items}}{{range .status.containerStatuses}}{{.restartCount}} {{end}}{{end}}' 2>/dev/null)
-if [ "${hub_ready:-0}" = 1 ]; then
+if [ "$hub_deployed" = no ]; then
+	skip "Hub가 배포되지 않았다. 40-hub-deployment.yaml 적용 뒤 다시 실행한다"
+elif [ "${hub_ready:-0}" = 1 ]; then
 	ok "Hub Ready 1/1"
 	case ${hub_restarts:-} in
 	*[1-9]*) bad "Hub 재시작이 있다: $hub_restarts" ;;
@@ -269,7 +288,7 @@ fi
 
 head2 "V10 default PSA — hostNetwork Pod을 거부한다"
 default_enforce=$(kube get namespace "$DENY_NS" \
-	-o go-template='{{index .metadata.labels "pod-security.kubernetes.io/enforce"}}' 2>/dev/null)
+	-o go-template='{{with index .metadata.labels "pod-security.kubernetes.io/enforce"}}{{.}}{{end}}' 2>/dev/null)
 printf '        enforce 라벨: %s\n' "${default_enforce:-없음}"
 case ${default_enforce:-} in
 baseline | restricted) psa_reject "$DENY_NS" "$DENY_NS" ;;
