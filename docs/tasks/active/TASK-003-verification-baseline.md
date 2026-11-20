@@ -1,0 +1,184 @@
+# TASK-003: 결정론적 검증 기반 — CI, 패키지 경계 테스트, `wire` 퍼징
+
+- Status: DRAFT
+- Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1·D2 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) D1·D2 (Accepted)
+- Date: 2026-11-20
+- Branch: `task/003-verification-baseline`
+
+> `APPROVED` 전에는 구현하지 않는다(Playbook §4). 이 문서는 설계 초안이다.
+> 번호: `TASK-002`는 TASK-001·ADR-010에서 "Ring Buffer·재전송·Ack"로 예약돼 있어 이 Task는 003을 쓴다.
+> 배경: 2026-11-20 대화에서 "결정론적 검증·런타임 검증·형식 검증·속성 기반 테스트·퍼징" 도입 여부를 검토했다. 결론은 맨 아래 "도입 검토 결과"에 있다. 이 Task는 그중 **지금 바로 할 수 있고 다른 Task에 묶이지 않는 부분**만 담는다.
+
+## Background
+
+`main`(`7564a5a`) 기준 현재 상태:
+
+| 항목 | 상태 |
+|---|---|
+| `gofmt`·`go vet`·`go test -race` | CLAUDE.md·TASK-001 AC에 규칙으로만 있다. 수동 실행, CI 없음 |
+| 정적 분석 | `go vet`만 있다. staticcheck 없음 |
+| 패키지 경계 | ADR-001 D1·TASK-001 "패키지 구조와 이유"에 문서로만 있다. Go의 `internal/`은 모듈 바깥만 막으므로 모듈 안의 경계는 강제되지 않는다 |
+| **알려진 경계 위반** | `internal/agent/agent.go`(140, 275, 316-317행)가 Hub 측 `internal/collector`에서 `collector.Path`·`collector.Result*` 상수를 가져다 쓴다. TASK-001은 "Agent↔Hub 전송 계약은 `wire`에 둔다"고 정했으므로 계약 상수가 `collector`에 있는 것은 그 원칙과 어긋난다. 결과적으로 Agent 바이너리가 Hub 수신 코드까지 링크한다. (`cmd/agent`는 `main_test.go`에서만 `collector`를 써서 테스트용 Hub를 띄운다. 테스트 파일은 경계 검사 대상이 아니므로 위반이 아니다) |
+| 속성 기반 테스트·퍼징 | 없음. 표 기반 단위 테스트만 있다 |
+| 클라우드 작업 공간 | Go가 go1.24.7이고 go1.27 툴체인 다운로드가 차단된다(2026-11-20 확인: `storage.googleapis.com` 403). 이 모듈의 테스트를 작업 공간에서 실행할 수 없다. CI가 이 공백을 메운다 |
+
+현재 모듈 내부 import 관계(테스트 파일 제외):
+
+```
+cmd/agent   → agent, buildinfo, config, diag, wire   (main_test.go만 collector 추가 사용)
+cmd/hub     → buildinfo, collector, config, diag, wire
+agent       → collector(위반), wire
+collector   → wire
+config      → wire
+diag        → buildinfo
+wire, buildinfo → (없음)
+```
+
+## Objective
+
+AI의 자체 보고와 무관하게 기계가 판정하는 검사를 저장소에 둔다.
+
+1. 모든 PR에서 포맷·정적 분석·테스트·`linux/arm64` 교차 빌드를 GitHub Actions로 실행한다.
+2. ADR-001의 Agent 측 / Hub 측 패키지 경계를 테스트로 강제하고, 알려진 위반 하나를 고친다.
+3. 외부 입력을 받는 `wire` 디코드·검증 경로에 Go 기본 퍼징을 둔다.
+
+## Scope / Out of Scope
+
+### Scope
+
+1. **CI 워크플로** `.github/workflows/ci.yml`
+   - 트리거: `pull_request`(대상 `main`), `push`(`main`). `pull_request_target`은 쓰지 않는다.
+   - `permissions: contents: read`. Secret을 쓰지 않는다.
+   - Go `1.27.4` 고정(ADR-010 D1), `GOTOOLCHAIN=local`.
+   - 단계:
+     1. `test -z "$(gofmt -l .)"` — 실패 시 파일 목록 출력
+     2. `go vet ./...`
+     3. `GOOS=linux GOARCH=arm64 go vet ./...` — Linux 전용 빌드 태그 코드도 검사
+     4. staticcheck (버전 고정, Q2)
+     5. `go test -race -count=1 ./...`
+     6. `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build ./...` — ADR-010 D3 빌드 조건
+   - 서드파티 Action 고정 방식은 Q3.
+2. **패키지 경계 테스트**
+   - 위치 제안: `internal/archtest/boundary_test.go` (테스트 파일만 있는 패키지). 다른 위치를 쓰면 이유를 적는다.
+   - 표준 라이브러리(`go/parser` `ImportsOnly`, `filepath.WalkDir`)만 사용. `_test.go`는 검사 대상에서 뺀다.
+   - 규칙(허용 목록 방식):
+
+     | 패키지 | 허용하는 모듈 내부 import |
+     |---|---|
+     | `internal/wire`, `internal/buildinfo` | 없음 |
+     | `internal/config` | `wire` |
+     | `internal/diag` | `buildinfo` |
+     | `internal/agent` | `wire` |
+     | `internal/collector` | `wire` |
+     | `cmd/agent` | `agent`, `buildinfo`, `config`, `diag`, `wire` |
+     | `cmd/hub` | `collector`, `buildinfo`, `config`, `diag`, `wire` |
+
+   - 표에 없는 새 패키지가 생기면 테스트가 실패해 규칙 추가를 강제한다(ADR-001 D1의 `engine`·`api`가 생길 때 표를 갱신).
+   - 실패 메시지에 위반 파일·import 경로·허용 목록을 출력한다.
+3. **알려진 경계 위반 수정** (동작 변경 없음)
+   - `collector.Path`와 `collector.Result`·`Result*` 상수를 `wire`로 옮기고 `agent`·`collector`와 이를 참조하는 테스트가 `wire`에서 참조한다.
+   - JSON 값(`"/v1/batches"`, `result` 문자열)은 바이트 단위로 그대로 유지한다. 기존 테스트가 그대로 통과해야 한다.
+   - 오류 코드 상수(`ErrShuttingDown` 등)도 Agent가 해석한다면 함께 옮긴다. 해석하지 않으면 `collector`에 둔다(구현 시 확인해 기록).
+4. **`wire` 퍼징** (Go 기본 `testing.F`, 외부 의존성 없음)
+   - `FuzzBatchDecodeValidate`: 임의 바이트 → `json.Unmarshal` → `Validate(고정 시각, 고정 skew)`.
+     - 성질: panic 없음. `Validate`가 nil이면 `ValidAgentID`·`ValidBootID`·`ValidAgentVersion`이 모두 true.
+   - `FuzzCollectorPost`(선택): `httptest`로 `POST /v1/batches`에 임의 본문 → panic 없음, 상태 코드가 {200, 400, 413, 415, 503} 안.
+   - seed는 기존 표 기반 테스트의 입력을 사용한다. seed는 평소 `go test`에서 실행되고, 실제 퍼징은 수동으로만 실행한다.
+
+### Out of Scope
+
+| 항목 | 담당 |
+|---|---|
+| Ring Buffer 속성 테스트 | TASK-002 (아래 "후속 Task에 넣을 테스트") |
+| 탐지 엔진 속성 테스트 | ADR-006 승인 후 엔진 Task |
+| 실험 증거 자동 기록·스크린샷 | E1~E5 실험 Task |
+| Playbook §12 Hook(PostToolUse gofmt 등)·`.claude/` 설정 | 별도 정책 변경. 이 Task에서 `.claude/`를 만들지 않는다 |
+| GitHub Branch protection(CI 통과 필수) 설정 | 사람이 GitHub 설정에서 결정(Q4) |
+| golangci-lint, TLA+, Lean, UI 퍼징, 자동 수정 PR | 도입하지 않음 (아래 "도입 검토 결과") |
+
+## Acceptance Criteria
+
+| ID | 기준 | 판정 |
+|---|---|---|
+| AC1 | 이 Task의 PR에서 CI 워크플로가 실행되고 6단계가 모두 성공한다 | Actions 실행 링크·로그 |
+| AC2 | 경계 테스트가 현재 규칙을 통과한다. 금지 import(예: `internal/agent`에 `internal/collector`)를 임시로 넣으면 실패하고 위반 위치를 출력한다 | 통과 로그 + 임시 위반 시 실패 로그(임시 변경은 Commit하지 않음) |
+| AC3 | `go list -deps ./cmd/agent`에 `internal/collector`가 없다 | 명령 출력 |
+| AC4 | 경로·`result` JSON 값이 바뀌지 않았다. 기존 `agent`·`collector` 테스트가 수정 없이(import 경로 변경 제외) 통과한다 | `git diff`(테스트 파일), 테스트 로그 |
+| AC5 | 퍼징 대상의 seed가 `go test`에서 실행된다. 대상별로 `go test -run=^$ -fuzz=<대상> -fuzztime=60s`를 1회 실행해 결과를 기록한다. crash가 나오면 고치고 해당 입력을 seed로 남긴다 | 퍼징 출력 |
+| AC6 | 워크플로에 `permissions: contents: read`가 있고 Secret 참조·`pull_request_target`이 없다 | 워크플로 파일 |
+
+## Test Plan
+
+- **CI가 1차 실행 환경이다.** 클라우드 작업 공간은 go1.27을 실행할 수 없다(Background).
+- AI: 워크플로·테스트 작성 → PR에서 CI 결과 확인 → 실패 시 수정.
+- AC2 임시 위반, AC3 `go list`, AC5 퍼징은 go1.27이 필요하다. 실행 환경은 둘 중 하나다.
+  - 사람의 Mac(Go 1.27.4 설치 시). 실행할 명령은 스크립트로 제공한다.
+  - CI의 수동 실행 워크플로(`workflow_dispatch`). 추가할지는 Q5.
+
+## Expected Evidence
+
+- CI 실행 링크와 단계별 결과
+- 경계 테스트 통과·임시 위반 실패 출력
+- `go list -deps ./cmd/agent` 출력
+- 퍼징 대상별 실행 명령·소요 시간·결과
+- 변경 파일 목록과 Diff
+
+## Security Considerations
+
+- 워크플로는 읽기 권한만 갖고 Secret을 쓰지 않는다. 포크 PR에 권한이 넘어가는 `pull_request_target`을 쓰지 않는다.
+- 서드파티 Action과 staticcheck는 공급망 위험이 있다. 버전을 고정한다(Q2·Q3).
+- 비공개 저장소의 Actions 사용 시간은 무료 한도에서 소비된다.
+
+## 승인 전 확인할 질문
+
+| ID | 질문 | 제안 |
+|---|---|---|
+| Q1 | 번호를 TASK-003으로 쓰는가 (002는 Ring Buffer 예약) | 003 |
+| Q2 | staticcheck를 개발 도구로 허용하는가. `go.mod`에 넣지 않고 CI에서 `go install honnef.co/go/tools/cmd/staticcheck@<버전>`으로 실행 | 허용. go1.27을 지원하는 릴리스를 구현 시 확인해 고정하고 Evidence에 기록 |
+| Q3 | Action 고정 방식: 커밋 SHA 고정 / 메이저 태그(`@v5`) | SHA 고정(태그는 주석으로 병기) |
+| Q4 | `main` Branch protection에서 CI 통과를 필수로 할 것인가 | 권장. 사람이 GitHub 설정에서 결정 |
+| Q5 | 퍼징·`go list` 실행용 `workflow_dispatch` 워크플로를 추가할 것인가 | 사람 Mac에 Go 1.27이 없으면 추가 |
+| Q6 | 경계 위반 수정(Scope 3)을 이 Task에 포함하는가 | 포함. 빼면 경계 테스트에 예외를 두어야 한다 |
+
+## 후속 Task에 넣을 테스트
+
+다른 Task를 작성할 때 해당 Test Plan에 아래 항목을 넣는다. 이 Task에서는 구현하지 않는다.
+
+### TASK-002 (Ring Buffer·재전송·Ack)
+
+- **속성 기반 테스트**(`testing/quick` 또는 `testing.F`, 외부 의존성 없음). 임의의 push·ack·재전송·용량 초과 순서에 대해:
+  - 보관 중인 항목의 `seq`는 단조 증가하고 중복이 없다.
+  - 보관 개수와 바이트는 상한을 넘지 않는다. 버린 개수는 유실 카운터와 일치한다.
+  - ack한 `seq` 이하 항목은 다시 보내지 않는다.
+- Hub 중복 판정: 같은 `(agent_id, boot_id, seq)`를 여러 번·뒤섞인 순서로 보내도 한 번만 반영된다(`-race` 포함).
+
+### 탐지 엔진 Task (ADR-006 승인 후)
+
+- **엔진 판정을 순수 함수로 설계한다**: `next(현재 상태, 관측값, 현재 시각) → (다음 상태, 이벤트)`. 시계·I/O를 함수 밖으로 뺀다. 이 설계가 아래 테스트의 전제다.
+- 표 기반 테스트: ADR-005·006의 상태 전이 표 전 행.
+- 속성 기반 테스트(ADR 승인 시 확정된 값으로 작성):
+  - 근거가 3곳 중 2곳 미만이면 DOWN으로 판정하지 않는다.
+  - Suspected를 거치지 않고 Unreachable로 가지 않는다(10초 Suspected·15초 Unreachable, ADR-005).
+  - 연속 2회 정상 수신 전에는 복구 이벤트를 내지 않는다(ADR-005).
+  - 같은 장애에 대해 중복 이벤트를 내지 않는다(중복 억제).
+
+### E1~E5 실험 Task
+
+- 실험 스크립트(사람이 실행)가 장애 주입 시각과 Hub API 응답을 자동으로 기록해, Playbook §9의 시각·지표를 증거 파일로 남긴다.
+- Dashboard 스크린샷은 사람의 Mac 브라우저(UTM 네트워크 접근 가능)에서 찍는다. 클라우드 브라우저는 NodePort에 닿지 않는다.
+- AI 검증 스크립트의 PASS만으로 판정하지 않는다(과제 요구사항, Playbook §9).
+
+### 선행 확인 (Task 아님)
+
+- TASK-001의 H1~H5(Docker Hub Push → 클러스터 실행)가 미실행이다. 빌드·이미지·실행 경로가 실제로 통과하는지 먼저 확인한다.
+
+## 도입 검토 결과 (2026-11-20)
+
+| 방법 | 결정 | 이유 |
+|---|---|---|
+| 코드베이스 제약 | 도입 (Scope 2·3) | ADR-001 경계를 테스트로 강제 |
+| 린트 규칙 | 도입 (Scope 1: gofmt·vet·staticcheck) | 비용 낮음. golangci-lint는 설정 범위가 넓어 보류 |
+| 런타임 검증 | 실험 Task에서 도입 | 과제 채점과 직결. 장애 주입은 사람(Playbook §7 Level 3) |
+| 속성 기반 테스트 | TASK-002·엔진 Task에서 도입 | 불변 조건이 분명한 곳만 |
+| 퍼징 | `wire`만 도입 (Scope 4) | 외부 입력 경로. 앱 전체 UI 퍼징과 자동 수정 PR은 도입하지 않음 — 범위 과다, "승인된 Task만 구현"(Playbook §4)과 충돌 |
+| 형식 검증 (TLA+, Lean) | 도입하지 않음 | 학습 비용 대비 마감이 짧고, 모델이 Go 코드와 연결되지 않으며, 과제는 실험으로 측정한 오탐·미탐을 채점한다. 엔진 순수 함수 + 표·속성 테스트로 대신한다 |
