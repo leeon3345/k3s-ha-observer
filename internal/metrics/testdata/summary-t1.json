@@ -1,0 +1,166 @@
+{
+  "node": {
+    "nodeName": "master-2",
+    "systemContainers": [],
+    "startTime": "2026-11-09T01:20:11Z",
+    "cpu": {
+      "time": "2026-11-17T04:35:00Z",
+      "usageNanoCores": 143000000,
+      "usageCoreNanoSeconds": 1000000000000,
+      "psi": {
+        "full": {"avg10": 0.11, "avg60": 0.09, "avg300": 0.08, "total": 1200000},
+        "some": {"avg10": 0.73, "avg60": 0.66, "avg300": 0.61, "total": 9400000}
+      }
+    },
+    "memory": {
+      "time": "2026-11-17T04:35:00Z",
+      "availableBytes": 2150400000,
+      "usageBytes": 949862400,
+      "workingSetBytes": 880000000,
+      "rssBytes": 700000000
+    },
+    "network": {
+      "time": "2026-11-17T04:35:00Z",
+      "name": "",
+      "interfaces": [
+        {"name": "enp0s1", "rxBytes": 5000000, "rxErrors": 0, "txBytes": 4000000, "txErrors": 0},
+        {"name": "flannel.1", "rxBytes": 1200000, "rxErrors": 0, "txBytes": 1100000, "txErrors": 0},
+        {"name": "cni0", "rxBytes": 800000, "rxErrors": 0, "txBytes": 760000, "txErrors": 0}
+      ]
+    },
+    "fs": {
+      "time": "2026-11-17T04:35:00Z",
+      "availableBytes": 16500000000,
+      "capacityBytes": 20000000000,
+      "usedBytes": 3500000000,
+      "inodesFree": 1200000,
+      "inodes": 1310720
+    },
+    "runtime": {
+      "imageFs": {
+        "time": "2026-11-17T04:35:00Z",
+        "capacityBytes": 20000000000,
+        "usedBytes": 2100000000
+      }
+    }
+  },
+  "pods": [
+    {
+      "podRef": {
+        "name": "observer-agent-abc12",
+        "namespace": "observer-system",
+        "uid": "6f1b1f3e-2c4a-4b8d-9e0f-1a2b3c4d5e6f"
+      },
+      "startTime": "2026-11-16T22:00:00Z",
+      "cpu": {
+        "time": "2026-11-17T04:35:00Z",
+        "usageNanoCores": 4000000,
+        "usageCoreNanoSeconds": 12000000000,
+        "psi": {
+          "full": {"avg10": 0, "avg60": 0, "avg300": 0, "total": 0},
+          "some": {"avg10": 0.11, "avg60": 0.1, "avg300": 0.09, "total": 41000}
+        }
+      },
+      "network": {
+        "time": "2026-11-17T04:35:00Z",
+        "name": "eth0",
+        "rxBytes": 1000000,
+        "rxErrors": 1,
+        "txBytes": 900000,
+        "txErrors": 2,
+        "interfaces": [
+          {"name": "eth0", "rxBytes": 1000000, "rxErrors": 1, "txBytes": 900000, "txErrors": 2}
+        ]
+      },
+      "containers": [
+        {
+          "name": "agent",
+          "startTime": "2026-11-16T22:00:03Z",
+          "cpu": {
+            "time": "2026-11-17T04:35:00Z",
+            "usageNanoCores": 3800000,
+            "usageCoreNanoSeconds": 11500000000
+          },
+          "memory": {
+            "time": "2026-11-17T04:35:00Z",
+            "usageBytes": 24000000,
+            "workingSetBytes": 20000000,
+            "rssBytes": 18000000
+          },
+          "rootfs": {"time": "2026-11-17T04:35:00Z", "usedBytes": 40960},
+          "logs": {"time": "2026-11-17T04:35:00Z", "usedBytes": 8192},
+          "swap": {"time": "2026-11-17T04:35:00Z", "swapUsageBytes": 0},
+          "io": {"time": "2026-11-17T04:35:00Z"}
+        }
+      ]
+    },
+    {
+      "podRef": {
+        "name": "frontend-77c9d4f8b-x2k9p",
+        "namespace": "boutique",
+        "uid": "aaaabbbb-cccc-dddd-eeee-ffff00001111"
+      },
+      "startTime": "2026-11-16T09:11:40Z",
+      "cpu": {
+        "time": "2026-11-17T04:35:00Z",
+        "usageNanoCores": 88000000,
+        "usageCoreNanoSeconds": 500000000000,
+        "psi": {
+          "full": {"avg10": 0.02, "avg60": 0.02, "avg300": 0.01, "total": 90000},
+          "some": {"avg10": 1.25, "avg60": 1.1, "avg300": 0.98, "total": 2300000}
+        }
+      },
+      "network": {
+        "time": "2026-11-17T04:35:00Z",
+        "name": "eth0",
+        "rxBytes": 7000000,
+        "rxErrors": 0,
+        "txBytes": 8000000,
+        "txErrors": 0,
+        "interfaces": [
+          {"name": "eth0", "rxBytes": 7000000, "rxErrors": 0, "txBytes": 8000000, "txErrors": 0}
+        ]
+      },
+      "containers": [
+        {
+          "name": "server",
+          "startTime": "2026-11-16T09:11:45Z",
+          "cpu": {
+            "time": "2026-11-17T04:35:00Z",
+            "usageNanoCores": 80000000,
+            "usageCoreNanoSeconds": 480000000000
+          },
+          "memory": {
+            "time": "2026-11-17T04:35:00Z",
+            "usageBytes": 104857600,
+            "workingSetBytes": 90000000,
+            "rssBytes": 85000000
+          },
+          "rootfs": {"time": "2026-11-17T04:35:00Z", "usedBytes": 61440},
+          "logs": {"time": "2026-11-17T04:35:00Z", "usedBytes": 12288},
+          "swap": {"time": "2026-11-17T04:35:00Z", "swapUsageBytes": 0},
+          "io": {"time": "2026-11-17T04:35:00Z"}
+        },
+        {
+          "name": "sidecar",
+          "startTime": "2026-11-16T09:11:45Z",
+          "cpu": {
+            "time": "2026-11-17T04:35:00Z",
+            "usageNanoCores": 6000000,
+            "usageCoreNanoSeconds": 100000000000
+          },
+          "memory": {
+            "time": "2026-11-17T04:35:00Z",
+            "usageBytes": 31457280,
+            "workingSetBytes": 28000000,
+            "rssBytes": 26000000
+          },
+          "rootfs": {"time": "2026-11-17T04:35:00Z", "usedBytes": 20480},
+          "logs": {"time": "2026-11-17T04:35:00Z", "usedBytes": 4096},
+          "swap": {"time": "2026-11-17T04:35:00Z", "swapUsageBytes": 0},
+          "io": {"time": "2026-11-17T04:35:00Z"}
+        }
+      ]
+    }
+  ]
+}

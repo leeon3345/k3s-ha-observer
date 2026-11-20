@@ -1,0 +1,259 @@
+{
+  "node": {
+    "nodeName": "master-2",
+    "systemContainers": [],
+    "startTime": "2026-11-09T01:20:11Z",
+    "cpu": {
+      "time": "2026-11-17T04:35:06Z",
+      "usageNanoCores": 400000000,
+      "usageCoreNanoSeconds": 1002400000000,
+      "psi": {
+        "full": {
+          "avg10": 0.11,
+          "avg60": 0.09,
+          "avg300": 0.08,
+          "total": 1200000
+        },
+        "some": {
+          "avg10": 0.95,
+          "avg60": 0.66,
+          "avg300": 0.61,
+          "total": 9480000
+        }
+      }
+    },
+    "memory": {
+      "time": "2026-11-17T04:35:06Z",
+      "availableBytes": 2099200000,
+      "usageBytes": 949862400,
+      "workingSetBytes": 880000000,
+      "rssBytes": 700000000
+    },
+    "network": {
+      "time": "2026-11-17T04:35:06Z",
+      "name": "",
+      "interfaces": [
+        {
+          "name": "enp0s1",
+          "rxBytes": 5600000,
+          "rxErrors": 0,
+          "txBytes": 4400000,
+          "txErrors": 0
+        },
+        {
+          "name": "flannel.1",
+          "rxBytes": 1260000,
+          "rxErrors": 0,
+          "txBytes": 1150000,
+          "txErrors": 0
+        },
+        {
+          "name": "cni0",
+          "rxBytes": 830000,
+          "rxErrors": 0,
+          "txBytes": 790000,
+          "txErrors": 0
+        }
+      ]
+    },
+    "fs": {
+      "time": "2026-11-17T04:35:06Z",
+      "availableBytes": 16490000000,
+      "capacityBytes": 20000000000,
+      "usedBytes": 3510000000,
+      "inodesFree": 1200000,
+      "inodes": 1310720
+    },
+    "runtime": {
+      "imageFs": {
+        "time": "2026-11-17T04:35:06Z",
+        "capacityBytes": 20000000000,
+        "usedBytes": 2100000000
+      }
+    }
+  },
+  "pods": [
+    {
+      "podRef": {
+        "name": "observer-agent-abc12",
+        "namespace": "observer-system",
+        "uid": "6f1b1f3e-2c4a-4b8d-9e0f-1a2b3c4d5e6f"
+      },
+      "startTime": "2026-11-16T22:00:00Z",
+      "cpu": {
+        "time": "2026-11-17T04:35:06Z",
+        "usageNanoCores": 4000000,
+        "usageCoreNanoSeconds": 12300000000,
+        "psi": {
+          "full": {
+            "avg10": 0,
+            "avg60": 0,
+            "avg300": 0,
+            "total": 0
+          },
+          "some": {
+            "avg10": 0.14,
+            "avg60": 0.1,
+            "avg300": 0.09,
+            "total": 41000
+          }
+        }
+      },
+      "network": {
+        "time": "2026-11-17T04:35:06Z",
+        "name": "eth0",
+        "rxBytes": 1060000,
+        "rxErrors": 1,
+        "txBytes": 960000,
+        "txErrors": 3,
+        "interfaces": [
+          {
+            "name": "eth0",
+            "rxBytes": 1060000,
+            "rxErrors": 1,
+            "txBytes": 960000,
+            "txErrors": 3
+          }
+        ]
+      },
+      "containers": [
+        {
+          "name": "agent",
+          "startTime": "2026-11-16T22:00:03Z",
+          "cpu": {
+            "time": "2026-11-17T04:35:06Z",
+            "usageNanoCores": 3800000,
+            "usageCoreNanoSeconds": 11800000000
+          },
+          "memory": {
+            "time": "2026-11-17T04:35:06Z",
+            "usageBytes": 25000000,
+            "workingSetBytes": 21000000,
+            "rssBytes": 18000000
+          },
+          "rootfs": {
+            "time": "2026-11-17T04:35:06Z",
+            "usedBytes": 40960
+          },
+          "logs": {
+            "time": "2026-11-17T04:35:06Z",
+            "usedBytes": 8192
+          },
+          "swap": {
+            "time": "2026-11-17T04:35:06Z",
+            "swapUsageBytes": 0
+          },
+          "io": {
+            "time": "2026-11-17T04:35:06Z"
+          }
+        }
+      ]
+    },
+    {
+      "podRef": {
+        "name": "frontend-77c9d4f8b-x2k9p",
+        "namespace": "boutique",
+        "uid": "aaaabbbb-cccc-dddd-eeee-ffff00001111"
+      },
+      "startTime": "2026-11-16T09:11:40Z",
+      "cpu": {
+        "time": "2026-11-17T04:35:06Z",
+        "usageNanoCores": 88000000,
+        "usageCoreNanoSeconds": 503300000000,
+        "psi": {
+          "full": {
+            "avg10": 0.02,
+            "avg60": 0.02,
+            "avg300": 0.01,
+            "total": 90000
+          },
+          "some": {
+            "avg10": 1.31,
+            "avg60": 1.1,
+            "avg300": 0.98,
+            "total": 2300000
+          }
+        }
+      },
+      "network": {
+        "time": "2026-11-17T04:35:06Z",
+        "name": "eth0",
+        "rxBytes": 7400000,
+        "rxErrors": 0,
+        "txBytes": 8600000,
+        "txErrors": 0,
+        "interfaces": [
+          {
+            "name": "eth0",
+            "rxBytes": 7400000,
+            "rxErrors": 0,
+            "txBytes": 8600000,
+            "txErrors": 0
+          }
+        ]
+      },
+      "containers": [
+        {
+          "name": "server",
+          "startTime": "2026-11-16T09:11:45Z",
+          "cpu": {
+            "time": "2026-11-17T04:35:06Z",
+            "usageNanoCores": 80000000,
+            "usageCoreNanoSeconds": 483000000000
+          },
+          "memory": {
+            "time": "2026-11-17T04:35:06Z",
+            "usageBytes": 108000000,
+            "workingSetBytes": 94000000,
+            "rssBytes": 85000000
+          },
+          "rootfs": {
+            "time": "2026-11-17T04:35:06Z",
+            "usedBytes": 61440
+          },
+          "logs": {
+            "time": "2026-11-17T04:35:06Z",
+            "usedBytes": 12288
+          },
+          "swap": {
+            "time": "2026-11-17T04:35:06Z",
+            "swapUsageBytes": 0
+          },
+          "io": {
+            "time": "2026-11-17T04:35:06Z"
+          }
+        },
+        {
+          "name": "sidecar",
+          "startTime": "2026-11-16T09:11:45Z",
+          "cpu": {
+            "time": "2026-11-17T04:35:06Z",
+            "usageNanoCores": 6000000,
+            "usageCoreNanoSeconds": 1000000000
+          },
+          "memory": {
+            "time": "2026-11-17T04:35:06Z",
+            "usageBytes": 11000000,
+            "workingSetBytes": 9000000,
+            "rssBytes": 26000000
+          },
+          "rootfs": {
+            "time": "2026-11-17T04:35:06Z",
+            "usedBytes": 20480
+          },
+          "logs": {
+            "time": "2026-11-17T04:35:06Z",
+            "usedBytes": 4096
+          },
+          "swap": {
+            "time": "2026-11-17T04:35:06Z",
+            "swapUsageBytes": 0
+          },
+          "io": {
+            "time": "2026-11-17T04:35:06Z"
+          }
+        }
+      ]
+    }
+  ]
+}
