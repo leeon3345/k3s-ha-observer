@@ -1,0 +1,48 @@
+# The only standing NetworkPolicy: ingress to the Hub Pod (TASK-011 Scope 6,
+# ADR-008 D6). Egress is not restricted — the Agent has to probe every target
+# and the Hub talks to an external database (ADR-007).
+#
+# Applied before the workloads so there is no window in which the ingest port
+# is open to the whole cluster.
+#
+# No rule for the conntrack collector yet: it is hostNetwork, so a podSelector
+# does not match it. Its source address has to be measured first (ADR-008 V5)
+# and then added as an ipBlock — TASK-014.
+#
+# Fallback (ADR-008 D6): if the allow/deny pair test fails because the K3s
+# built-in controller is not enforcing, or kubelet probes get blocked, delete
+# this policy and rely on token verification alone (ADR-008 D5), recording the
+# open ingest port as a limitation.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: observer-hub-ingress
+  namespace: observer-system
+  labels:
+    app.kubernetes.io/name: observer
+    app.kubernetes.io/component: hub
+    app.kubernetes.io/part-of: k3s-ha-observer
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: observer
+      app.kubernetes.io/component: hub
+  policyTypes: ["Ingress"]
+  ingress:
+    # Ingest port: Agent Pods in this Namespace only.
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: observer
+              app.kubernetes.io/component: agent
+      ports:
+        - protocol: TCP
+          port: 8080
+    # Query port: no source restriction. The read-only token protects it, and
+    # traffic through a NodePort can arrive with a rewritten source address,
+    # so narrowing it by ipBlock is not possible (ADR-009 D5).
+    # /healthz and /readyz live on this port, which is why kubelet probes are
+    # not blocked by this policy (ADR-008 D6, V6).
+    - ports:
+        - protocol: TCP
+          port: 8090

@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# Applies deploy/ to the cluster in order (TASK-011 Scope 7, ADR-008 D9: the
+# operator applies, never the AI session).
+#
+#   scripts/apply.sh            preflight -> server dry-run -> apply
+#   scripts/apply.sh --dry-run  preflight -> server dry-run, applies nothing
+#   KUBECTL="sudo k3s kubectl" scripts/apply.sh
+#
+# Two addresses are fixed and cannot be shared (ADR-005 D1, ADR-009 D5):
+# clusterIP 10.43.0.50 and nodePort 30080. The preflight stops if anything
+# else already holds them.
+set -euo pipefail
+
+NS=observer-system
+FIXED_CLUSTER_IP=10.43.0.50
+FIXED_NODE_PORT=30080
+OUR_SERVICES="$NS/observer-hub $NS/observer-hub-query"
+
+KUBECTL_BIN=${KUBECTL:-kubectl}
+DEPLOY_DIR=$(cd "$(dirname "$0")/../deploy" && pwd)
+
+# Apply order: Namespace (PSA labels must exist before any Pod is admitted),
+# RBAC, Services (take the fixed addresses), NetworkPolicy (closed before the
+# Hub listens), Hub, Agent.
+FILES="00-namespace.yaml
+10-rbac.yaml
+20-hub-service.yaml
+30-networkpolicy-hub.yaml
+40-hub-deployment.yaml
+50-agent-daemonset.yaml"
+
+DRY_RUN_ONLY=no
+case ${1:-} in
+"") : ;;
+--dry-run) DRY_RUN_ONLY=yes ;;
+*)
+	printf 'usage: %s [--dry-run]\n' "$0" >&2
+	exit 2
+	;;
+esac
+
+kube() {
+	# shellcheck disable=SC2086
+	$KUBECTL_BIN "$@"
+}
+
+die() {
+	printf 'ERROR: %s\n' "$1" >&2
+	exit 1
+}
+
+step() {
+	printf '\n== %s\n' "$1"
+}
+
+step "전제 확인"
+command -v "${KUBECTL_BIN%% *}" >/dev/null 2>&1 || die "kubectl을 찾을 수 없다: $KUBECTL_BIN"
+kube version --request-timeout=10s >/dev/null 2>&1 || die "API 서버에 연결되지 않는다"
+for f in $FILES; do
+	[ -f "$DEPLOY_DIR/$f" ] || die "매니페스트가 없다: $DEPLOY_DIR/$f"
+done
+printf 'kubectl: %s\n매니페스트: %s\n' "$KUBECTL_BIN" "$DEPLOY_DIR"
+
+step "고정 주소 충돌 검사 ($FIXED_CLUSTER_IP, NodePort $FIXED_NODE_PORT)"
+# {{...}} is a go-template for kubectl, not shell.
+# shellcheck disable=SC2016
+holders=$(kube get services --all-namespaces -o go-template='{{range .items}}{{$ns := .metadata.namespace}}{{$name := .metadata.name}}{{if eq (printf "%v" .spec.clusterIP) "'"$FIXED_CLUSTER_IP"'"}}{{$ns}}/{{$name}} clusterIP
+{{end}}{{range .spec.ports}}{{if eq (printf "%v" .nodePort) "'"$FIXED_NODE_PORT"'"}}{{$ns}}/{{$name}} nodePort
+{{end}}{{end}}{{end}}')
+
+conflict=no
+while read -r svc kind; do
+	[ -n "$svc" ] || continue
+	mine=no
+	for ours in $OUR_SERVICES; do
+		[ "$svc" = "$ours" ] && mine=yes
+	done
+	if [ "$mine" = yes ]; then
+		printf '이미 우리 Service가 쓰고 있다 (재적용으로 유지됨): %s %s\n' "$svc" "$kind"
+	else
+		printf 'CONFLICT: %s 가 %s 를 쓰고 있다\n' "$svc" "$kind"
+		conflict=yes
+	fi
+done <<EOF
+$holders
+EOF
+
+if [ "$conflict" = yes ]; then
+	printf '\n' >&2
+	printf '다른 Service가 고정 주소를 쓰고 있어 멈춘다. 그 Service를 지우거나 옮긴 뒤\n' >&2
+	printf '다시 실행한다. 지울 때의 명령 형식:\n' >&2
+	printf '  %s -n <namespace> delete service <name>\n' "$KUBECTL_BIN" >&2
+	exit 1
+fi
+[ -n "$holders" ] || printf '충돌 없음\n'
+
+step "Namespace"
+kube apply --dry-run=server -f "$DEPLOY_DIR/00-namespace.yaml"
+if [ "$DRY_RUN_ONLY" = yes ] && ! kube get namespace "$NS" >/dev/null 2>&1; then
+	printf '\n--dry-run: Namespace %s 가 아직 없다. 나머지 매니페스트는 Namespace가\n' "$NS"
+	printf '있어야 서버 dry-run이 되므로 여기서 멈춘다. 먼저 다음을 실행한다:\n'
+	printf '  %s apply -f %s/00-namespace.yaml\n' "$KUBECTL_BIN" "$DEPLOY_DIR"
+	exit 0
+fi
+if [ "$DRY_RUN_ONLY" = no ]; then
+	kube apply -f "$DEPLOY_DIR/00-namespace.yaml"
+fi
+
+step "서버 dry-run (나머지)"
+for f in $FILES; do
+	[ "$f" = 00-namespace.yaml ] && continue
+	printf -- '-- %s\n' "$f"
+	kube apply --dry-run=server -f "$DEPLOY_DIR/$f"
+done
+
+if [ "$DRY_RUN_ONLY" = yes ]; then
+	printf '\n--dry-run 이므로 적용하지 않았다.\n'
+	exit 0
+fi
+
+step "적용"
+for f in $FILES; do
+	[ "$f" = 00-namespace.yaml ] && continue
+	printf -- '-- %s\n' "$f"
+	kube apply -f "$DEPLOY_DIR/$f"
+done
+
+step "결과"
+kube -n "$NS" get serviceaccount,service,networkpolicy,deployment,daemonset,pod -o wide || true
+printf '\nSecret (없어도 Hub는 뜬다. scripts/create-secrets.sh 참고):\n'
+kube -n "$NS" get secret observer-db observer-dashboard-token 2>&1 || true
+
+printf '\n검증: scripts/verify.sh\n'
+printf 'Hub Ready 대기: %s -n %s rollout status deployment/observer-hub --timeout=120s\n' "$KUBECTL_BIN" "$NS"
+printf 'Agent 대기:     %s -n %s rollout status daemonset/observer-agent --timeout=120s\n' "$KUBECTL_BIN" "$NS"
+
+printf '\n전부 되돌리려면 (Secret은 남는다):\n'
+for f in 50-agent-daemonset.yaml 40-hub-deployment.yaml 30-networkpolicy-hub.yaml 20-hub-service.yaml 10-rbac.yaml; do
+	printf '  %s delete -f %s/%s\n' "$KUBECTL_BIN" "$DEPLOY_DIR" "$f"
+done
+printf '  %s delete -n %s secret observer-db observer-dashboard-token\n' "$KUBECTL_BIN" "$NS"
+printf '  %s delete -f %s/00-namespace.yaml\n' "$KUBECTL_BIN" "$DEPLOY_DIR"

@@ -1,0 +1,91 @@
+# Agent DaemonSet (TASK-011 Scope 5). Same image as the Hub, different
+# command (ADR-001 D2). Keep the digest in step with 40-hub-deployment.yaml.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: observer-agent
+  namespace: observer-system
+  labels:
+    app.kubernetes.io/name: observer
+    app.kubernetes.io/component: agent
+    app.kubernetes.io/part-of: k3s-ha-observer
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: observer
+      app.kubernetes.io/component: agent
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: observer
+        app.kubernetes.io/component: agent
+        app.kubernetes.io/part-of: k3s-ha-observer
+    spec:
+      serviceAccountName: agent
+      # Kept for the kubelet Summary API call through the API server
+      # (ADR-003 D2). The Hub is authenticated with the separate projected
+      # token below, never with this one (ADR-008 D4).
+      automountServiceAccountToken: true
+      # The DaemonSet controller adds the not-ready / unreachable tolerations
+      # itself, without tolerationSeconds, so an Agent stays on a failing node
+      # and keeps reporting as long as it can.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: agent
+          image: docker.io/leeon3345/k3s-ha-observer@sha256:4a19d3fc3e562f45787852388caafb56d6dec8b39a7282f123b2dd8caae40574
+          imagePullPolicy: IfNotPresent
+          command: ["agent"]
+          ports:
+            - name: diag
+              containerPort: 8081
+              protocol: TCP
+          env:
+            - name: OBSERVER_LISTEN_ADDR
+              value: ":8081"
+            - name: OBSERVER_NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            # The node's own address, used to reach the kubelet on this node.
+            - name: OBSERVER_HOST_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+            # Fixed Service clusterIP, no DNS (ADR-005 D1).
+            - name: OBSERVER_HUB_URL
+              value: http://10.43.0.50:8080
+            # Contract offered to TASK-012 (see deploy/README.md): the token
+            # file is re-read per request because kubelet rotates it
+            # (ADR-008 D5).
+            - name: OBSERVER_HUB_TOKEN_FILE
+              value: /var/run/secrets/observer/hub-token/token
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: hub-token
+              mountPath: /var/run/secrets/observer/hub-token
+              readOnly: true
+      # Hub-only audience: the API server and kubelet reject this token, so a
+      # compromised Hub cannot replay it against them (ADR-008 D4).
+      volumes:
+        - name: hub-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  audience: observer-hub
+                  expirationSeconds: 3600
