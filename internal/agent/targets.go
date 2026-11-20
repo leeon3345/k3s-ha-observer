@@ -24,15 +24,18 @@ type targetStore struct {
 // batch reported, so a response with a version and a nil list means "you
 // already have the current one" and must not clear what is held
 // (ADR-002 D5).
+//
+// A nil list leaves the version alone as well, not just the list. Taking the
+// version without the list would be unrecoverable: the Agent would report the
+// new version on its next batch, the Hub would see its own version echoed
+// back and never send the list again, and the Agent would keep probing the
+// old one forever. The normal flow sends back the version the Agent already
+// reported, so nothing is lost by ignoring it; a single Hub-side bug is what
+// this guards against.
 func (t *targetStore) apply(version string, list []wire.Target) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if list == nil {
-		// Keep the list. The version is still taken so the next batch reports
-		// what the Hub just confirmed.
-		if version != "" {
-			t.version = version
-		}
 		return
 	}
 	t.version = version

@@ -73,6 +73,17 @@ const defaultInterval = 5 * time.Second
 // ADR-001 D3 forbids splitting a batch across requests.
 const DefaultMaxBodyBytes = int64(65536)
 
+// DefaultRoundTimeout bounds one probe lap. ADR-002 D4 gives connect and
+// health two seconds and runs the targets concurrently, so three seconds
+// leaves the prober margin while staying under the five second interval.
+//
+// The bound exists to keep a probe fault from becoming a node fault: without
+// it a Round that never returns would stop the batch loop, no heartbeat would
+// be sent, and the Hub would declare this node Unreachable (ADR-005 D1) over
+// what is really a prober bug. The timer owner is this Task, so the limit
+// belongs here rather than in TASK-006.
+const DefaultRoundTimeout = 3 * time.Second
+
 // Backoff bounds from ADR-001 D3 ("제한된 backoff"): 1s, 2s, 4s, capped at
 // 5s, with jitter so three Agents retrying after the same Hub outage do not
 // line up.
@@ -110,10 +121,17 @@ type Options struct {
 	TokenPath string
 
 	// Round runs one probe lap over the targets the Hub last sent: connect
-	// and health, concurrently, bounded by the prober itself (ADR-002 D4).
-	// TASK-006 supplies it. The batch is queued as soon as it returns, so a
-	// probe result never waits for another interval (ADR-006 D1).
+	// and health, concurrently (ADR-002 D4). TASK-006 supplies it. The batch
+	// is queued as soon as it returns, so a probe result never waits for
+	// another interval (ADR-006 D1).
+	//
+	// Round is called with a context carrying RoundTimeout and must return
+	// promptly once that context is done, with whatever results it already
+	// has. The deadline cannot interrupt a call that ignores it, so TASK-006
+	// tests that Round returns as soon as its context is cancelled.
 	Round func(ctx context.Context, targets []wire.Target) []wire.ProbeResult
+	// RoundTimeout bounds one lap. Zero means DefaultRoundTimeout.
+	RoundTimeout time.Duration
 	// Metrics returns the latest metric samples, or the reason there are
 	// none (ADR-003 D5). TASK-005 supplies it.
 	Metrics func() ([]wire.MetricSample, *wire.MetricsError)
@@ -247,9 +265,10 @@ type Sender struct {
 	log           *slog.Logger
 	client        *http.Client
 
-	round    func(ctx context.Context, targets []wire.Target) []wire.ProbeResult
-	metrics  func() ([]wire.MetricSample, *wire.MetricsError)
-	business func() []wire.ProbeResult
+	round        func(ctx context.Context, targets []wire.Target) []wire.ProbeResult
+	roundTimeout time.Duration
+	metrics      func() ([]wire.MetricSample, *wire.MetricsError)
+	business     func() []wire.ProbeResult
 
 	backoff   func(attempt int) time.Duration
 	newTicker func(d time.Duration) (<-chan time.Time, func())
@@ -310,6 +329,10 @@ func New(opts Options) (*Sender, error) {
 	if maxBody <= 0 {
 		maxBody = DefaultMaxBodyBytes
 	}
+	roundTimeout := opts.RoundTimeout
+	if roundTimeout <= 0 {
+		roundTimeout = DefaultRoundTimeout
+	}
 	backoff := opts.Backoff
 	if backoff == nil {
 		backoff = defaultBackoff
@@ -337,6 +360,7 @@ func New(opts Options) (*Sender, error) {
 		log:           log,
 		client:        client,
 		round:         opts.Round,
+		roundTimeout:  roundTimeout,
 		metrics:       opts.Metrics,
 		business:      opts.Business,
 		backoff:       backoff,
@@ -492,7 +516,11 @@ func (s *Sender) collectOnce(ctx context.Context) {
 	case len(targets) == 0:
 		batch.ProbeStatus = wire.ProbeStatusNoTargets
 	default:
-		batch.Probes = s.round(ctx, targets)
+		// The lap gets its own deadline so a stuck prober costs this tick's
+		// probe results, not the heartbeat (see DefaultRoundTimeout).
+		roundCtx, cancelRound := context.WithTimeout(ctx, s.roundTimeout)
+		batch.Probes = s.round(roundCtx, targets)
+		cancelRound()
 		batch.ProbeStatus = wire.ProbeStatusOK
 	}
 	if s.business != nil {

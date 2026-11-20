@@ -891,6 +891,33 @@ func TestTargetListIsKeptAndReportedBack(t *testing.T) {
 	}
 }
 
+// A response that carries a new version but no list must change nothing. The
+// Agent would otherwise report a version it has no list for, and the Hub,
+// seeing its own version echoed back, would never send the list again
+// (ADR-002 D5).
+func TestVersionWithoutAListChangesNothing(t *testing.T) {
+	list := []wire.Target{{ID: "online-boutique/frontend:80", Port: 80}}
+	st := &targetStore{}
+	st.apply("v1", list)
+
+	st.apply("v2", nil)
+
+	version, got := st.get()
+	if version != "v1" {
+		t.Errorf("version = %q, want it to stay v1: v2 arrived without a list", version)
+	}
+	if len(got) != 1 || got[0].ID != list[0].ID {
+		t.Errorf("list = %+v, want the v1 list kept", got)
+	}
+
+	// An empty (not nil) list is a real answer: the Hub has no targets.
+	st.apply("v3", []wire.Target{})
+	version, got = st.get()
+	if version != "v3" || len(got) != 0 {
+		t.Errorf("version = %q, list = %+v, want v3 and no targets", version, got)
+	}
+}
+
 // An unusable targets_version is dropped along with the list that came with
 // it: the Agent would otherwise echo it on /diag and send it back, where the
 // Hub would reject the batch.
@@ -912,6 +939,96 @@ func TestUnusableTargetsVersionIsIgnored(t *testing.T) {
 	version, got := s.Targets()
 	if version != "" || got != nil {
 		t.Fatalf("Targets() = %q, %+v, want nothing kept", version, got)
+	}
+}
+
+// A probe lap that overruns must not stop the heartbeat: the lap is cut off
+// at RoundTimeout and the batch is queued with whatever the lap produced.
+// Without the bound, a prober that never returns would make the Hub declare
+// this node Unreachable over what is really a probe fault (ADR-005 D1).
+func TestStuckProbeLapDoesNotStopTheHeartbeat(t *testing.T) {
+	var mu sync.Mutex
+	var deadlineSet bool
+	partial := probeResults(1, time.Now().UTC().Add(-time.Second))
+
+	s := newSender(t, "http://hub:8080", func(o *Options) {
+		o.RoundTimeout = 20 * time.Millisecond
+		o.Round = func(ctx context.Context, _ []wire.Target) []wire.ProbeResult {
+			_, ok := ctx.Deadline()
+			mu.Lock()
+			deadlineSet = ok
+			mu.Unlock()
+			// A prober that honours its context: it waits, then hands back
+			// what it has (the TASK-006 contract on Options.Round).
+			<-ctx.Done()
+			return partial
+		}
+	})
+	s.targets.apply("t-1", []wire.Target{{ID: "online-boutique/frontend:80", Port: 80}})
+
+	done := make(chan struct{})
+	go func() { defer close(done); s.collectOnce(context.Background()) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("collectOnce did not return: the lap was not bounded")
+	}
+
+	mu.Lock()
+	gotDeadline := deadlineSet
+	mu.Unlock()
+	if !gotDeadline {
+		t.Error("Round was called without a deadline")
+	}
+	e, ok := s.buf.front()
+	if !ok {
+		t.Fatal("no batch was queued after the lap was cut off")
+	}
+	if len(e.batch.Probes) != 1 {
+		t.Errorf("Probes = %d, want the 1 partial result the lap returned", len(e.batch.Probes))
+	}
+	if e.batch.ProbeStatus != wire.ProbeStatusOK {
+		t.Errorf("ProbeStatus = %q, want %q", e.batch.ProbeStatus, wire.ProbeStatusOK)
+	}
+	if err := e.batch.Validate(time.Now(), time.Hour); err != nil {
+		t.Errorf("the Hub would reject the batch: %v", err)
+	}
+}
+
+// The lap deadline does not outlive the run context: cancelling the Agent
+// cancels the lap too.
+func TestRoundContextFollowsTheRunContext(t *testing.T) {
+	s := newSender(t, "http://hub:8080", func(o *Options) {
+		o.Round = func(ctx context.Context, _ []wire.Target) []wire.ProbeResult {
+			<-ctx.Done()
+			return nil
+		}
+	})
+	s.targets.apply("t-1", []wire.Target{{ID: "online-boutique/frontend:80", Port: 80}})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); s.collectOnce(ctx) }()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("collectOnce ignored the cancelled run context")
+	}
+}
+
+// The default lap bound is the ADR-002 D4 probe limit plus margin, and it
+// stays under the batch interval so a stuck lap costs one tick at most.
+func TestDefaultRoundTimeoutFitsInsideTheInterval(t *testing.T) {
+	if DefaultRoundTimeout < 2*time.Second {
+		t.Errorf("DefaultRoundTimeout = %v, want at least the 2s probe limit", DefaultRoundTimeout)
+	}
+	if DefaultRoundTimeout >= defaultInterval {
+		t.Errorf("DefaultRoundTimeout = %v, want below the %v interval", DefaultRoundTimeout, defaultInterval)
+	}
+	s := newSender(t, "http://hub:8080")
+	if s.roundTimeout != DefaultRoundTimeout {
+		t.Errorf("roundTimeout = %v, want %v", s.roundTimeout, DefaultRoundTimeout)
 	}
 }
 
