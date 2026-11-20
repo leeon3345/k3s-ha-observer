@@ -1,0 +1,72 @@
+# Manual runs of the things that need the go1.27 toolchain and are not part of
+# every PR: fuzzing a single target, and the Agent binary's dependency list
+# (TASK-003 Scope 1-1, AC3, AC5, AC7).
+name: Fuzz
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Package holding the fuzz target
+        required: true
+        default: ./internal/wire
+      target:
+        description: Fuzz target name, e.g. FuzzBatchDecodeValidate
+        required: true
+        default: FuzzBatchDecodeValidate
+      fuzztime:
+        description: How long to fuzz, e.g. 60s
+        required: true
+        default: 60s
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.27.4
+
+      - name: Report toolchain
+        run: go version
+
+      # ADR-001 D1: the Agent binary must not link the Hub receive path.
+      - name: go list -deps ./cmd/agent
+        run: go list -deps ./cmd/agent
+
+      # Inputs are passed through the environment rather than interpolated
+      # into the script, so a dispatch value cannot become shell syntax.
+      - name: Fuzz
+        env:
+          PKG: ${{ inputs.package }}
+          TARGET: ${{ inputs.target }}
+          FUZZTIME: ${{ inputs.fuzztime }}
+        run: go test "$PKG" -run='^$' -fuzz="$TARGET" -fuzztime="$FUZZTIME"
+
+      # On a crash Go writes the failing input under <pkg>/testdata/fuzz/. It
+      # is printed into the log rather than uploaded, because Q3 limits this
+      # repository to the two official Actions already pinned above.
+      - name: Show crash inputs
+        if: failure()
+        run: |
+          files="$(find . -path '*/testdata/fuzz/*' -type f)"
+          if [ -z "$files" ]; then
+            echo "no crash input written under testdata/fuzz/"
+            exit 0
+          fi
+          for file in $files; do
+            echo "===== $file ====="
+            cat "$file"
+          done

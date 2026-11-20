@@ -14,7 +14,6 @@ import (
 
 	"github.com/leeon3345/k3s-ha-observer/internal/agent"
 	"github.com/leeon3345/k3s-ha-observer/internal/buildinfo"
-	"github.com/leeon3345/k3s-ha-observer/internal/collector"
 	"github.com/leeon3345/k3s-ha-observer/internal/config"
 	"github.com/leeon3345/k3s-ha-observer/internal/diag"
 	"github.com/leeon3345/k3s-ha-observer/internal/wire"
@@ -186,7 +185,7 @@ func agentEnv(hubURL string) map[string]string {
 func TestAgentConnectsToHub(t *testing.T) {
 	var mu sync.Mutex
 	var received int32
-	result := string(collector.ResultApplied)
+	result := string(wire.ResultApplied)
 	srv := stubHub(t, &result, &received, &mu)
 
 	p := start(t, []string{"-interval", "50ms", "-hub-timeout", "40ms"}, agentEnv(srv.URL))
@@ -196,7 +195,7 @@ func TestAgentConnectsToHub(t *testing.T) {
 	if hub["last_success_at"] == "" {
 		t.Error("last_success_at is empty while connected")
 	}
-	if hub["last_result"] != string(collector.ResultApplied) {
+	if hub["last_result"] != string(wire.ResultApplied) {
 		t.Errorf("last_result = %v", hub["last_result"])
 	}
 	if hub["last_error_kind"] != "" {
@@ -215,7 +214,7 @@ func TestAgentConnectsToHub(t *testing.T) {
 func TestAgentNotAppliedKeepsLastSuccessAt(t *testing.T) {
 	var mu sync.Mutex
 	var received int32
-	result := string(collector.ResultApplied)
+	result := string(wire.ResultApplied)
 	srv := stubHub(t, &result, &received, &mu)
 
 	p := start(t, []string{"-interval", "50ms", "-hub-timeout", "40ms"}, agentEnv(srv.URL))
@@ -228,14 +227,14 @@ func TestAgentNotAppliedKeepsLastSuccessAt(t *testing.T) {
 	}
 
 	mu.Lock()
-	result = string(collector.ResultStaleBoot)
+	result = string(wire.ResultStaleBoot)
 	mu.Unlock()
 
 	hub := p.waitForHubState(t, agent.StateNotApplied, 5*time.Second)
 	if hub["last_success_at"] != successAt {
 		t.Errorf("last_success_at = %v, want it to stay %q", hub["last_success_at"], successAt)
 	}
-	if hub["last_result"] != string(collector.ResultStaleBoot) {
+	if hub["last_result"] != string(wire.ResultStaleBoot) {
 		t.Errorf("last_result = %v", hub["last_result"])
 	}
 	if n, _ := hub["not_applied_total"].(float64); n < 1 {
@@ -248,7 +247,7 @@ func TestAgentNotAppliedKeepsLastSuccessAt(t *testing.T) {
 func TestAgentDisconnectedButStaysReady(t *testing.T) {
 	var mu sync.Mutex
 	var received int32
-	result := string(collector.ResultApplied)
+	result := string(wire.ResultApplied)
 	srv := stubHub(t, &result, &received, &mu)
 	hubURL := srv.URL
 	srv.Close()
@@ -305,7 +304,7 @@ func TestAgentDoesNotLeakHubURLSecrets(t *testing.T) {
 func TestAgentStartupAndCleanShutdown(t *testing.T) {
 	var mu sync.Mutex
 	var received int32
-	result := string(collector.ResultApplied)
+	result := string(wire.ResultApplied)
 	srv := stubHub(t, &result, &received, &mu)
 
 	p := start(t, []string{"-interval", "50ms", "-hub-timeout", "40ms", "-shutdown-timeout", "5s"}, agentEnv(srv.URL))

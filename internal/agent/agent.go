@@ -22,7 +22,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/leeon3345/k3s-ha-observer/internal/collector"
 	"github.com/leeon3345/k3s-ha-observer/internal/wire"
 )
 
@@ -137,7 +136,7 @@ type Sender struct {
 // New returns a Sender. It fails only if the Hub URL cannot be joined with the
 // receive path.
 func New(opts Options) (*Sender, error) {
-	endpoint, err := url.JoinPath(opts.HubURL, collector.Path)
+	endpoint, err := url.JoinPath(opts.HubURL, wire.Path)
 	if err != nil {
 		// The message must not contain the URL.
 		return nil, errors.New("hub url cannot be joined with the batch path")
@@ -272,7 +271,7 @@ func (s *Sender) sendOnce(ctx context.Context) {
 	switch {
 	case resp.StatusCode == http.StatusOK:
 		result := s.readResult(resp.Body)
-		if result == string(collector.ResultApplied) {
+		if result == string(wire.ResultApplied) {
 			s.record(attemptAt, seq, StateConnected, result, "", "", true)
 			s.log.Debug("heartbeat applied", "seq", seq)
 			return
@@ -313,8 +312,8 @@ func (s *Sender) readResult(r io.Reader) string {
 	if err := json.NewDecoder(io.LimitReader(r, 4096)).Decode(&decoded); err != nil {
 		return "unknown"
 	}
-	switch collector.Result(decoded.Result) {
-	case collector.ResultApplied, collector.ResultStaleSeq, collector.ResultStaleBoot:
+	switch wire.Result(decoded.Result) {
+	case wire.ResultApplied, wire.ResultStaleSeq, wire.ResultStaleBoot:
 		return decoded.Result
 	default:
 		return "unknown"

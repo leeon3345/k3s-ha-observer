@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/leeon3345/k3s-ha-observer/internal/buildinfo"
-	"github.com/leeon3345/k3s-ha-observer/internal/collector"
 	"github.com/leeon3345/k3s-ha-observer/internal/config"
 	"github.com/leeon3345/k3s-ha-observer/internal/diag"
 	"github.com/leeon3345/k3s-ha-observer/internal/wire"
@@ -229,14 +228,14 @@ func TestHubAcceptsBatchOverHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Marshal() = %v", err)
 	}
-	resp, err := http.Post(p.url(collector.Path), "application/json", bytes.NewReader(body))
+	resp, err := http.Post(p.url(wire.Path), "application/json", bytes.NewReader(body))
 	if err != nil {
 		t.Fatalf("Post() = %v", err)
 	}
 	var decoded map[string]string
 	_ = json.NewDecoder(resp.Body).Decode(&decoded)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || decoded["result"] != string(collector.ResultApplied) {
+	if resp.StatusCode != http.StatusOK || decoded["result"] != string(wire.ResultApplied) {
 		t.Fatalf("status = %d, body = %v, want 200 applied", resp.StatusCode, decoded)
 	}
 
@@ -250,7 +249,7 @@ func TestHubRejectsBadBatchOverHTTP(t *testing.T) {
 	p := start(t, nil, nil)
 	defer p.shutdown(t, 10*time.Second)
 
-	resp, err := http.Post(p.url(collector.Path), "application/json", strings.NewReader(`{"schema_version":2}`))
+	resp, err := http.Post(p.url(wire.Path), "application/json", strings.NewReader(`{"schema_version":2}`))
 	if err != nil {
 		t.Fatalf("Post() = %v", err)
 	}
