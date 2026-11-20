@@ -125,10 +125,16 @@ func newSender(t *testing.T, hubURL string, opts ...func(*Options)) *Sender {
 	return s
 }
 
-// sendOnce drives exactly one attempt without starting the loop.
+// drive queues one batch and makes exactly one send attempt on it, without
+// starting the batch loop or the sender loop.
 func drive(t *testing.T, s *Sender) {
 	t.Helper()
-	s.sendOnce(context.Background())
+	s.collectOnce(context.Background())
+	e, ok := s.buf.takeFront(context.Background())
+	if !ok {
+		t.Fatal("the buffer is empty right after collectOnce")
+	}
+	s.sendEntry(context.Background(), e)
 }
 
 func TestAppliedSetsConnected(t *testing.T) {
@@ -498,8 +504,10 @@ func TestRunSendsPeriodicallyWithoutOverlap(t *testing.T) {
 		var b wire.Batch
 		_ = json.NewDecoder(r.Body).Decode(&b)
 		rec.add(b, "")
-		// Hold the request long enough that an overlapping send would be seen.
-		time.Sleep(15 * time.Millisecond)
+		// Hold the request long enough that an overlapping send would be seen,
+		// but well inside the send timeout: a timed-out attempt is retried with
+		// a backoff now, which would slow the loop without proving anything.
+		time.Sleep(8 * time.Millisecond)
 		rec.leave()
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{"result": "applied"})
@@ -509,6 +517,7 @@ func TestRunSendsPeriodicallyWithoutOverlap(t *testing.T) {
 	s := newSender(t, srv.URL, func(o *Options) {
 		o.Interval = 20 * time.Millisecond
 		o.Timeout = 15 * time.Millisecond
+		o.Backoff = testBackoff
 	})
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -554,21 +563,33 @@ func TestRunStopsOnContextCancel(t *testing.T) {
 	}
 }
 
-// A cancelled context must not produce a new attempt.
-func TestSendOnceSkipsWhenContextIsDone(t *testing.T) {
+// A cancelled context must not produce a new attempt, and the queued batch
+// must stay in the buffer so a later run can still deliver it.
+func TestSendEntrySkipsWhenContextIsDone(t *testing.T) {
 	rec := &recorder{}
 	srv := hubStub(t, rec, replyResult("applied"))
 	s := newSender(t, srv.URL)
 
+	s.collectOnce(context.Background())
+	e, ok := s.buf.takeFront(context.Background())
+	if !ok {
+		t.Fatal("the buffer is empty right after collectOnce")
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	s.sendOnce(ctx)
+	if got := s.sendEntry(ctx, e); got != outcomeRetry {
+		t.Fatalf("sendEntry outcome = %v, want outcomeRetry", got)
+	}
 
 	if rec.count() != 0 {
 		t.Fatalf("hub received %d batches, want 0", rec.count())
 	}
 	if got := s.Status().State; got != StateUnknown {
 		t.Fatalf("State = %q, want %q", got, StateUnknown)
+	}
+	if got := s.Status().BufferLen; got != 1 {
+		t.Fatalf("BufferLen = %d, want 1: the batch must not be discarded", got)
 	}
 }
 
