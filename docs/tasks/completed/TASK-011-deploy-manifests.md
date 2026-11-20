@@ -1,6 +1,6 @@
 # TASK-011: 배포 매니페스트와 적용·검증 스크립트
 
-- Status: APPROVED (2026-11-21, Human)
+- Status: DONE (2026-11-21, Human)
 - Related ADR: [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D1~D6·D9 (Accepted), [ADR-001](../../decisions/ADR-001-observer-architecture.md) D2·D4 (Accepted), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1 (Accepted), [ADR-009](../../decisions/ADR-009-dashboard.md) D5 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) D3~D5 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) Security (Accepted)
 - Date: 2026-11-20
 - Branch: `task/011-deploy-manifests`
@@ -63,3 +63,73 @@
 ## Expected Evidence
 
 - `verify.sh` 출력, `kubectl get` 출력, 변경 파일과 Diff
+
+## Evidence
+
+구현 PR: [#42](https://github.com/leeon3345/k3s-ha-observer/pull/42) (머지 `b32e0f6`), 후속 수정 PR: [#43](https://github.com/leeon3345/k3s-ha-observer/pull/43) (머지 `ceaa104`).
+CI(`verify`)는 두 PR의 head 커밋에서 모두 `success`였다.
+
+### 변경 파일
+
+`deploy/` 6개 + `README.md`, `scripts/` 4개 (11파일, +1231). Go 코드·`go.mod`·`ci.yml`·`internal/archtest/boundary_test.go`·`internal/wire`는 바꾸지 않았다.
+
+### AI 단계 (2026-11-21)
+
+| 검사 | 결과 |
+|---|---|
+| 매니페스트 정적 검사 (PyYAML 파싱 + 필드 단정) | 221건 통과 |
+| `shellcheck --severity=style scripts/*.sh` (0.11.0) | exit 0 |
+| `bash -n` × 4 | 4/4 exit 0 |
+| `verify.sh`가 만드는 Pod YAML 3종 + 인-Pod 스크립트 `sh -n` | 통과 |
+| 스텁 `kubectl`로 네 스크립트 제어흐름 | 기대 종료 코드·판정 일치 |
+| `gofmt -l .` / `go vet ./...` / `go test -count=1 ./...` | 변경 없음 / exit 0 / 8패키지 ok |
+
+`kubeconform` 스키마 검증은 세션 권한 정책이 `docker run`을 거부해 실행하지 못했다. 서버 dry-run이 그 역할을 대신했다.
+
+### 사람 단계 — master-1, 2026-11-21 (출력 제출)
+
+Namespace 적용 → `scripts/create-secrets.sh`(DSN 빈 입력 → `observer-db` 건너뜀, 조회 토큰 생성) → `scripts/apply.sh --no-workloads` → `scripts/verify.sh`.
+
+**AC1 · 서버 dry-run** — 매니페스트 6개 전부 통과. `40-hub-deployment.yaml`·`50-agent-daemonset.yaml`도 `restricted` Namespace에서 `created (server dry run)`이었다(= ADR-008 **V1** 전반부).
+
+**AC4 · 고정 주소**
+
+```
+service/observer-hub         ClusterIP   10.43.0.50      8080/TCP         app.kubernetes.io/component=hub,app.kubernetes.io/name=observer
+service/observer-hub-query   NodePort    10.43.242.229   8090:30080/TCP   app.kubernetes.io/component=hub,app.kubernetes.io/name=observer
+```
+
+`--no-workloads`라 실제 적용은 `00`·`10`·`20`·`30`까지였고 `40`·`50`은 dry-run만 했다.
+
+**ADR-008 V1 후반부** — 같은 Namespace의 hostNetwork Pod은 거부됐다.
+
+```
+Error from server (Forbidden): ... pods "psa-probe" is forbidden:
+violates PodSecurity "restricted:latest": host namespaces (hostNetwork=true),
+allowPrivilegeEscalation != false, unrestricted capabilities,
+runAsNonRoot != true, seccompProfile ...
+```
+
+**ADR-008 V2 · RBAC** — `can-i --list` 결과가 D4 표와 일치했다. `hub`는 `pods`·`services`·`nodes` `[list]`와 `tokenreviews.authentication.k8s.io` `[create]`, `agent`는 `nodes/stats` `[get]`뿐이었다(그 밖의 행은 모든 인증 주체가 받는 `selfsubject*`와 디스커버리 URL). 개별 검사 12건도 기대값과 같다.
+
+**ADR-008 V10 · `default` PSA** — `default`에 PSA 라벨이 없어 SKIP이다. 적용 여부는 사람이 정한다(`scripts/default-ns-psa.sh`). `baseline`을 걸면 노드 디버그를 `-n observer-net`으로 해야 한다(ADR-008 D3).
+
+**최종 `verify.sh`** — `PASS 15 · FAIL 0 · SKIP 3`. SKIP 3은 V6·V4(Hub 미배포)와 V10(라벨 없음)이다.
+
+첫 실행에서는 V2가 `agent: get nodes/stats = no (기대 yes)`로 FAIL이었다. 원인은 RBAC이 아니라 검사 도구였다: `kubectl auth can-i VERB TYPE/NAME`은 슬래시 뒤를 리소스 **이름**으로 읽으므로 서브리소스는 `--subresource`로 넘겨야 한다. PR #43에서 고친 뒤 FAIL 0이 됐다. 같은 실행의 `can-i --list`가 처음부터 `nodes/stats [get]`을 보여 주고 있었다.
+
+### AC 판정
+
+| AC | 결과 |
+|---|---|
+| AC1 모든 매니페스트가 서버 dry-run 통과 | **충족** |
+| AC2 `verify.sh` V1·V2·V10 기대값 일치 | **V1·V2 충족.** V10은 `default`에 라벨을 걸지 않아 SKIP(사람 결정 대기). V4·V6은 TASK-012 이미지 뒤 |
+| AC3 저장소에 시크릿 없음 | **충족** (`git grep` 8패턴 none) |
+| AC4 ClusterIP `10.43.0.50`, NodePort 30080 | **충족** |
+| AC5 Agent 3/3·Hub 1/1 Ready | **미실행.** TASK-012 이미지 뒤 |
+
+### 남는 일 (이 Task 범위 밖)
+
+- TASK-012 이미지에서 `40`·`50`의 digest를 바꿔 적용하면 V4·V6·AC5가 같은 `verify.sh`로 판정된다. 조회 포트(8090) Probe는 그 이미지부터 유효하다.
+- `default` PSA `baseline` 적용 여부(ADR-008 V10).
+- K3s 내장 NetworkPolicy 컨트롤러의 실제 차단은 아직 미실측이다(V4). 차단되지 않으면 ADR-008 D6 후퇴 조건으로 간다.
