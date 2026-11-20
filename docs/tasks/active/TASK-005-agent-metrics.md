@@ -43,6 +43,7 @@ ADR-003의 혼합 경로로 노드·Pod·컨테이너 지표를 모아 `[]wire.M
 ## 결정 기록
 
 - **Pod 단위 `cpu_usage_cores`는 만들지 않는다** (2026-11-21, Human). TASK-004가 고정한 `wire` 어휘는 이 이름을 컨테이너 대상에만 정의하고, 과제 요구("노드 및 컨테이너/Pod CPU")와 [ADR-006](../../decisions/ADR-006-detection-engine.md) 자원 규칙은 컨테이너 CPU로 충족된다. 대시보드에 Pod 단위 값이 필요하면 Hub가 컨테이너 값을 합친다. 따라서 ADR-003 D1의 "Pod·컨테이너 CPU" 문구는 이 범위에서 컨테이너만 뜻하고, `wire` 어휘를 바꾸지 않는다.
+- **`DONE` 전환은 TASK-012 뒤로 미룬다** (2026-11-21, Human). 구현은 PR [#46](https://github.com/leeon3345/k3s-ha-observer/pull/46)으로 머지되고 AC1~AC4는 CI로 충족됐지만, 남은 AC5는 실클러스터에서 Agent 값과 `kubectl top`을 대조하는 사람 검증이고 Agent가 실제로 kubelet을 호출하는 것은 TASK-012가 배선을 끝낸 뒤다. 그때까지 `active/`에 둔다.
 
 ## Acceptance Criteria
 
