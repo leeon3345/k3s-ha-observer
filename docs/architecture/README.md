@@ -28,6 +28,7 @@
 - [adr-006-review-log.md](adr-006-review-log.md) — ADR-006 설계 검토 기록
 - [ADR-009](../decisions/ADR-009-dashboard.md) — Dashboard (Proposed)
 - [adr-009-review-log.md](adr-009-review-log.md) — ADR-009 설계 검토 기록
+- [adr-review-2026-11-20.md](adr-review-2026-11-20.md) — ADR 정합성·과제 요건 교차 검토(2026-11-20, 권고 일괄 채택)
 
 ## 미결정 항목
 
@@ -40,15 +41,15 @@
 | ~~Kubernetes API 사용 방식~~ | **결정됨**: 표준 라이브러리 5초 LIST, Hub만 조회, 클러스터 전체 `pods`·`services`·`nodes` ([ADR-004](../decisions/ADR-004-k8s-api-access.md)) |
 | ~~Probe 조합~~ | **결정됨**: 연결 + 헬스(gRPC·HTTP) + 읽기 업무 호출(홈), 모든 Agent → 모든 Service, 5초. 합성 주문은 하지 않음 ([ADR-002](../decisions/ADR-002-probe-strategy.md)) |
 | Heartbeat 처리 방식 | **제안됨(미승인)**: 10초 Suspected·15초 Unreachable, 교차 근거로 분류, Hub 노드 장애는 별도 실험 ([ADR-005](../decisions/ADR-005-heartbeat-node-failure.md), Proposed) |
-| Storage 기술과 데이터 구조 | **대부분 결정**: 메모리 1차 + 외부 관리형 PostgreSQL 2차, 보존 초기 추정값([ADR-007](../decisions/ADR-007-storage-durability.md)). 제공자 선정은 V-P 확인 후 |
-| Detection Engine 상태 판정 로직 | **제안됨(미승인)**: 5초 창·3곳 중 2곳 다수결, 원인 분류, 기준선 대비 지연, limit 대비 자원, (대상, 종류)별 Incident 1개·히스테리시스, 노드-서비스 연결 ([ADR-006](../decisions/ADR-006-detection-engine.md), Proposed) |
+| Storage 기술과 데이터 구조 | **대부분 결정**: 메모리 1차 + 외부 관리형 PostgreSQL 2차, 보존 초기 추정값([ADR-007](../decisions/ADR-007-storage-durability.md)). 제공자는 아직 미선정(V-P), 이번 주 선정 권고(검토 [18]) |
+| Detection Engine 상태 판정 로직 | **제안됨(미승인)**: 지점별 연속 2회 실패 × 3곳 중 2곳(1초 평가), 원인 분류, 기준선 대비 지연, limit 대비 자원, (대상, 종류)별 Incident 1개·히스테리시스, 노드-서비스 연결 ([ADR-006](../decisions/ADR-006-detection-engine.md), Proposed) |
 | Dashboard 구현 방식 | **제안됨(미승인)**: Hub 내장 정적 화면 + JSON API, 전부 직접 SVG, 5초 폴링, 기본 화면 + 토폴로지 탭, NodePort + 읽기 전용 토큰 ([ADR-009](../decisions/ADR-009-dashboard.md), Proposed) |
 | Agent 수집 경로와 RBAC | **수집 경로 결정됨**: Pod·컨테이너는 kubelet Summary(`nodes/stats`), 노드 CPU·메모리는 `/proc` 직접 ([ADR-003](../decisions/ADR-003-metrics-collection-path.md)). RBAC 확정은 ADR-008 |
 | Agent 개발·배포 위치 | **제안됨(미승인)**: `observer-system`(PSA `restricted`)에 Hub·주 Agent, `observer-net`(`privileged`)에 conntrack 수집기. `observer-dev`는 만들지 않음 ([ADR-008](../decisions/ADR-008-permissions-isolation.md), Proposed) |
 | AI ServiceAccount 구성 | **제안됨(미승인)**: Level 1 읽기 전용 계정만 (ADR-008 D8, Proposed) |
 | ~~metrics-server 의존 여부~~ | **결정됨**: 의존하지 않음 (ADR-003 D1) |
-| Playbook §7.1 Namespace 정책 | **제안됨(미승인)**: Online Boutique를 `online-boutique`로 이전(사람 결정 2026-11-17, ADR-008 D2). Playbook 표의 `observer-dev` 등 차이는 Playbook 개정 안건 |
-| ~~반복 가능한 트래픽 발생 수단~~ | **결정됨(사람, 2026-11-17)**: `curl` 스크립트를 사람이 실험·시연 동안 실행 ([ADR-011](../decisions/ADR-011-observed-communication.md) D6). 홈 화면 구간은 Agent의 읽기 업무 호출이 만듦(ADR-002 D1, Proposed) |
+| Playbook §7.1 Namespace 정책 | **이전 실행됨(사람, 2026-11-17)**: Online Boutique를 `online-boutique`로 옮김(ADR-008 D2·V9). ADR-008 자체는 Proposed. Playbook 표의 `observer-dev` 등 차이는 Playbook 개정 안건 |
+| ~~반복 가능한 트래픽 발생 수단~~ | **결정됨(사람, 2026-11-17)**: `curl` 스크립트를 사람이 실험·시연 동안 실행 ([ADR-011](../decisions/ADR-011-observed-communication.md) D6). 홈 화면 구간은 Agent의 읽기 업무 호출이 만듦(ADR-002 D1) |
 
 ## Go 개발 기준
 

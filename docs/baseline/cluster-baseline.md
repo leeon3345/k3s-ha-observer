@@ -25,7 +25,7 @@
 | `/etc/rancher/k3s/config.yaml` | 없음 — 3노드 | `sudo grep ... config.yaml` → No such file |
 | CNI / NetworkPolicy Controller | 비활성화·변경 인자 없음 → K3s 기본값(flannel, 내장 NetworkPolicy Controller)으로 **추정**. `config.yaml.d/`와 실제 차단 동작은 미확인 | 위 두 항목 |
 | 시간 동기화 | `System clock synchronized: yes`, NTP active — 3노드. 노드 간 초 단위 offset 미확인 | `timedatectl` |
-| Online Boutique Namespace | `default` (Playbook §7.1의 `online-boutique`와 다름) | `kubectl get deploy -A` |
+| Online Boutique Namespace | `online-boutique` (2026-11-17 이전, ADR-008 D2). 2026-11-09 기록 당시는 `default` | `kubectl get deploy -A` |
 | OB 이미지 | `docker.io/leeon3345/<service>:arm64-b0a1be9-r1`, redis는 `redis:alpine@sha256:47b0…` | `kubectl get deploy -A -o wide` |
 | metrics-server | v0.9.0, APIService Available=True | `kubectl get apiservice v1beta1.metrics.k8s.io` |
 | 기타 kube-system | coredns 1.14.6(replica 1), traefik 3.7.8, local-path-provisioner v0.0.37, svclb-traefik(3노드) | `kubectl get deploy,pods -A` |

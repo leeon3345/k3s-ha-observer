@@ -60,6 +60,7 @@
 | `default` | 비워 둠(`kubernetes` Service만 남음) | — |
 
 - `observer-dev`는 만들지 않는다. Playbook §7.3 Level 2는 활성화하지 않는다.
+- Hub Service는 `clusterIP`를 고정한다. 주 Agent와 conntrack 수집기가 DNS 없이 쓰는 Hub 주소다(ADR-005 D1, ADR-001 변경 이력). Service 환경변수는 같은 Namespace에만 주입되므로 `observer-net`의 수집기에는 쓸 수 없다.
 - Playbook §7.1 표(`observer-dev`, `kube-system` 조회 범위)와의 차이는 Playbook 개정 안건이다. 이 ADR은 Playbook을 바꾸지 않는다.
 
 ### D2. Online Boutique 이전
@@ -103,13 +104,13 @@
 - Agent·수집기는 요청마다 Hub 인증용 토큰을 `Authorization: Bearer`로 보낸다. 토큰 파일은 kubelet이 교체하므로 요청마다 다시 읽는다.
 - Hub는 TokenReview API로 검증하고 아래를 모두 확인한다.
   1. 인증 성공, audience가 Hub 전용 값.
-  2. 사용자가 `system:serviceaccount:observer-system:agent`(메트릭·Probe·Heartbeat 경로) 또는 `system:serviceaccount:observer-net:collector`(흐름 데이터 경로). 경로와 계정이 맞지 않으면 거부.
+  2. 사용자가 `system:serviceaccount:observer-system:agent`(메트릭·Probe·Heartbeat 경로 `/v1/batches`) 또는 `system:serviceaccount:observer-net:collector`(흐름 데이터 경로, 예: `/v1/flows`). 경로와 계정이 맞지 않으면 거부.
   3. 검증 응답의 노드 이름이 배치의 `agent_id`와 같음. 응답에 노드 이름이 없으면 이 확인은 건너뛰고 그 사실을 기록한다(V3에서 유무 확인).
 - 검증 결과는 토큰 해시를 키로 캐시한다. 유효 시간은 5분(제안)과 토큰 만료 중 짧은 쪽이다.
 - 실패 처리
-  - 토큰 없음·검증 실패·계정 불일치: `401`·`403`. ADR-001 D1의 "알려진 입력 오류"가 아니라 인증 실패로 따로 센다. Agent는 배치를 버리지 않고 재시도한다(토큰 교체 직후의 일시 실패일 수 있음).
+  - 토큰 없음·검증 실패·계정 불일치: `401`·`403`. ADR-001 D1의 "알려진 입력 오류"가 아니라 인증 실패로 따로 센다. Agent는 배치를 버리지 않고, 토큰 파일을 다시 읽은 뒤 제한된 backoff로 재시도한다(토큰 교체 직후의 일시 실패일 수 있음). `400`·`413`·`415` 등 입력 오류는 ADR-001 D1대로 버린다. 이 예외는 ADR-001 변경 이력에 적었다. TASK-001 Agent 코드는 4xx를 모두 버리므로 다음 Task에서 고친다(검토 [23]).
   - TokenReview 호출 자체가 실패(API 서버 응답 없음): 캐시에 유효한 항목이 있으면 그것으로 통과, 없으면 `503`(재시도 가능). **검증 없이 받아들이지 않는다.**
-- Hub가 재시작·재배치되면 캐시가 비어 모든 Agent를 다시 검증한다. Hub 노드를 끄는 E5에서는 API 서버 한 대도 함께 꺼지므로 첫 수신이 늦어질 수 있다. 이 지연은 ADR-007 D5의 재시작 유예에 포함한다(V7).
+- Hub가 재시작·재배치되면 캐시가 비어 모든 Agent를 다시 검증한다. Hub 노드를 끄는 E5에서는 API 서버 한 대도 함께 꺼지므로 첫 수신이 늦어질 수 있다. 이 지연은 재시작 유예의 종료 조건(TokenReview 첫 성공 뒤 15초)과 인증 검증 불가 가드로 다룬다(ADR-005 D1, V7).
 - 전송은 클러스터 내부 HTTP다. 노드 트래픽을 볼 수 있는 주체는 토큰을 볼 수 있다. 토큰은 Hub 전용 audience이고 기본 1시간 안에 만료된다. TLS는 넣지 않는다(한계).
 - 조회 API·대시보드의 접근 제어는 ADR-009에서 정한다.
 
@@ -120,7 +121,8 @@
   - 주 Agent: 같은 Namespace의 Agent Pod(라벨 선택).
   - conntrack 수집기: hostNetwork라서 Pod 선택으로 잡히지 않는다. 출발 주소를 실측(V5)한 뒤 `ipBlock`으로 넣는다. 수집기 구현 전에는 규칙을 두지 않는다.
 - kubelet의 Readiness·Liveness Probe(노드에서 출발)가 정책에 막히는지는 구현에 따라 다르다(Playbook §8.3). 적용 뒤 Hub가 Ready를 유지하는지 확인한다(V6).
-- 대시보드·조회 포트의 허용 출발지는 접근 경로(ADR-009)가 정해지면 추가한다.
+- **조회 포트**(대시보드·조회 API·증거 번들, ADR-009 D5): `from` 없이 `ports`만 지정한 허용 규칙을 둔다. 출발지는 제한하지 않고 읽기 전용 토큰으로 보호한다. NodePort를 거친 트래픽은 출발 주소가 바뀔 수 있어(Playbook §8.3) `ipBlock`으로 좁히지 않는다.
+- `/healthz`·`/readyz`(kubelet Probe 대상)는 조회 포트에 둔다. 모든 출발지에 열린 포트라서 kubelet Probe가 정책에 막히지 않는다(V6 위험 축소).
 - `online-boutique`·`default`·`kube-system`에는 상시 정책을 두지 않는다. E4 주입 정책은 사람이 실험 중에만 적용한다.
 - **후퇴 조건**: 허용·차단 쌍 테스트(V4)에서 내장 컨트롤러가 동작하지 않거나, kubelet Probe가 막혀 해결이 번거로우면 정책을 빼고 D5 인증만으로 간다. 이 경우 Hub 포트가 클러스터 내부에 열려 있음을 한계로 적는다.
 
@@ -131,6 +133,9 @@
 - 실행 UID는 ADR-011 V14 재시험 결과로 정한다.
 
 ### D8. AI 계정: 읽기 전용 (사람 결정, Proposed 유지)
+
+**보류**: 이 ADR을 승인해도 D8은 Proposed로 남는다. 계정 생성은 D8을 따로 승인한 뒤에 한다(검토 [21]).
+
 
 - ServiceAccount `ai-diagnose`(`observer-system`). Playbook §7.2 Level 1 범위.
 
@@ -179,7 +184,7 @@
 | V1 | PSA | `observer-system`에 Agent·Hub 매니페스트 서버 dry-run. 같은 Namespace에 hostNetwork Pod dry-run | 앞은 통과, 뒤는 거부 | ⏳ |
 | V2 | RBAC | `kubectl auth can-i --list --as=system:serviceaccount:<ns>:<sa>` (hub·agent·collector) | D4 표와 같음 | ⏳ |
 | V3 | 토큰 검증 | 올바른 토큰 / audience가 다른 토큰 / 다른 계정 토큰 / 다른 노드 이름으로 전송 | 200 / 401 / 403 / 403. 검증 응답에 노드 이름이 있는지 기록 | ⏳ |
-| V4 | NetworkPolicy 쌍 테스트 | 허용 출발지(Agent Pod)와 차단 출발지(다른 Namespace의 임시 Pod)에서 Hub 수집 포트 접속 | 허용은 성공, 차단은 실패. 정책을 지우면 둘 다 성공 | ⏳ |
+| V4 | NetworkPolicy 쌍 테스트 | 허용 출발지(Agent Pod)와 차단 출발지(다른 Namespace의 임시 Pod)에서 Hub 수집 포트 접속. 같은 두 출발지에서 조회 포트 접속 | 수집 포트는 허용 성공·차단 실패, 조회 포트는 둘 다 성공. 정책을 지우면 모두 성공 | ⏳ |
 | V5 | 수집기 출발 주소 | hostNetwork 임시 Pod에서 Hub로 접속하고 Hub 쪽에서 본 출발 주소 기록(같은 노드·다른 노드) | 주소를 기록해 `ipBlock`에 반영 | ⏳ |
 | V6 | kubelet Probe | 정책 적용 뒤 Hub Pod 상태 | Ready 유지, 재시작 없음 | ⏳ |
 | V7 | Hub 재배치 직후 | E5-a(Hub 노드 정지) | 새 Hub의 첫 수신까지 걸린 시간과 그동안의 `503` 수를 기록 | ⏳ |
@@ -196,8 +201,9 @@
 5. D5: Pod 토큰 검증 (방식은 사람 결정 2026-11-17). 확인 항목, 캐시 5분, 실패 처리 (AI 제안, 사람 동의 2026-11-17)
 6. D6: Hub ingress만 제한 (사람 결정 2026-11-17). 후퇴 조건 (AI 제안, 사람 동의 2026-11-17)
 7. D7: 수집기 추가 통제 보류 (사람 결정 2026-11-17)
-8. D8: AI 읽기 계정 (사람 결정 2026-11-17, Proposed 유지). 조회 범위 표
+8. D8: AI 읽기 계정 (사람 결정 2026-11-17, Proposed 유지). 조회 범위 표 — **이번 승인 대상에서 제외(보류)**
 9. D9: 적용 주체
+10. D1·D5·D6 보완: Hub Service `clusterIP` 고정, 401·403 재시도 예외, 조회 포트 개방 규칙과 헬스 엔드포인트 위치 (검토 권고 채택 2026-11-20)
 
 ## 교차 검증 질문
 
@@ -218,3 +224,14 @@
 - 공유 토큰 방식의 실무 사례(Datadog Cluster Agent): https://docs.datadoghq.com/agent/cluster_agent/setup
 
 출처 확인 범위: kubernetes.io 문서 본문은 이 세션에서 직접 열지 못했고 검색 결과로 확인했다. PSA `baseline`의 금지 항목은 검색된 공식 문서 발췌로 확인했다. 노드 이름이 검증 응답에 실린다는 점은 PR 설명에 근거하며 이 클러스터에서 확인하지 않았다(V3).
+
+## 변경 이력
+
+| 날짜 | 변경 | 근거 |
+|---|---|---|
+| 2026-11-20 | D6: 조회 포트는 `ports`만 지정해 출발지 제한 없이 허용, `/healthz`·`/readyz`는 조회 포트. V4에 조회 포트 확인 추가 | Hub ingress 정책이 생기면 규칙 없는 조회 포트가 막힘(검토 [12]) |
+| 2026-11-20 | D5: 401·403은 토큰 재읽기 후 재시도, 입력 오류 4xx는 폐기. 재시작 지연은 ADR-005 D1 유예·가드로 | ADR-001 D1·TASK-001 코드는 4xx를 모두 폐기(검토 [23]). "재시작 유예에 포함"이 정의되지 않았음(검토 [2]) |
+| 2026-11-20 | D1: Hub Service `clusterIP` 고정 | CoreDNS 장애 시 전 노드 Unreachable 오탐, 환경변수는 다른 Namespace에 주입 안 됨(검토 [9]) |
+| 2026-11-20 | D8: 보류 표기 | 나머지 결정의 승인을 막지 않게 함(검토 [21]) |
+
+- 위 변경은 승인 전(`Proposed`)에 한 것이다. 검토 기록: [adr-review-2026-11-20.md](../architecture/adr-review-2026-11-20.md). 사람이 권고를 일괄 채택했다(2026-11-20).
