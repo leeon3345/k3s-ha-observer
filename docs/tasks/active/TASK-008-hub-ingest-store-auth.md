@@ -29,6 +29,7 @@ Hub가 v1 배치를 받아 1차 메모리 저장소(최근 15분)에 넣고, 엔
    - Heartbeat 표(K6): Agent별 마지막 수신 시각(`recv_time`), 현재 boot, 인증 실패 도착 수.
    - 메모리 상한(전체 64Mi 초기값). 메트릭 DB 저장은 3단계라 "DB 미저장" 표시는 만들지 않는다.
    - 읽기 함수: 시계열 구간 조회, Agent·대상별 최신 결과, Heartbeat 표 스냅샷. 잠금 구간 안에서 외부 호출을 하지 않는다(ADR-001 D1).
+   - **같은 샘플 중복 저장 방지** (2026-11-21, Human): Scope 1의 중복 검사는 `(agent_id, boot_id, seq)` 배치 단위라 이 경우를 못 걸러낸다. Agent의 메트릭 수집 주기와 배치 타이머는 둘 다 5초지만 따로 돌고, TASK-005의 `Latest()`는 꺼내도 값을 비우지 않으므로, 같은 샘플이 `seq`가 다른 두 배치에 실릴 수 있다. 시계열 `(agent_id, target, name)`에 추가할 때 **`observed_at`이 그 시계열의 마지막 값보다 새로울 때만** 넣고, 같거나 더 오래된 샘플은 버린다(응답 `excluded`에는 넣지 않는다).
 3. **Pod 토큰 인증** (ADR-008 D5, ADR-005 D1)
    - `Authorization: Bearer` → TokenReview(`authentication.k8s.io/v1`, audience `observer-hub`). API 서버 주소·CA·Hub 토큰은 TASK-007과 같은 방식.
    - 역할 분담: `auth`는 헤더의 토큰만 검증해 `Identity{ServiceAccount, NodeName}`을 돌려준다(본문을 보지 않는다). `collector`는 경로에 맞는 ServiceAccount(`observer-system:agent`)인지 보고, 본문을 디코딩한 직후 `NodeName != "" && NodeName != batch.AgentID`면 `403`을 돌려준다. 노드 이름이 응답에 없으면 건너뛰고 기록한다(ADR-008 V3).
@@ -58,6 +59,7 @@ Hub가 v1 배치를 받아 1차 메모리 저장소(최근 15분)에 넣고, 엔
 | AC4 | 검증 불가 상태가 TokenReview 실패 503에서만 갱신되고, 종료 중 503에서는 갱신되지 않는다 | 테스트 로그 |
 | AC5 | 토큰 원문이 로그·`/diag`·메모리 캐시 키에 없다(해시만) | 테스트 |
 | AC6 | CI 통과 | CI 링크 |
+| AC7 | 같은 시계열에 `observed_at`이 같거나 더 오래된 샘플이 `seq`가 다른 두 배치로 와도 한 번만 저장된다 | 테스트 로그 |
 
 ## Test Plan
 
