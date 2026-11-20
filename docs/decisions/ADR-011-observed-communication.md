@@ -3,7 +3,7 @@
 - Status: Proposed
 - Date: 2026-11-10
 - Deciders: Human (최종), AI (초안)
-- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-007](ADR-007-storage-durability.md) K7·D3 (Proposed), [ADR-010](ADR-010-go-build-image.md), [cluster-baseline.md](../baseline/cluster-baseline.md) §1, [adr-011-review-log.md](../architecture/adr-011-review-log.md), 후속 ADR-002(Probe)·ADR-004(K8s API)·ADR-008(Agent 권한)·ADR-009(Dashboard)
+- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-007](ADR-007-storage-durability.md) K7·D3 (Accepted), [ADR-010](ADR-010-go-build-image.md) (Accepted), [cluster-baseline.md](../baseline/cluster-baseline.md) §1, [adr-011-review-log.md](../architecture/adr-011-review-log.md), [ADR-002](ADR-002-probe-strategy.md) D1~D3 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D2·D3 (Accepted), [ADR-005](ADR-005-heartbeat-node-failure.md) D1 (Proposed), [ADR-008](ADR-008-permissions-isolation.md) D4~D6 (Proposed), [ADR-009](ADR-009-dashboard.md) D6 (Proposed)
 
 ## Context
 
@@ -54,11 +54,13 @@
   - 보완 순서: 누락이 V15에서 실제 문제로 확인되면 ① 덤프 주기를 줄이고(예: 5초), ② 그래도 부족하면 "시작 시 전체 덤프 → 이벤트 구독 → 주기적 전체 덤프로 보정" 혼합안을 검토한다. 혼합안은 덤프와 구독 시작 사이의 경합, 이벤트 중복·순서, 수신 버퍼 초과(`ENOBUFS`) 뒤 재동기화, 덤프·이벤트 병합 로직이 추가된다.
   - 이벤트 구독도 `NET_ADMIN`이 필요하므로 권한 위험은 줄지 않는다. 출발 노드 egress에서 막혀 확정되지 않은 연결은 이벤트도 생기지 않으므로 E4 사각지대도 그대로다.
 - 수집기는 원시 덤프를 그대로 보내지 않는다. 덤프마다 흐름 요약을 보낸다: 프로토콜, orig·reply tuple 전체, TCP 상태, status 플래그(`SEEN_REPLY`·`ASSURED`·`SRC_NAT`·`DST_NAT`), 남은 timeout, conntrack ID, 이번 덤프에서 처음 본 항목인지. Edge 집계와 노드 사이 병합은 Hub가 한다(D2). 노드에서 먼저 거를 범위(루프백·etcd 포트 등)는 V9 부하를 보고 TASK에서 정한다. ADR-001 D3 배치에 필드를 추가하는 방식이다(같은 스키마 버전 안에서 추가만 허용). Hub의 접수·저장 의미는 ADR-007 D3를 따른다(메모리 접수 `AcceptedVolatile`, DB는 비동기 저장).
+- **송신 경로와 상태는 주 Agent와 분리한다**(ADR-001 변경 이력). 수집기는 흐름 경로(예: `/v1/flows`)로 보내고, Hub는 수집기 상태(자체 `boot_id`·`seq`·중복 키·마지막 수신·"수집 중단")를 주 Agent 상태와 따로 둔다. 수집기 배치는 Heartbeat가 아니다(ADR-005 D1). 둘 다 노드 이름을 `agent_id`로 쓰므로 한 상태에 섞으면 boot 교체 규칙이 서로를 밀어낸다. 수집기 `boot_id`는 D2의 "수집기 실행 세대"로도 쓴다.
+- Hub 주소는 고정한 Hub Service `clusterIP`다(ADR-005 D1). Service 환경변수는 같은 Namespace에만 주입되어 `observer-net`에서는 쓸 수 없다.
 
 ### D2. Edge 생성 규칙 (L1·L3)
 
 - **방향**: conntrack orig tuple의 출발지(연결을 연 쪽) → 목적지. 이것이 호출 방향이다.
-- **매핑은 Hub가 한다**: Hub가 K8s API의 Pod·Service·EndpointSlice 캐시로 IP를 workload(Deployment)·Service로 바꾼다(조회 방식은 ADR-004). Agent에는 K8s API 권한을 주지 않는다.
+- **매핑은 Hub가 한다**: Hub가 K8s API의 Pod·Service·Node 캐시(ADR-004 D3, 5초 LIST. EndpointSlice는 조회하지 않음)로 IP를 workload(Deployment)·Service로 바꾼다. 주 Agent와 수집기에는 API 서버 조회 권한이 없다(ADR-004 D2).
 - **Service 경유 (실측 확인)**: 호출한 Pod가 있는 노드에서는 orig 목적지가 Service ClusterIP(10.43.x)로, reply 출발지가 DNAT 뒤 실제 백엔드로 보인다(실측: `10.42.0.27 → 10.43.0.1:443`, reply `192.168.64.11:6443`). 그래서 한 항목에서 `client → Service ClusterIP`(orig, 관측)와 실제 응답한 백엔드(reply, 관측)를 함께 얻는다. 화면의 Edge는 `호출 workload → 백엔드 workload`로 두고, 거친 Service는 Edge 속성(`via_service`)으로 붙인다. `Service → 백엔드`는 패킷이 따로 오간 구간이 아니라 DNAT 해석이므로, 따로 그리면 **파생**으로 표시한다.
 - **노드 사이 중복 (실측 확인)**: 다른 노드의 Pod를 호출하면 받는 쪽 노드에도 항목이 생기고, 거기서는 orig 목적지가 이미 DNAT된 Pod IP로 보인다(실측: 호출 쪽 master-2 `10.42.1.26:55644 → 10.43.74.79:7000`, 받는 쪽 master-1 `10.42.1.26:55644 → 10.42.0.26:7000`, 둘 다 reply 출발지 `10.42.0.26:7000`). 두 항목의 orig tuple이 다르므로 5-tuple로는 합칠 수 없다.
   - **기본 중복 제거 정책: 출발 노드 항목만 인정한다 (채택 권고, 전제 검증 대기 — V1·V12).** 연결마다 첫 번째로 지나는 노드의 항목 하나만 Edge 원천으로 쓰고, 다른 노드의 같은 연결 항목은 버린다. 노드 사이 tuple 일치에 기대는 병합이 필요 없어진다. 분류는 아래 순서로 하고, 앞 규칙에 걸리면 뒤 규칙은 보지 않는다.
@@ -71,6 +73,7 @@
     3. **그 밖**: 노드 IP·`10.42.N.1` 출발(인프라), 다른 노드 Pod 출발, `10.42.N.0` 출발 항목은 Edge 원천으로 쓰지 않는다.
   - **남는 위험**: 출발 노드에 항목이 없거나 그 노드의 수집기가 보고하지 않으면, 그 연결은 백엔드 노드 항목으로 대신 만들지 않으므로 **누락된다**. 오합산·중복을 줄이는 대신 일부 관측을 포기하는 선택이다. 보고서 한계에 적는다. Hub는 보고가 끊긴 노드의 수집기를 "수집 중단"으로 표시해, 그 노드에서 나가는 Edge의 `IDLE`(트래픽 없음)과 구분한다.
   - 이 정책의 전제는 "출발 노드에 항목이 반드시 생긴다"이다. 노드 사이 Pod 호출은 실측(DR-8)으로 확인했고, 같은 노드 Pod 호출은 V1, 외부 NodePort 진입과 Pod의 NodePort 호출은 V12로 확인한다.
+  - **개정 조건**: 수집기 구현 Task 첫 단계의 V1(같은 노드 호출)·V12 (c)(Pod의 NodePort 호출)에서 출발 노드에 항목이 생기지 않는 경로가 확인되면, 그 경로에 한해 후보 키(reply tuple) 병합으로 바꾸는 개정안을 올린다(ADR-003 D6·ADR-004 D5와 같은 방식).
   - **후보 키: `(프로토콜, reply 출발지 IP:port, reply 목적지 IP:port)`**. 출발 노드 규칙을 교차 확인하거나, 그 규칙이 실패할 때 노드 사이 병합에 쓴다. V12(2026-11-11)에서 **시험한 NodePort 사례 1건**은 두 노드의 reply tuple이 같았다(SNAT 때문에 출발지 포트도 `49001 → 49272`로 바뀌어, orig 쪽 값으로는 합칠 수 없음을 함께 보여 줌). Pod 간 경로는 호출 쪽 reply 목적지가 발췌에서 생략돼 아직 비교하지 못했다. 그래서 모든 경로에 대한 규칙으로는 확정하지 않고 후보로 둔다.
   - 이전 초안의 `(orig 출발지, reply 출발지)` 키는 SNAT이 있으면 깨진다. NodePort 진입은 받은 노드 항목의 orig 출발지가 외부 주소이고, 백엔드 노드 항목은 SNAT 뒤 주소(`10.42.0.0`)다.
   - **노드 안 연결 식별**: conntrack ID는 그 노드 커널 안에서만 의미가 있고, 항목이 사라진 뒤 다시 쓰일 수 있다(커널 구현 의존, V16에서 확인). 장기 전역 식별자로 쓰지 않는다. 연결 식별은 `(노드, 수집기 실행 세대, conntrack ID, orig·reply tuple 전체)`로 하고, 관측 시각(처음·마지막)을 함께 둔다. 수집기 실행 세대는 수집기가 시작할 때마다 바뀌는 값(시작 시각 등)이다.
@@ -78,7 +81,7 @@
 - **인프라 분리 (실측 반영)**: 다음 출발지는 "인프라"로 분리하고 기본 화면에서 숨긴다.
   - 노드 IP(예: `192.168.64.11`): API 서버, etcd 피어(2379·2380), kubelet(10250), hostNetwork Pod.
   - **각 노드 Pod 대역의 게이트웨이 주소(`10.42.N.1`, 노드 `cni0` 주소)**: 실측에서 kubelet Readiness Probe가 노드 IP가 아니라 이 주소로 나타났다(`10.42.0.1 → 10.42.0.25:8080` 등). 노드별 Pod CIDR은 Node 객체의 `spec.podCIDR`에서 얻는다.
-  - 주 Agent의 Probe(D3): 주 Agent가 일반 Pod면 Hub가 Agent Pod IP로 걸러낸다. hostNetwork면 출발지가 노드 IP이고, 같은 노드 Pod를 Probe할 때는 `10.42.N.1`로 보일 수 있으므로 위 두 규칙으로 걸러진다.
+  - 주 Agent의 Probe·업무 호출(D3, ADR-002): 주 Agent는 일반 Pod라서(ADR-003 D2) Hub가 Agent Pod IP로 걸러 "Observer 발"로 분리한다(D6).
 - **외부 진입 표시 (실측 발견)**: Mac에서 master-1 NodePort로 보낸 요청이 master-2의 frontend에 출발지 `10.42.0.0`으로 나타났다. NodePort 트래픽을 받은 노드가 출발지를 자기 flannel VXLAN 주소(Pod 대역의 `.0`)로 바꿔 보낸 것으로 본다(**해석, 미확인**: `ip -4 addr show flannel.1`로 확인). 출발 노드 정책에서는 외부 진입 Edge를 NodePort를 받은 노드의 항목(위 2번)으로 만들고, 백엔드 노드의 `10.42.N.0` 출발 항목은 그 연결의 중복이므로 **Edge로 만들지 않는다.** 이 해석(**V11 확인 전까지 가설**)은 인프라·진단 표시에만 쓴다. 외부 진입은 숨기지 않고 토폴로지의 진입점으로 보여 주는 것을 제안한다(AI 제안, 사람 미확정).
 - **활성 판정 (실측 반영)**: `ESTABLISHED` 항목의 남은 timeout은 패킷이 오갈 때마다 최대값으로 다시 설정된다(실측: 20초 사이 활발한 연결은 86,396 → 86,396으로 유지, 쉬는 연결은 86,395 → 86,375로 감소). 이 클러스터의 최대값은 커널 기본값(432,000초)이 아니라 **86,400초**였다. kube-proxy가 이 sysctl을 기본 24시간으로 설정하기 때문으로 보인다([kube-proxy `--conntrack-tcp-timeout-established`](https://kubernetes.io/docs/reference/command-line-tools-reference/kube-proxy/)). 그래서 수집기는 최대값을 고정하지 않고 시작할 때 `/proc/sys/net/netfilter/nf_conntrack_tcp_timeout_established`에서 읽는다. "최대값 − 남은 timeout ≤ 60초"이면 최근 활성으로 본다. 이 값은 "그 연결에서 최근 패킷이 오갔다"는 근사치일 뿐, 성공한 앱 요청의 증거가 아니다. TCP keepalive나 HTTP/2 PING도 timeout을 갱신할 수 있다(V13). 화면에는 "최근 활동"으로 표기하고 "요청 성공"으로 쓰지 않는다.
 - **동적 갱신 (L3)**: 정적 목록 없이 덤프마다 Edge를 만들고 갱신한다. 마지막 관측 후 10분이 지나면 `IDLE`, 연결 항목이 사라지면 `GONE`이다. 보존·상한은 ADR-007 K7(1차 메모리 최대 1,000개, 2차 DB 주기 저장)을 따른다. 화면의 노드(서비스)는 관측된 Edge에서 나온다. K8s 메타데이터에만 있는 서비스는 "메타데이터상 존재"로 구분해서 표시한다.
@@ -88,14 +91,14 @@
 | 출처 | 지표 | 표기 |
 |---|---|---|
 | 관측 (conntrack) | 주기별 **새 연결 수**(D2 노드 안 연결 식별 기준 처음 본 항목), **현재 연결 항목 수**(게이지, 따로 표시), **응답 없는 시도 수**(아래 규칙) | **"관측"** |
-| 능동 Probe | Edge 목적지(Service ClusterIP:port)로 TCP connect RTT, Timeout. gRPC·업무 요청 RTT가 아니다. gRPC Health·업무 호출은 ADR-002에서 정함 | **"능동 Probe"** (점선 등으로 구분) |
+| 능동 Probe | 대상 Service(ClusterIP:port)로 TCP connect RTT, Timeout(ADR-002 D1). Edge에는 호출자 노드 Agent의 값을 붙임. gRPC·업무 요청 RTT가 아니다 | **"능동 Probe"** (점선 등으로 구분) |
 
 - **`CLOSE` 상태는 오류 지표로 쓰지 않는다(실측 반영).** 정상적인 kubelet Probe 연결도 `CLOSE`로 끝났다(`10.42.0.1 → 10.42.0.29:50051 CLOSE` 등). 연결을 RST로 닫는 정상 클라이언트와 구분할 수 없으므로 참고 지표로만 남긴다.
 - **새 연결 수는 항목 수를 그대로 세지 않는다.** `TIME_WAIT` 항목은 최대 120초 동안 여러 10초 덤프에 반복해 나타난다. 같은 수집기 실행 세대에서 이전 덤프에 없던 연결 식별값(D2)만 새 연결로 센다. 수집기가 다시 시작한 뒤 첫 덤프는 기준선으로만 쓰고 새 연결로 세지 않으며, 재시작 구간을 데이터에 표시한다.
 - **응답 없는 시도는 한 번 보고 실패로 세지 않는다.** 같은 conntrack ID가 연속 두 덤프(10초 이상) 동안 `SYN_SENT`·`SEEN_REPLY` 없음으로 남거나, 응답 없이 사라지면 센다. 정상 연결 수립은 밀리초 단위다.
-- 능동 Probe는 **출발 Pod가 있는 노드의 주 Agent**가 보낸다(Probe에는 `NET_ADMIN`이 필요 없으므로 수집기에 두지 않는다). 출발지는 호출자 Pod의 netns가 아니다. 주 Agent가 일반 Pod면 Agent Pod netns, hostNetwork면 노드 netns다. 그래서 호출자의 경로·NetworkPolicy와 같지 않다. E4에서 Pod 간 호출은 막혔는데 Probe는 성공할 수 있다(또는 반대). 화면·보고서에서는 "Agent 발 TCP 연결 RTT"로 한정해 표기한다(ADR-002에서 정밀화).
-- Probe 대상은 발견된 Edge의 목적지 중 상위 50개(설정값)로 제한한다.
-- 화면 표현(색·굵기·라벨)은 ADR-009에서 정한다. 이 ADR은 데이터에 출처 필드(`observed` / `probe`)를 반드시 둔다는 것만 정한다.
+- 능동 Probe는 ADR-002 D3대로 **모든 주 Agent가 모든 대상 Service에** 보낸다(수집기는 Probe를 하지 않는다). Edge에는 그중 **호출자 Pod가 있는 노드의 Agent 값**을 붙인다(ADR-009 D6). 출발지는 호출자 Pod의 netns가 아니라 Agent Pod의 netns다(ADR-003 D2). 그래서 호출자의 경로·NetworkPolicy와 같지 않다. E4에서 Pod 간 호출은 막혔는데 Probe는 성공할 수 있다(또는 반대). 화면·보고서에서는 "Agent 발 TCP 연결 RTT"로 한정해 표기한다(ADR-002에서 정밀화).
+- Probe 대상은 Edge가 아니라 ADR-002 D2의 대상 목록(Service)이다. Edge가 늘어도 Probe 수는 늘지 않는다.
+- 화면 표현(색·굵기·라벨)은 ADR-009 D6에서 정했다. 이 ADR은 데이터에 출처 필드(`observed` / `probe`)를 반드시 둔다는 것만 정한다.
 
 ### D4. Go 라이브러리
 
@@ -109,7 +112,7 @@
 ### D5. 권한 (선택지 A 기준 최소화안, 최종 결정은 ADR-008)
 
 - **전용 conntrack 수집기 분리**: conntrack 수집만 별도 DaemonSet(전용 Namespace)으로 둔다. 주 Agent와 Hub에는 `hostNetwork`·`NET_ADMIN`을 주지 않는다. 과제 용어 Metrics Collector(Hub)와 헷갈리지 않도록 이 문서에서는 "conntrack 수집기"라고 부른다.
-- `hostNetwork`는 Pod 단위 설정이라 같은 Pod의 컨테이너 분리로는 나눌 수 없다. 주 Agent도 노드 권한(hostPath·hostPID 등)이 필요한지는 ADR-003에서 정한다. 필요하다면 분리의 효과는 Capability 분리 정도로 줄어든다.
+- `hostNetwork`는 Pod 단위 설정이라 같은 Pod의 컨테이너 분리로는 나눌 수 없다. 주 Agent는 hostPath·hostPID·hostNetwork가 필요 없다(ADR-003 D2).
 
 | 항목 | 값 | 이유·상태 |
 |---|---|---|
@@ -122,9 +125,9 @@
 | user namespace(`hostUsers: false`) | 적용 불가 | hostNetwork와 함께 쓰면 API 서버가 거부한다(알파 기능 게이트 제외). 써도 host netns에 대한 `NET_ADMIN`은 얻지 못한다 |
 | `readOnlyRootFilesystem` | `true` | `/proc/sys/net/netfilter/…` 읽기 가능 여부는 가정(V14) |
 | seccomp | `RuntimeDefault` | 일반 공격 면을 줄인다. netlink 메시지 내용은 구분하지 못하므로 conntrack을 읽기 전용으로 만들지는 못한다 |
-| 서비스 계정 토큰 | `automountServiceAccountToken: false`, RBAC 없음 | 수집기는 K8s API를 쓰지 않는다. Hub 인증에 토큰이 필요하면 Hub 전용 audience의 projected 토큰이나 Secret으로 따로 주고, SA에는 API 권한을 주지 않는다(ADR-001 Security, ADR-008) |
+| 서비스 계정 토큰 | `automountServiceAccountToken: false`, RBAC 없음 | 수집기는 K8s API를 쓰지 않는다. Hub 인증에는 Hub 전용 audience의 projected 토큰을 따로 주고(ADR-008 D4·D5), SA에는 API 권한을 주지 않는다 |
 | 배포 RBAC | 전용 Namespace의 Pod·DaemonSet 생성·수정은 관리자(사람)만. AI 계정은 읽기만 | 이 Namespace에 Pod를 만들 수 있으면 노드 네트워크 권한을 얻는 것과 같다(Playbook §6) |
-| Admission(Pod 명세 고정) | 선택. ValidatingAdmissionPolicy(K3s v1.36에서 사용 가능)로 이 Namespace의 허용 이미지·보안 필드를 고정 | 이 클러스터에서 Pod를 만들 수 있는 주체는 관리자뿐이라 추가 효과가 작다. 관리자 실수 방지용. ADR-008에서 채택 여부를 정한다 |
+| Admission(Pod 명세 고정) | 선택. ValidatingAdmissionPolicy(K3s v1.36에서 사용 가능)로 이 Namespace의 허용 이미지·보안 필드를 고정 | 이 클러스터에서 Pod를 만들 수 있는 주체는 관리자뿐이라 추가 효과가 작다. 관리자 실수 방지용. ADR-008 D7에서 보류 |
 | Hub로의 egress 제한 | 효과 낮음, 기본 제외 | hostNetwork Pod에는 NetworkPolicy가 적용되지 않는다. 노드 방화벽 규칙은 노드 변경(Level 4)이고, 침해된 수집기가 같은 host netns에서 `NET_ADMIN`으로 그 규칙을 지울 수 있다 |
 | 운영 시간 제한 | 선택 | 개발·실험·시연 동안만 배포하면 노출 시간이 준다. 꺼진 동안 토폴로지 Edge는 `IDLE`이 된다 |
 | 코드 경계 | 읽기 전용 래퍼(D4) | 실수 방지용 |
@@ -140,12 +143,12 @@
 
 부수 효과(ADR-002·008에 넘김)
 
-- 수집기가 hostNetwork이므로 수집기의 Hub 전송 출발지는 노드 IP다. hostNetwork Pod에는 NetworkPolicy가 적용되지 않는다(Playbook §8.3). Hub 수집 API를 NetworkPolicy로 제한할 때 이를 고려한다.
-- DaemonSet과 Namespace가 하나씩 늘어난다. 이미지는 같은 이미지에 command만 다르게 쓰는 방식을 ADR-010 범위에서 검토한다.
+- 수집기는 hostNetwork라서 Hub로 보내는 출발 주소가 노드 IP가 아닐 수 있다(이 클러스터의 호스트 출발 트래픽은 `10.42.N.1`·`10.42.N.0`으로 보였다, ADR-008 DR-1·V5). hostNetwork Pod에는 NetworkPolicy가 적용되지 않는다(Playbook §8.3). Hub ingress 규칙은 V5 실측 뒤 `ipBlock`으로 넣는다(ADR-008 D6).
+- DaemonSet과 Namespace가 하나씩 늘어난다. 실행 방식은 `cmd/agent`의 모드(`--mode=conntrack`)로 한다. 이미지·Dockerfile·바이너리 수(ADR-001 D2, ADR-010)는 그대로다. conntrack 코드는 `internal/conntrack` 패키지로 분리해, ADR-001이 서브커맨드 방식을 기각한 이유(코드 경계가 흐려짐)를 지킨다.
 
 ### D6. 의존성: 반복 가능한 실제 트래픽 — `curl` 스크립트 (사람 결정 2026-11-17)
 
-Edge는 실제 호출이 있어야 생긴다. 실측 때 Mac에서 NodePort(30349)로 홈·상품 화면을 `curl`로 요청하자 frontend → currency·recommendation·productcatalog·cart·ad 5개 Edge가 보였다. 결제 흐름의 Edge(frontend → checkout, checkout → payment·shipping·email 등)는 장바구니·주문 요청이 있어야 생긴다. 다음 중 하나를 사람이 정한다(이 ADR은 결정하지 않음).
+Edge는 실제 호출이 있어야 생긴다. 실측 때 Mac에서 NodePort(30349)로 홈·상품 화면을 `curl`로 요청하자 frontend → currency·recommendation·productcatalog·cart·ad 5개 Edge가 보였다. 결제 흐름의 Edge(frontend → checkout, checkout → payment·shipping·email 등)는 장바구니·주문 요청이 있어야 생긴다. 아래 후보 중 사람이 `curl` 스크립트를 골랐다(2026-11-17).
 
 | 후보 | 장점 | 단점 |
 |---|---|---|
@@ -169,14 +172,14 @@ Edge는 실제 호출이 있어야 생긴다. 실측 때 Mac에서 NodePort(3034
   - 이미 열린 장기 연결은 정책 적용 뒤에도 유지될 수 있다(Playbook §8.3).
 - 전용 conntrack 수집기에 노드 네트워크 권한이 생긴다(D5 잔여 위험). 주 Agent·Hub에는 생기지 않는다. ADR-008의 전제가 된다.
 - 선택지 B를 택하면 이 권한은 없어지지만, L3는 문구상 충족하지 못하고 L1·L2는 채점자 해석에 달린다(D0).
-- Hub가 K8s API의 Pod·Service·EndpointSlice·Node(`spec.podCIDR`)를 읽어야 한다. ADR-004의 전제가 된다.
+- Hub가 K8s API의 Pod·Service·Node(`spec.podCIDR`)를 읽는다(ADR-004 D3. EndpointSlice는 조회하지 않음).
 - 되돌리기 비용: 중간(수집기 권한·DaemonSet·Namespace 구성 변경).
 
 ## Security & Permission Impact
 
 - conntrack 수집기(전용 DaemonSet): `hostNetwork: true`, `NET_ADMIN`, 실행 UID는 **미결**(V14 재시험 후 결정, 잠정 후보 0). Online Boutique가 아닌 Observer에 생기는 권한이다. 노드 네트워크 설정을 바꿀 수 있는 권한이므로 D5 통제로 피해 범위를 줄이되, 제거되지 않는 위험은 D5 "잔여 위험"에 적는다.
 - 주 Agent·Hub: 노드 네트워크 권한 없음.
-- Hub: Pod·Service·EndpointSlice·Node `list`·`watch`. 최종 범위는 ADR-004·008에서 정한다.
+- Hub: `pods`·`services`·`nodes`의 `list`(ADR-004 D3, `watch` 없음). 최종 RBAC는 ADR-008 D4.
 - 수집기 전용 Namespace만 PSA `privileged` 레벨(사람, Level 3). 다른 Observer Namespace는 baseline 이상.
 - conntrack 데이터에는 IP·포트·상태만 있고 페이로드는 없다.
 - 실측에 쓴 `kubectl debug node`는 사람이 관리자 권한으로 실행했고, 세션 입력이 컨테이너 로그에 남는다. 확인이 끝나면 디버그 Pod를 지운다.
@@ -187,7 +190,7 @@ Edge는 실제 호출이 있어야 생긴다. 실측 때 Mac에서 NodePort(3034
 
 | # | 검증 | 방법 | 통과 기준 | 상태 |
 |---|---|---|---|---|
-| V1 | 같은 노드 Pod 간 트래픽이 host conntrack에 보임 | `sysctl net.bridge.bridge-nf-call-iptables`, 같은 노드 Pod 간 항목 조회 | `1`, 같은 노드 연결 항목이 보임 | ⏳ **미확인**. 전제만 확인: `1` (master-1). 2026-11-11 master-3 조회에서도 checkoutservice의 같은 노드 호출 흐름은 보이지 않음(주문 트래픽 없이 조회). 기준선 배치상 같은 노드 호출은 checkout(master-3) → productcatalog·shipping·email 경로뿐이라 주문 트래픽(D6)이 있어야 확인 가능. 재조회: 주문 요청 중 checkout Pod IP를 출발지로 필터링 |
+| V1 | 같은 노드 Pod 간 트래픽이 host conntrack에 보임 | `sysctl net.bridge.bridge-nf-call-iptables`, 같은 노드 Pod 간 항목 조회 | `1`, 같은 노드 연결 항목이 보임 | ⏳ **미확인**. 전제만 확인: `1` (master-1). 2026-11-11 master-3 조회에서도 checkoutservice의 같은 노드 호출 흐름은 보이지 않음(주문 트래픽 없이 조회). 이전 전 배치에서는 같은 노드 호출이 checkout(master-3) → productcatalog·shipping·email뿐이었다. 2026-11-17 이전 뒤 배치(cluster-baseline §2.1 갱신)에서는 master-1의 frontend → recommendation(상품 화면), checkout → email(주문)로 확인할 수 있다. 재조회: 주문 요청 중 checkout Pod IP를 출발지로 필터링 |
 | V2 | 앱 Pod 간 Edge가 보임 | 트래픽 발생(D6) 중 Pod 출발 항목 조회(인프라 출발지 제외). upstream 아키텍처([microservices-demo](https://github.com/GoogleCloudPlatform/microservices-demo))와 비교 | frontend → 백엔드 등 예상 Edge가 방향대로 보임. 재현율·정밀도 표 기록 | ✅ (부분) master-2에서 frontend(`10.42.1.26`) → currency·recommendation·productcatalog·cart·ad 5개, 방향 맞음. 결제 흐름 Edge는 트래픽이 없어 미확인. 재현율 표는 D6 트래픽 결정 후 |
 | V2b | 받는 쪽 노드의 표시 | 다른 노드 Pod를 부르는 연결을 양쪽 노드에서 조회 | 받는 쪽 orig dst가 Pod IP로 보임. D2 출발 노드 규칙으로 한 항목만 남음. 후보 키(reply tuple)로도 같은 연결로 판정됨(V12 기준) | ✅ (부분) master-1에서 같은 연결(sport 55644·49936·45870)이 orig dst = Pod IP로 보임. 출발 노드 규칙(orig 출발지 `10.42.1.26`은 master-2 대역)으로 master-1 항목은 제외됨. reply 출발지는 양쪽이 같았고, 호출 쪽 reply 목적지는 발췌에서 생략돼 후보 키 확인은 V12로 |
 | V3 | DNAT 전후 주소 | 호출 노드에서 `-d 10.43.0.0/16` 조회 | orig dst = ClusterIP, reply src = 실제 백엔드 | ✅ `10.42.0.27→10.43.0.1:443`, reply `192.168.64.11:6443` |
@@ -209,10 +212,10 @@ Edge는 실제 호출이 있어야 생긴다. 실측 때 Mac에서 NodePort(3034
 
 0. D0: 선택지 A(실제 통신 관측 유지) — **사람 결정 2026-11-17**
 1. D1: conntrack netlink 10초 주기 덤프를 L1·L3 원천으로 사용. 이벤트 구독은 조건부 보완(주기 단축 → 혼합안)
-2. D2: Edge 방향, Hub 매핑, 기본 중복 제거 정책 = 출발 노드 항목만 인정(Pod 출발 우선 → 외부 진입은 실제 NodePort·외부 출발지만, 채택 권고·V1·V12 전제 검증 대기), 누락 위험과 "수집 중단" 구분, 후보 키 `(프로토콜, reply tuple)`(V12 전 미확정), 노드 안 연결 식별 `(노드, 실행 세대, ID, tuple)`, Service는 `via_service` 속성(파생 표시), 인프라 분리(노드 IP·`10.42.N.1`), 외부 진입 분류(`10.42.N.0`, V11 전까지 가설), 활성 판정은 "최근 활동" 근사
-3. D3: L2는 "관측"과 "능동 Probe"를 출처 필드로 구분. `CLOSE`는 오류 지표로 쓰지 않음. 새 연결 수는 conntrack ID 기준, 응답 없는 시도는 연속 두 덤프 기준, Probe RTT는 "Agent 발 TCP 연결 RTT"로 한정
+2. D2: Edge 방향, Hub 매핑, 기본 중복 제거 정책 = 출발 노드 항목만 인정(Pod 출발 우선 → 외부 진입은 실제 NodePort·외부 출발지만, 채택 권고·V1·V12 전제 검증 대기), 누락 위험과 "수집 중단" 구분, 후보 키 `(프로토콜, reply tuple)`(V12 전 미확정), 노드 안 연결 식별 `(노드, 실행 세대, ID, tuple)`, Service는 `via_service` 속성(파생 표시), 인프라 분리(노드 IP·`10.42.N.1`), 외부 진입 분류(`10.42.N.0`, V11 전까지 가설), 활성 판정은 "최근 활동" 근사. 조건부 승인 시 D2 개정 조건 적용
+3. D3: L2는 "관측"과 "능동 Probe"를 출처 필드로 구분. `CLOSE`는 오류 지표로 쓰지 않음. 새 연결 수는 conntrack ID 기준, 응답 없는 시도는 연속 두 덤프 기준, Probe RTT는 "Agent 발 TCP 연결 RTT"로 한정, Edge에는 호출자 노드 Agent 값
 4. D4: `ti-mo/conntrack` 사용(대안 `vishvananda/netlink`) + 읽기 전용 래퍼
-5. D5: 전용 conntrack 수집기 분리, 최소화안과 잔여 위험을 ADR-008의 전제로 넘김 (트래픽 수단 D6은 `curl` 스크립트 — **사람 결정 2026-11-17**)
+5. D5: 전용 conntrack 수집기 분리, 최소화안과 잔여 위험을 ADR-008의 전제로 넘김. 송신 경로·상태 분리, 실행은 `cmd/agent --mode=conntrack`, Hub 주소 `clusterIP` (트래픽 수단 D6은 `curl` 스크립트 — **사람 결정 2026-11-17**)
 
 ## 교차 검증 질문
 
@@ -235,3 +238,15 @@ Edge는 실제 호출이 있어야 생긴다. 실측 때 Mac에서 NodePort(3034
 - Pod Security Standards: https://kubernetes.io/docs/concepts/security/pod-security-standards/
 - kubectl debug (node, profile): https://kubernetes.io/docs/reference/kubectl/generated/kubectl_debug/
 - Online Boutique: https://github.com/GoogleCloudPlatform/microservices-demo
+
+## 변경 이력
+
+| 날짜 | 변경 | 근거 |
+|---|---|---|
+| 2026-11-20 | D1: 수집기 송신 경로·상태를 주 Agent와 분리, Hub 주소 `clusterIP` | 같은 `agent_id`로 섞이면 Heartbeat와 boot 교체가 꼬임(검토 [1]·[9]) |
+| 2026-11-20 | D2: V1·V12 실패 시 개정 조건 | 조건부 승인 방식(검토 [22]) |
+| 2026-11-20 | D3: Probe 출발지·대상을 ADR-002 D3에 맞춤(상위 50개 규칙 삭제), Edge에는 호출자 노드 Agent 값 | ADR-002 D3(모든 Agent → 모든 대상)와 불일치(검토 [10]·[15]) |
+| 2026-11-20 | D5: 실행 방식 `cmd/agent --mode=conntrack`, 수집기 출발 주소 표기 정정 | "ADR-010 범위에서 검토"의 결론이 없었음(검토 [25]). ADR-008 DR-1과 불일치(검토 [15]) |
+| 2026-11-20 | Related·D2·D6·Consequences·Security·V1: ADR-004(EndpointSlice 미조회, `list`만)·ADR-003·ADR-007 상태와 사람 결정(D6)에 맞춰 표기 정리 | 검토 [15] |
+
+- 위 변경은 승인 전(`Proposed`)에 한 것이다. 검토 기록: [adr-review-2026-11-20.md](../architecture/adr-review-2026-11-20.md). 사람이 권고를 일괄 채택했다(2026-11-20).

@@ -183,6 +183,17 @@ flowchart LR
 3. Ring Buffer 용량을 설정값으로 두고 기본 12에서 시작, 실측 후 재검토.
 4. 별도 결정으로 남기는 것: Playbook §7.1 Namespace 정책, 반복 가능한 트래픽 발생 수단.
 
+## 변경 이력
+
+| 날짜 | 변경 | 근거 |
+|---|---|---|
+| 2026-11-20 | D1·D3 영구 거부(4xx)의 예외: 인증 실패 `401`·`403`은 입력 오류가 아니므로 Agent가 폐기하지 않고, 토큰 파일을 다시 읽은 뒤 제한된 backoff로 재시도한다. `400`·`413`·`415` 등 알려진 입력 오류는 그대로 폐기한다 | ADR-008 D5(Hub 인증)와 맞춤. 토큰 교체 순간의 배치 유실을 막는다(검토 [23]) |
+| 2026-11-20 | D3 DNS 대체 경로를 후보 (b) **Hub Service `clusterIP` 고정**으로 정한다. 주 Agent와 conntrack 수집기 모두 이 주소를 쓴다 | 후보 (a) Service 환경변수는 같은 Namespace에만 주입되어 `observer-net`의 수집기에 쓸 수 없다(검토 [9]). 세부는 ADR-005 D1 |
+| 2026-11-20 | D3의 식별·중복·순서·boot 공존 규칙은 **송신 경로별**(주 Agent 배치 / conntrack 수집기 흐름)로 따로 적용한다 | 수집기도 노드 이름을 `agent_id`로 쓰므로, 한 상태에 섞이면 Heartbeat와 boot 교체가 꼬인다(검토 [1]). 세부는 ADR-005 D1·ADR-011 D1 |
+
+- 상태(`Accepted (2026-11-10, Human)`)는 바꾸지 않는다. D1~D4의 방향은 그대로이고, 후속 ADR이 정한 예외와 이 ADR이 넘긴 선택을 기록한 것이다.
+- 검토 기록: [adr-review-2026-11-20.md](../architecture/adr-review-2026-11-20.md). 사람이 권고를 일괄 채택했다(2026-11-20).
+
 ## References
 
 - K3s HA Embedded etcd: https://docs.k3s.io/datastore/ha-embedded

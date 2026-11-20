@@ -32,10 +32,10 @@
 
 | 실험 | 주입 (사람, Level 3) | 1차 신호 | 보조 신호 | 설계상 난점 |
 |---|---|---|---|---|
-| E1 CPU Overload | 특정 서비스에 CPU 부하 | 컨테이너 CPU 사용량 / limit 비율 | 응답시간 증가, CPU throttling | 수집 경로별 해상도 차이 (kubelet Summary는 약 10~15초 갱신) |
+| E1 CPU Overload | 특정 서비스에 CPU 부하 | 컨테이너 CPU 사용량 / limit 비율 | 응답시간 증가, CPU throttling | 수집 경로별 해상도 차이 (kubelet Summary 갱신 간격: 기준선 관찰 약 6초 1회, 분포는 ADR-003 V4) |
 | E2 Service Failure | Pod 삭제 / 프로세스 kill | Probe 연속 실패 | restartCount 증가, Pod phase, Endpoint 제외 | 자동 재시작이 Probe 주기보다 빠르면 실패를 놓침 → restartCount 보조 필요 |
 | E3 Network Delay | `tc netem delay` | Probe RTT 증가 | 업무 호출 응답시간 증가 | 주입 위치(노드 NIC / Pod veth)에 따라 영향 범위가 다름. `sch_netem` 커널 모듈 유무 확인 필요 |
-| E4 Network Failure | 특정 서비스 간 연결 차단 | **미정 — 가장 어려운 실험** | 프론트엔드 업무 호출 오류 | Agent의 Probe는 출발지가 달라 "A→B 차단"을 보지 못한다. 장기 gRPC 연결은 정책 적용 후에도 유지될 수 있다(§8.3) |
+| E4 Network Failure | 특정 서비스 간 연결 차단 | 프론트엔드 업무 호출 실패 + 헬스 정상 → 의존 구간 의심(ADR-002 D6, ADR-006 D3) | 실제 연결 관측의 "응답 없는 시도"로 끊긴 구간 특정(ADR-011 D3) | Agent의 Probe는 출발지가 달라 "A→B 차단"을 보지 못한다. 장기 gRPC 연결은 정책 적용 후에도 유지될 수 있다(§8.3) |
 | E5 Node Failure | 노드 1대 중지·격리 | Heartbeat 미수신 | K8s Node Ready, 다른 노드에서 본 해당 노드 Pod Probe 실패 | 관측자(Collector)가 그 노드에 있으면 관측 불능. etcd Quorum 2/3 유지 |
 
 ### 1.4 해석이 필요한 항목 (사람 판단)
@@ -53,7 +53,7 @@
 |---|---|
 | 자원 | VM 3대 × 약 3GB, ARM64. 3대 모두 etcd server 노드로 추정(확인 필요). 관측 컴포넌트 예산 제안: Agent ≤ 64Mi/노드, 중앙 컴포넌트 ≤ 256Mi |
 | 일정 | 12/1 수업 전 마감, 약 3주. 시험·캡스톤과 겹침 → 기본 125점 우선, 보너스는 선택 |
-| 탐지 지연 목표 (제안, 승인 필요) | 서비스 DOWN ≤ 15s, 노드 Unreachable ≤ 20s, 통신 지연 WARN ≤ 15s, CPU 과부하 ≤ 30s |
+| 탐지 지연 목표 (사람 결정 2026-11-20) | 서비스 DOWN ≤ 15s, 노드 Unreachable ≤ 20s, 통신 지연 WARN ≤ 15s, CPU 과부하 ≤ 30s. 확정 시각 기준, 첫 이상 신호 시각 병기(ADR-006 Context) |
 | 오탐 억제 | 단발성 실패로 상태를 바꾸지 않는다 (연속 N회 규칙, 히스테리시스) |
 | 시간 | Agent 시각과 수신 시각을 함께 저장해 노드 간 시계 오차를 기록 (§9) |
 | 정책 | 대상 무수정(§2), 최소 권한(§7.7), `nodes/proxy` 금지, 장애 주입은 사람 |
@@ -107,3 +107,21 @@
 | 009 | Dashboard 구현 방식 | 006, 007 | Proposed (초안 작성됨. 직접 SVG, 5초 폴링, NodePort + 읽기 전용 토큰) |
 | 010 | 개발 언어(Go)·빌드·이미지 배포 | — | Accepted |
 | 011 | (보너스, 필수) 실제 통신 관측 — conntrack / socket diag 등 | 001 | Proposed (초안 작성됨. conntrack 주기 덤프, 실측 반영. D0 선택지 A·D6 `curl` 스크립트는 사람 결정 2026-11-17) |
+
+### 5.1 구현 순서 (사람 결정 2026-11-20, [검토](adr-review-2026-11-20.md) [19])
+
+결정을 바꾸지 않고 구현 순서만 정한다.
+
+1. 기본 125점 경로: 수집 → 핵심 판정 규칙(오류율 히스테리시스 포함) → 기본 대시보드 → Incident·K4 DB 저장 → E1~E5 실험
+2. 보너스 핵심: conntrack 수집기(ADR-011 D2 분류 규칙 0·1번, `cmd/agent --mode=conntrack`) + 토폴로지 SVG 탭. ADR-011 Context상 L1~L3는 필수 목표다
+3. 여유가 있으면: 메트릭 DB 비동기 저장(ADR-007 K1·K2), 기준선 학습·DB 저장(ADR-006 D4), 시계 점프 기록(ADR-005 D5), 외부 진입·NodePort Edge·후보 키(ADR-011 D2), AI 계정(ADR-008 D8), Admission(ADR-008 D7)
+
+다음 Task에 넣을 TASK-001 코드 수정 (검토에서 확인)
+
+- Agent: `401`·`403`은 버리지 않고 토큰 재읽기 후 재시도(ADR-001 변경 이력, ADR-008 D5, 검토 [23])
+- Hub 입력 검증: 미래 시각 상한 30초 → 1시간, `boot_started_at` 역전은 거부 대신 기록(ADR-005 D5, 검토 [24])
+- Hub 응답: `applied`/`stale_seq`/`stale_boot`, ADR-007 `AcceptedVolatile`/`Duplicate`, ADR-002 D5 대상 목록을 한 스키마로(검토 [27])
+- Agent 루프: 고정 주기, 대상 동시 Probe, 업무 호출이 배치 전송을 막지 않음(ADR-006 D1 전제, 검토 [4])
+- Hub 상태: 주 Agent와 수집기를 경로·상태로 분리할 자리(ADR-005 D1, 검토 [1])
+
+사람이 할 일: 외부 DB 제공자 선정(ADR-007 V-P, 검토 [18]), Hub Service `clusterIP` 값 선택(`kubectl get svc -A`로 미사용 주소 확인, 검토 [9]).

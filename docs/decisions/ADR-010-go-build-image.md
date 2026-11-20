@@ -28,7 +28,7 @@ ADR-001 D2는 `cmd/agent`·`cmd/hub` 두 바이너리와 단일 이미지를 정
 
 ## Decision
 
-권장안 (Proposed — 사람이 `Accepted`로 바꾸기 전에는 구현 근거로 쓰지 않는다)
+결정 (Accepted, 2026-11-10, Human)
 
 ### D1. Go 버전: 안정 지원 버전 패치 1.27.4로 고정
 
@@ -148,6 +148,7 @@ ADR-001 D2는 `cmd/agent`·`cmd/hub` 두 바이너리와 단일 이미지를 정
 |---|---|---|
 | 2026-11-11 | D1 빌드 툴체인 go1.27.3 → **go1.27.4** (빌더 이미지·Mac 로컬·Verification "Go 버전"). `go.mod`의 `go 1.27`은 그대로 | D1 "보안 패치가 나오면 빌더 이미지와 로컬 버전만 올린다". go1.27.4는 2026-11-10 보안 릴리스(Go 보안 사전 공지, `golang/go` 태그 `go1.27.4` = `7b2881024c95a11ddb86663a616340aa3a88b67f`). 첫 공개 이미지를 알려진 보안 수정이 빠진 툴체인으로 만들지 않기 위함(TASK-001 Q4) |
 | 2026-11-11 | Verification "이미지 플랫폼" 통과 기준을 "실행 가능한 플랫폼은 `linux/arm64` 하나, attestation manifest 제외"로 명확히 함 | buildx는 Push 시 기본으로 provenance attestation을 index에 붙인다. 원래 문구("`linux/arm64`만 있음")를 문자 그대로 읽으면 attestation을 끄라는 뜻이 되지만, 이 ADR의 의도는 amd64 등 다른 실행 플랫폼을 만들지 않는 것이다(D3) |
+| 2026-11-20 | Decision 첫 줄의 "권장안 (Proposed — …)" 표기를 승인 상태에 맞춤 | 표기 정리. 결정 내용은 바뀌지 않음(검토 [16], [adr-review-2026-11-20.md](../architecture/adr-review-2026-11-20.md)) |
 
 - 상태(`Accepted (2026-11-10, Human)`)는 바꾸지 않는다. 결정(D1~D5)의 내용은 그대로이고, D1이 정한 갱신 규칙을 적용한 것과 검증 문구 정리다.
 - "승인할 항목"과 "교차 검증 질문"의 `1.27.3`은 승인 당시 기록이므로 고치지 않는다.

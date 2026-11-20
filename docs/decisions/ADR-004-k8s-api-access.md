@@ -129,7 +129,7 @@ D2·D3·D4는 A로 바꿔도 그대로 둔다(동사에 `watch`가 추가될 뿐
 | # | 검증 | 방법 | 통과 기준 | 상태 |
 |---|---|---|---|---|
 | V1 | LIST 크기·시간 | 사람, Mac 터미널: `for r in pods services nodes; do kubectl get --raw "/api/v1/$r" \| wc -c; done`, `time kubectl get --raw /api/v1/pods > /dev/null` | 크기와 시간을 기록. 5초 주기에 무리가 없는지 판단 | ⏳ |
-| V2 | 권한 | Hub ServiceAccount로 `kubectl auth can-i --list --as=system:serviceaccount:<ns>:<sa>` | `pods`·`services`·`nodes`의 `list`만 있음 | ⏳ |
+| V2 | 권한 | Hub ServiceAccount로 `kubectl auth can-i --list --as=system:serviceaccount:<ns>:<sa>` | `pods`·`services`·`nodes`의 `list`와 `tokenreviews` `create`(ADR-008 D4)만 있음 | ⏳ |
 | V3 | 토큰 교체 | Hub를 1시간 넘게 실행 | 조회 `401` 0건 | ⏳ |
 | V4 | API 서버 1대 중단 | E5-a에서 Hub가 없는 노드를 정지(사람) | 조회 실패 구간과 회복 시각을 기록. "K8s 조회 지연" 이벤트가 남고, 회복 후 사라짐 | ⏳ |
 | V5 | 매핑 완전성 | Hub 진단 API의 Service·Pod 목록을 `kubectl get pods,svc -A -o wide`와 대조 | 불일치 0. selector 없는 Service 목록 기록 | ⏳ |
@@ -161,8 +161,9 @@ D2·D3·D4는 A로 바꿔도 그대로 둔다(동사에 `watch`가 추가될 뿐
 | 2026-11-17 | D3: `pods` 필드에 컨테이너별 `resources.requests`·`limits` 추가 | E1의 limit 대비 비율 계산(ADR-003 D4) |
 | 2026-11-17 | D3: `pods` 필드에 컨테이너별 `readinessProbe` 추가 | Probe 방식(gRPC·HTTP·TCP) 자동 결정(ADR-002 D2) |
 | 2026-11-17 | Security: "Hub ServiceAccount 권한"을 "이 ADR이 주는 권한"으로 한정 | Hub 수집 API 인증(ADR-008)에서 `tokenreviews` 권한이 추가될 수 있어, 이 문장이 Hub 권한 전체로 읽히지 않게 함 |
+| 2026-11-20 | V2 통과 기준에 `tokenreviews` `create` 추가 | ADR-008 D4가 Hub에 주는 권한과 맞춤(검토 [16]). 결정 내용은 바뀌지 않음 |
 
-위 변경은 승인 전(`Proposed`)에 한 것이다. 2026-11-17 사람이 `Accepted`로 승인했다.
+2026-11-17 행은 승인 전(`Proposed`)에 한 것이고, 2026-11-17 사람이 `Accepted`로 승인했다. 2026-11-20 행은 승인 뒤의 검증 문구 정리다. 검토 기록: [adr-review-2026-11-20.md](../architecture/adr-review-2026-11-20.md). 사람이 권고를 일괄 채택했다(2026-11-20).
 
 ## References
 
