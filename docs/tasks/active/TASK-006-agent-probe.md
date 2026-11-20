@@ -19,8 +19,9 @@ Hub가 준 대상 목록으로 ADR-002의 Probe를 한 바퀴 보내고 `[]wire.
 ### Scope
 
 1. **실행 방식** (ADR-006 D1 판정 전제, 2026-11-20 확정)
-   - **타이머는 TASK-002가 갖는다.** 이 패키지는 따로 타이머를 돌리지 않고, 한 바퀴를 실행하는 함수를 제공한다: `Round(ctx context.Context, targets []wire.ProbeTarget) []wire.ProbeResult`. 대상은 **동시에** 보내므로 연결·헬스 제한 시간(2초) 안에 끝난다. 시작 오프셋도 TASK-002가 준다.
-   - **업무 호출은 따로 돈다.** 자체 goroutine에서 5초 간격, 제한 시간 4초, 직전 호출이 안 끝났으면 건너뛴다. 대상은 `func() (string, []wire.ProbeTarget)`(TASK-002의 `Targets`)로 받는다. 결과는 보관했다가 `TakeBusiness() []wire.ProbeResult`로 내준다(가져가면 비움). `Round`를 막지 않는다.
+   - **타이머는 TASK-002가 갖는다.** 이 패키지는 따로 타이머를 돌리지 않고, 한 바퀴를 실행하는 함수를 제공한다: `Round(ctx context.Context, targets []wire.Target) []wire.ProbeResult`. 대상은 **동시에** 보내므로 연결·헬스 제한 시간(2초) 안에 끝난다. 시작 오프셋도 TASK-002가 준다.
+   - **`ctx`가 끝나면 `Round`는 곧바로 반환한다.** TASK-002가 한 바퀴에 상한(`DefaultRoundTimeout`, 3초)을 걸어 `ctx`로 넘긴다. `ctx`를 무시하고 매달려 있으면 배치 루프가 멈춰 Heartbeat가 끊기고, Hub가 그 노드를 Unreachable로 판정한다(ADR-005 D1). 즉 Probe 버그가 노드 장애 오탐이 된다. 그때까지 모은 결과를 그대로 돌려주면 된다.
+   - **업무 호출은 따로 돈다.** 자체 goroutine에서 5초 간격, 제한 시간 4초, 직전 호출이 안 끝났으면 건너뛴다. 대상은 `func() (string, []wire.Target)`(TASK-002의 `Targets`)로 받는다. 결과는 보관했다가 `TakeBusiness() []wire.ProbeResult`로 내준다(가져가면 비움). `Round`를 막지 않는다.
 2. **Probe 종류** (ADR-002 D1)
    - 연결: TCP 연결 시간(RTT), 실패 종류(`refused`·`timeout`·`reset`). 매번 새 연결을 쓴다.
    - 헬스: **같은 연결에서** gRPC Health Check 또는 HTTP(readinessProbe와 같은 경로·헤더). 연결 시간과 응답 완료 시간을 따로 잰다. 연결·헬스 제한 시간 2초.
@@ -47,6 +48,7 @@ Hub가 준 대상 목록으로 ADR-002의 Probe를 한 바퀴 보내고 `[]wire.
 | AC3 | `httptest`(cleartext HTTP/2)로 만든 gRPC Health 서버에서 `SERVING`·`NOT_SERVING`·응답 지연을 구분한다. 연결 거부·리셋·timeout이 각 `outcome`으로 분류된다 | 테스트 로그 |
 | AC4 | (사람, TASK-012 전에도 가능) 클러스터에서 Online Boutique gRPC 서비스 1개에 대해 `SERVING`을 받는다 — ADR-002 V1 | 실행 출력 |
 | AC5 | (사람) 대상 프로세스 `SIGSTOP` 시 연결 성공 + 헬스 timeout으로 기록된다 — ADR-002 V4 | 실행 출력 |
+| AC7 | `ctx`를 취소하면 `Round`가 곧바로 반환하고, 그때까지 모은 결과를 돌려준다(TASK-002가 거는 한 바퀴 상한의 전제) | 테스트 로그 |
 | AC6 | `go test -race`·CI 통과 | CI 링크 |
 
 ## Test Plan

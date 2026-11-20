@@ -16,7 +16,7 @@
 | TASK-009 | 탐지 엔진 — Heartbeat·노드, 서비스·자원 판정, Incident | APPROVED (2026-11-21, Human) | ADR-005, ADR-006, ADR-007 | [active/TASK-009-detection-engine.md](active/TASK-009-detection-engine.md) |
 | TASK-010 | Dashboard — 조회 API, 읽기 전용 토큰, 직접 그린 SVG 화면 | APPROVED (2026-11-21, Human) | ADR-009, ADR-007, ADR-001 | [active/TASK-010-dashboard.md](active/TASK-010-dashboard.md) |
 | TASK-011 | 배포 매니페스트와 적용·검증 스크립트 | DONE (2026-11-21, Human) | ADR-008, ADR-001, ADR-005, ADR-009, ADR-010 | [completed/TASK-011-deploy-manifests.md](completed/TASK-011-deploy-manifests.md) |
-| TASK-012 | 통합 — `main` 연결, 리스너 분리(헬스 무인증·`/diag` 토큰), Incident·K4 DB 저장·재시작 복구. 메트릭 DB 저장은 3단계 (예약, 문서 미작성) | — | ADR-001, ADR-007 | — |
+| TASK-012 | 통합 — `main` 연결, 리스너 분리(헬스 무인증·`/diag` 토큰), Incident·K4 DB 저장·재시작 복구. **Agent의 `MaxBodyBytes`는 Hub와 같은 `OBSERVER_MAX_BODY_BYTES`에서 읽는다**(어긋나면 Agent는 줄여 보냈다고 보는데 Hub가 `413`으로 버린다). 메트릭 DB 저장은 3단계 (예약, 문서 미작성) | — | ADR-001, ADR-007 | — |
 | TASK-013 | E1~E5·E5-H 실험 절차서와 기록 스크립트 (예약, 문서 미작성) | — | ADR-005, ADR-006 | — |
 | TASK-014 | conntrack 수집기와 토폴로지 탭 (보너스, 예약, 문서 미작성) | — | ADR-011, ADR-009 | — |
 
