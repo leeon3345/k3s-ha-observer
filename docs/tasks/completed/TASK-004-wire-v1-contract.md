@@ -1,6 +1,6 @@
 # TASK-004: wire v1 계약 — 메트릭·Probe 페이로드, 응답 통일, 시각 검증 완화
 
-- Status: APPROVED (2026-11-21, Human)
+- Status: DONE (2026-11-21, Human)
 - Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D3 (Accepted), [ADR-002](../../decisions/ADR-002-probe-strategy.md) D1·D2·D5 (Accepted), [ADR-003](../../decisions/ADR-003-metrics-collection-path.md) D1·D3·D5 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D3-1 (Accepted), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D5 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/004-wire-v1-contract`
@@ -167,3 +167,8 @@
 
 - `OBSERVER_MAX_BODY_BYTES` 기본값 64KiB는 그대로다. 메트릭 1,000개 배치는 이 상한을 넘으므로, 상한·배치 크기·`dropped_metrics` 채우기를 함께 정하는 TASK-002에서 다룬다. 이 Task는 개수 상한만 정의한다.
 - 대상 목록(`Target`)에는 검증 함수를 두지 않았다. Hub가 Kubernetes API에서 만들어 Agent가 연 연결로 돌려주는 값이다. 필요하면 TASK-006에서 추가한다.
+
+## Evidence
+
+구현 PR: [#41](https://github.com/leeon3345/k3s-ha-observer/pull/41) (머지 `cdad71c`). head 커밋 `e2551ef`의 CI check run(`verify`, `fuzz` 2개)은 모두 `success`였다.
+변경 내용은 위 "구현 결과"에 있다. 사람이 결과를 검토하고 DONE을 결정했다(2026-11-21, Human).

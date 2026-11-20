@@ -1,6 +1,6 @@
 # TASK-007: Hub K8s 조회와 Probe 대상 목록
 
-- Status: DRAFT
+- Status: APPROVED (2026-11-21, Human)
 - Related ADR: [ADR-004](../../decisions/ADR-004-k8s-api-access.md) D1~D5 (Accepted), [ADR-002](../../decisions/ADR-002-probe-strategy.md) D2·D5 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/007-hub-k8s-targets`

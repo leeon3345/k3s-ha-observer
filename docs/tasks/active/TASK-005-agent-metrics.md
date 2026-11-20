@@ -1,6 +1,6 @@
 # TASK-005: Agent 메트릭 수집 — kubelet Summary, `/proc`, 디스크
 
-- Status: DRAFT
+- Status: APPROVED (2026-11-21, Human)
 - Related ADR: [ADR-003](../../decisions/ADR-003-metrics-collection-path.md) D1~D6 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) TLS 메모 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/005-agent-metrics`
