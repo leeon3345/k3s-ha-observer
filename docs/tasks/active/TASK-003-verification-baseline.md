@@ -133,6 +133,72 @@ AI의 자체 보고와 무관하게 기계가 판정하는 검사를 저장소�
 - 퍼징 대상별 실행 명령·소요 시간·결과
 - 변경 파일 목록과 Diff
 
+## Evidence
+
+구현 PR #37 (`a30ee30`, 2026-11-20 머지 커밋 `775323f`) 기준 검증 기록이다.
+
+### 1. CI 실행 결과 (AC1)
+
+- **PR #37 (`a30ee30`)**: [run 44748362567 / job 136329458440](https://github.com/leeon3345/k3s-ha-observer/actions/runs/44748362567/job/136329458440) — `verify` `success`
+  - 단계별 결과: `gofmt` `success`, `go vet` `success`, `go vet (linux/arm64)` `success`, `staticcheck` `success`, `go test -race` `success`, `Cross build (linux/arm64)` `success`
+- **`main` 머지 후 (`775323f`)**: [run 44748759658 / job 136330822977](https://github.com/leeon3345/k3s-ha-observer/actions/runs/44748759658/job/136330822977) — `verify` `success`
+- **staticcheck 고정 버전 (Q2)**: `honnef.co/go/tools/cmd/staticcheck@2026.2.2` (`staticcheck 2026.2.2 (0.8.2)`). 릴리스 노트의 Go 1.27 export data 지원을 확인하고 로컬 Mac(`go1.27.4`)과 CI 양쪽에서 `exit 0`으로 통과해 단계 제외 없이 포함했다.
+- **로컬 Mac 검증 (`go1.27.4 darwin/arm64`, `GOTOOLCHAIN=local`)**: `gofmt -l .`, `go vet ./...`, `GOOS=linux GOARCH=arm64 go vet ./...`, `staticcheck ./...`, `go test -race -count=1 ./...` (테스트 있는 8개 패키지 모두 `ok`, `internal/buildinfo`는 `[no test files]`), `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build ./...` 모두 종료 코드 0.
+
+### 2. 패키지 경계 테스트 통과 및 임시 위반 실패 출력 (AC2)
+
+- **통과**: CI `go test -race` 및 로컬 Mac에서 `ok  github.com/leeon3345/k3s-ha-observer/internal/archtest` 통과.
+- **임시 위반 실패 출력**: 로컬 Mac에서 `internal/agent/zz_ac2_violation.go`에 `import _ "github.com/leeon3345/k3s-ha-observer/internal/collector"`를 임시 추가해 `go test -count=1 ./internal/archtest` 실행 후 파일 삭제(커밋하지 않음):
+
+```text
+--- FAIL: TestPackageBoundaries (0.00s)
+    boundary_test.go:114: forbidden import: internal/agent imports internal/collector
+          file: internal/agent/zz_ac2_violation.go:3
+          allowed module-internal imports for internal/agent: internal/wire
+FAIL
+FAIL	github.com/leeon3345/k3s-ha-observer/internal/archtest	0.259s
+FAIL
+```
+
+(종료 코드 1)
+
+### 3. `go list -deps ./cmd/agent` 출력 (AC3)
+
+로컬 Mac 및 `fuzz.yml` CI 로그 양쪽에서 `cmd/agent`의 모듈 내부 의존 패키지는 아래 6개뿐이며 `internal/collector`가 없음을 확인했다.
+
+```text
+github.com/leeon3345/k3s-ha-observer/internal/wire
+github.com/leeon3345/k3s-ha-observer/internal/agent
+github.com/leeon3345/k3s-ha-observer/internal/buildinfo
+github.com/leeon3345/k3s-ha-observer/internal/config
+github.com/leeon3345/k3s-ha-observer/internal/diag
+github.com/leeon3345/k3s-ha-observer/cmd/agent
+```
+
+### 4. 경로·`result` JSON 불변 및 기존 테스트 통과 (AC4)
+
+- `wire.Path`(`"/v1/batches"`), `wire.Result`, `wire.ResultApplied` (`"applied"`), `wire.ResultStaleSeq` (`"stale_seq"`), `wire.ResultStaleBoot` (`"stale_boot"`)는 값 변경 없이 `collector`에서 `wire`로 이동했다.
+- 오류 코드 상수(`collector.ErrShuttingDown` 등)는 `cmd`·`internal` 검색 결과 Agent가 해석하지 않음을 확인해 `collector`에 유지했다.
+- `agent`·`collector`·`cmd/*` 테스트는 import 경로와 `wire.*` 참조만 바꾸고 `-race`로 통과했다.
+
+### 5. 퍼징 및 `fuzz.yml` REST dispatch 결과 (AC5·AC7)
+
+PR 브랜치(`task/003-verification-baseline`) ref로 `workflow_dispatch`를 시도했을 때 기본 브랜치에 워크플로 파일이 없어 HTTP 404가 반환됐고, PR #37 머지 직후 `ref=main`으로 REST dispatch 2회를 실행해 통과했다.
+
+| 대상 | 환경 | 명령 / 실행 링크 | 결과 |
+|---|---|---|---|
+| `FuzzBatchDecodeValidate` (`./internal/wire`) | 로컬 Mac | `go test ./internal/wire -run='^$' -fuzz=FuzzBatchDecodeValidate -fuzztime=60s` | `execs: 8274759 (138208/sec), new interesting: 545 (total: 561)`, `PASS`, `60.401s` (exit 0) |
+| `FuzzBatchDecodeValidate` (`./internal/wire`) | CI `fuzz.yml` | [run 44748782346 / job 136330909409](https://github.com/leeon3345/k3s-ha-observer/actions/runs/44748782346/job/136330909409) | `execs: 1345728 (19927/sec), new interesting: 376 (total: 392)`, `PASS`, `60.788s` (`success`) |
+| `FuzzCollectorPost` (`./internal/collector`) | 로컬 Mac | `go test ./internal/collector -run='^$' -fuzz=FuzzCollectorPost -fuzztime=60s` | `execs: 1717978 (10072/sec), new interesting: 302 (total: 309)`, `PASS`, `61.485s` (exit 0) |
+| `FuzzCollectorPost` (`./internal/collector`) | CI `fuzz.yml` | [run 44748786392 / job 136330922846](https://github.com/leeon3345/k3s-ha-observer/actions/runs/44748786392/job/136330922846) | `execs: 680312 (7428/sec), new interesting: 205 (total: 212)`, `PASS`, `61.018s` (`success`) |
+
+### 6. 변경 파일과 구현 시 세부 조정
+
+- 변경 파일(13개, `+733 / -84`, 커밋 `a30ee30`): `.github/workflows/ci.yml`, `.github/workflows/fuzz.yml`, `internal/archtest/boundary_test.go`, `internal/wire/wire.go`, `internal/wire/fuzz_test.go`, `internal/collector/collector.go`, `internal/collector/collector_test.go`, `internal/collector/fuzz_test.go`, `internal/agent/agent.go`, `internal/agent/agent_test.go`, `cmd/agent/main_test.go`, `cmd/hub/main.go`, `cmd/hub/main_test.go` (Diff 보관: `Claude outputs/task-003-ci-boundary-fuzz-wire-move.diff`).
+- 세부 조정 2건:
+  1. Q3("공식 Action 2개만")을 우선해 `fuzz.yml`에서 `actions/upload-artifact`를 쓰지 않고 `if: failure()` 단계에서 `testdata/fuzz/` 입력을 로그로 출력하도록 구현했다.
+  2. 선택 대상인 `FuzzCollectorPost`(`./internal/collector`)도 실행할 수 있도록 `fuzz.yml`에 `package` 입력(기본값 `./internal/wire`)을 추가했다.
+
 ## Security Considerations
 
 - 워크플로는 읽기 권한만 갖고 Secret을 쓰지 않는다. 포크 PR에 권한이 넘어가는 `pull_request_target`을 쓰지 않는다.
