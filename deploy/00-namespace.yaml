@@ -1,0 +1,17 @@
+# Namespace and Pod Security Admission for the observer workloads
+# (TASK-011 Scope 1, ADR-008 D1 and D3).
+#
+# `observer-net` (conntrack collector) is TASK-014 and is not created here.
+# Labelling the emptied `default` Namespace with `baseline` is a separate
+# decision for the operator: scripts/default-ns-psa.sh.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observer-system
+  labels:
+    app.kubernetes.io/part-of: k3s-ha-observer
+    # Hub and the main Agent run non-root, without added capabilities and
+    # without hostPath (ADR-003, ADR-010), so `restricted` is enforceable.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

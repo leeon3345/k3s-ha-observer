@@ -1,0 +1,53 @@
+# Hub Services (TASK-011 Scope 4).
+#
+# Two ports, two Services, because the protections differ (ADR-009 D5):
+#   - ingest  8080: Pod token verification + NetworkPolicy source restriction
+#   - query   8090: read-only token, reachable from anywhere
+#
+# Applied before the Deployment so that both fixed addresses are taken by us
+# or the apply stops.
+apiVersion: v1
+kind: Service
+metadata:
+  name: observer-hub
+  namespace: observer-system
+  labels:
+    app.kubernetes.io/name: observer
+    app.kubernetes.io/component: hub
+    app.kubernetes.io/part-of: k3s-ha-observer
+spec:
+  type: ClusterIP
+  # Fixed so the Agent and the conntrack collector reach the Hub without DNS:
+  # a CoreDNS outage (single replica) must not look like every node being
+  # unreachable (ADR-005 D1). Inside the static allocation range of
+  # 10.43.0.0/16, where automatic assignment does not start.
+  clusterIP: 10.43.0.50
+  selector:
+    app.kubernetes.io/name: observer
+    app.kubernetes.io/component: hub
+  ports:
+    - name: ingest
+      port: 8080
+      targetPort: ingest
+      protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: observer-hub-query
+  namespace: observer-system
+  labels:
+    app.kubernetes.io/name: observer
+    app.kubernetes.io/component: hub
+    app.kubernetes.io/part-of: k3s-ha-observer
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: observer
+    app.kubernetes.io/component: hub
+  ports:
+    - name: query
+      port: 8090
+      targetPort: query
+      nodePort: 30080
+      protocol: TCP

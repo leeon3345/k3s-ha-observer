@@ -1,0 +1,94 @@
+# ServiceAccounts and the only cluster-scoped permissions the observer gets
+# (TASK-011 Scope 2, ADR-008 D4).
+#
+# Nothing beyond the two roles below: no `nodes/proxy`, no Secret reads, no
+# write verbs other than `tokenreviews create` (which only answers "whose
+# token is this?").
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hub
+  namespace: observer-system
+  labels:
+    app.kubernetes.io/name: observer
+    app.kubernetes.io/component: hub
+    app.kubernetes.io/part-of: k3s-ha-observer
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agent
+  namespace: observer-system
+  labels:
+    app.kubernetes.io/name: observer
+    app.kubernetes.io/component: agent
+    app.kubernetes.io/part-of: k3s-ha-observer
+---
+# Hub: Pod/Service/Node listing for the probe target list (ADR-004 D3) and
+# TokenReview for ingest authentication (ADR-008 D5).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: observer-hub
+  labels:
+    app.kubernetes.io/name: observer
+    app.kubernetes.io/component: hub
+    app.kubernetes.io/part-of: k3s-ha-observer
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "services", "nodes"]
+    verbs: ["list"]
+  - apiGroups: ["authentication.k8s.io"]
+    resources: ["tokenreviews"]
+    verbs: ["create"]
+---
+# Agent: the permission the kubelet checks when the Agent calls its own
+# node's kubelet directly at https://<status.hostIP>:10250/stats/summary
+# with its ServiceAccount token. `nodes/proxy` is deliberately not granted
+# (ADR-003 D2).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: observer-agent
+  labels:
+    app.kubernetes.io/name: observer
+    app.kubernetes.io/component: agent
+    app.kubernetes.io/part-of: k3s-ha-observer
+rules:
+  - apiGroups: [""]
+    resources: ["nodes/stats"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: observer-hub
+  labels:
+    app.kubernetes.io/name: observer
+    app.kubernetes.io/component: hub
+    app.kubernetes.io/part-of: k3s-ha-observer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: observer-hub
+subjects:
+  - kind: ServiceAccount
+    name: hub
+    namespace: observer-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: observer-agent
+  labels:
+    app.kubernetes.io/name: observer
+    app.kubernetes.io/component: agent
+    app.kubernetes.io/part-of: k3s-ha-observer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: observer-agent
+subjects:
+  - kind: ServiceAccount
+    name: agent
+    namespace: observer-system
