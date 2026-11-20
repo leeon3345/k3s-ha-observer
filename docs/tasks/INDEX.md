@@ -16,7 +16,7 @@
 | TASK-009 | 탐지 엔진 — Heartbeat·노드, 서비스·자원 판정, Incident | DRAFT | ADR-005, ADR-006, ADR-007 | [active/TASK-009-detection-engine.md](active/TASK-009-detection-engine.md) |
 | TASK-010 | Dashboard — 조회 API, 읽기 전용 토큰, 직접 그린 SVG 화면 | DRAFT | ADR-009, ADR-007, ADR-001 | [active/TASK-010-dashboard.md](active/TASK-010-dashboard.md) |
 | TASK-011 | 배포 매니페스트와 적용·검증 스크립트 | DRAFT | ADR-008, ADR-001, ADR-005, ADR-009, ADR-010 | [active/TASK-011-deploy-manifests.md](active/TASK-011-deploy-manifests.md) |
-| TASK-012 | 통합 — `main` 연결, 리스너 분리, DB 영속(Incident·K4)·재시작 복구 (예약, 문서 미작성) | — | ADR-001, ADR-007 | — |
+| TASK-012 | 통합 — `main` 연결, 리스너 분리(헬스 무인증·`/diag` 토큰), Incident·K4 DB 저장·재시작 복구. 메트릭 DB 저장은 3단계 (예약, 문서 미작성) | — | ADR-001, ADR-007 | — |
 | TASK-013 | E1~E5·E5-H 실험 절차서와 기록 스크립트 (예약, 문서 미작성) | — | ADR-005, ADR-006 | — |
 | TASK-014 | conntrack 수집기와 토폴로지 탭 (보너스, 예약, 문서 미작성) | — | ADR-011, ADR-009 | — |
 
@@ -39,8 +39,9 @@ ADR 승인이 필요한 Task: 009 ← ADR-005·006, 008(인증 부분)·011 ← 
 1. **TASK-003을 먼저 머지한다.** 이후 모든 PR은 CI가 판정한다. 머지 전에 Claude가 REST API로 head 커밋의 check run이 모두 `success`인지 확인한다(TASK-003 Q4).
 2. **TASK-004로 wire 계약을 고정한다.** 묶음 2에서 wire를 바꿔야 하면 그 Task 안에서 고치지 않고 wire만 바꾸는 별도 PR로 낸다.
 3. **각 Task는 자기 패키지와 테스트만 바꾼다.** `cmd/agent`·`cmd/hub`의 `main.go`는 컴파일 유지를 위한 최소 수정만 하고, 기능 연결은 TASK-012에서 한다.
-4. **새 패키지를 만드는 Task는 TASK-003 경계 테스트 표에 자기 줄을 추가한다.** Agent 쪽(`metrics`·`probe`)은 Hub 쪽(`collector`·`store`·`auth`·`k8s`·`targets`·`engine`·`api`)을 import하지 않는다.
-5. 브랜치는 `main`에서 따고, 먼저 머지된 Task가 있으면 rebase한 뒤 PR을 낸다.
+4. **경계 테스트 표는 TASK-003이 묶음 2 패키지까지 미리 적는다.** 묶음 2 Task는 `boundary_test.go`를 건드리지 않는다. 표에 없는 패키지가 필요하면 멈추고 보고한다. Agent 쪽(`agent`·`metrics`·`probe`)은 Hub 쪽을 import하지 않는다.
+5. **Agent의 타이머는 TASK-002 하나뿐이다.** Probe(006)는 한 바퀴 함수만, 메트릭(005)은 최신값 함수만 제공한다. Task 사이의 함수 계약은 각 Task 문서의 "함수 계약" 항목에 있다.
+6. 브랜치는 `main`에서 따고, 먼저 머지된 Task가 있으면 rebase한 뒤 PR을 낸다.
 
 ## 파일 규칙
 

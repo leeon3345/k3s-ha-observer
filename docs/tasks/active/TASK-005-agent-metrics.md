@@ -30,6 +30,7 @@ ADR-003의 혼합 경로로 노드·Pod·컨테이너 지표를 모아 `[]wire.M
    - 노드 디스크: `node.fs` 사용량·용량.
 3. **`/proc` 직접 읽기** (Linux): `/proc/stat` 누적값 차분으로 노드 CPU 사용률, `/proc/meminfo`로 전체·가용 메모리와 swap 사용량. 파싱은 순수 함수로 분리한다.
 4. 샘플의 `observed_at`은 Summary 측정 시각, `/proc` 값은 읽은 시각(ADR-003 D3).
+5. **함수 계약**: `Run(ctx)`이 자체 5초 주기로 수집해 최신값을 보관하고, `Latest() ([]wire.MetricSample, *wire.MetricsError)`가 그것을 내준다(TASK-002의 `Metrics`). kubelet 호출(최대 3초)이 배치 tick을 막지 않게 하기 위해서다. 이 주기는 Probe 탐지 지연과 무관하다.
 
 ### Out of Scope
 
@@ -43,7 +44,7 @@ ADR-003의 혼합 경로로 노드·Pod·컨테이너 지표를 모아 `[]wire.M
 
 | ID | 기준 | 판정 |
 |---|---|---|
-| AC1 | 실제 노드 출력으로 만든 fixture(Summary JSON, `/proc/stat`, `/proc/meminfo`)로 표 기반 테스트가 통과한다. fixture는 아키텍처와 무관하게 amd64 CI에서 돈다 | 테스트 로그 |
+| AC1 | [adr-003-review-log §6.2](../../architecture/adr-003-review-log.md) 실측 구조(필드 키, `node.network.interfaces[]`, `psi`, `MemTotal` 3027488kB, CPU 3개)로 만든 **합성 fixture**로 표 기반 테스트가 통과한다. 실제 출력 fixture는 있으면 추가하되 머지 조건이 아니다. amd64 CI에서 돈다 | 테스트 로그 |
 | AC2 | 같은 측정 시각 반복 → 샘플 없음, 누적값 감소 → 그 구간 버림, 첫 샘플 → CPU 없음 | 테스트 로그 |
 | AC3 | `httptest` TLS 서버로 `401`·`403`·timeout·잘못된 인증서가 각각 `metrics_error.kind`로 분류된다. 토큰 파일 교체 뒤 새 토큰이 쓰인다 | 테스트 로그 |
 | AC4 | `GOOS=linux GOARCH=arm64 go vet`·빌드 통과(TASK-003 CI) | CI 링크 |
@@ -52,7 +53,7 @@ ADR-003의 혼합 경로로 노드·Pod·컨테이너 지표를 모아 `[]wire.M
 ## Test Plan
 
 - AI: fixture 기반 테스트, CI.
-- 사람: fixture 수집 스크립트 1회 실행(AI가 제공. 관리자 권한으로 노드별 Summary 1회 조회와 노드 셸에서 `/proc/stat`·`/proc/meminfo` 출력 저장. Pod 이름 외 민감 정보 없음 — ADR-003 Security).
+- 사람: 구현·머지에는 필요 없다. 실클러스터 대조는 AC5(TASK-012 뒤).
 
 ## Expected Evidence
 

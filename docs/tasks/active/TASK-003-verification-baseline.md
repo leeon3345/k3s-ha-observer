@@ -71,15 +71,18 @@ AI의 자체 보고와 무관하게 기계가 판정하는 검사를 저장소�
 
      | 패키지 | 허용하는 모듈 내부 import |
      |---|---|
-     | `internal/wire`, `internal/buildinfo` | 없음 |
+     | `internal/wire`, `internal/buildinfo`, `internal/auth` | 없음 |
      | `internal/config` | `wire` |
      | `internal/diag` | `buildinfo` |
-     | `internal/agent` | `wire` |
-     | `internal/collector` | `wire` |
-     | `cmd/agent` | `agent`, `buildinfo`, `config`, `diag`, `wire` |
-     | `cmd/hub` | `collector`, `buildinfo`, `config`, `diag`, `wire` |
+     | `internal/agent`, `internal/metrics`, `internal/probe` (Agent 쪽) | `wire` |
+     | `internal/k8s`, `internal/store`, `internal/engine`, `internal/api` (Hub 쪽) | `wire` |
+     | `internal/targets` | `k8s`, `wire` |
+     | `internal/collector` | `wire`, `store`, `auth` |
+     | `cmd/agent` | `agent`, `metrics`, `probe`, `buildinfo`, `config`, `diag`, `wire` |
+     | `cmd/hub` | `collector`, `store`, `auth`, `k8s`, `targets`, `engine`, `api`, `buildinfo`, `config`, `diag`, `wire` |
 
-   - 표에 없는 새 패키지가 생기면 테스트가 실패해 규칙 추가를 강제한다(ADR-001 D1의 `engine`·`api`가 생길 때 표를 갱신).
+   - **묶음 2에서 만들 패키지까지 미리 적는다.** 디렉터리가 아직 없는 줄은 건너뛴다. 그래서 묶음 2 Task는 이 파일을 건드리지 않고, 병렬 브랜치끼리 충돌하지 않는다(2026-11-20 검토 반영).
+   - 표에 없는 새 패키지가 생기면 테스트가 실패해 규칙 추가를 강제한다. TASK-012(DB 저장 패키지)·TASK-014(conntrack)는 자기 Task에서 한 줄씩 추가한다.
    - 실패 메시지에 위반 파일·import 경로·허용 목록을 출력한다.
 3. **알려진 경계 위반 수정** (동작 변경 없음)
    - `collector.Path`와 `collector.Result`·`Result*` 상수를 `wire`로 옮기고 `agent`·`collector`와 이를 참조하는 테스트가 `wire`에서 참조한다.

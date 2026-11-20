@@ -33,6 +33,7 @@ Hub가 5초마다 Kubernetes API를 읽어 스냅샷을 만들고, 그 스냅샷
    - frontend는 업무 호출 대상으로 표시한다(ADR-002 D8).
    - Pod 목록: 삭제 중이 아니고 IP가 있는 Pod(Ready 여부로 빼지 않음), UID로 식별.
    - 버전: 목록 내용의 해시. 바뀔 때만 버전이 바뀐다.
+4. **함수 계약**: `k8s.Cache`의 `Run(ctx)`·`Snapshot()`, `targets.Build(snap k8s.Snapshot, namespace string) (version string, list []wire.ProbeTarget)`. TASK-008의 `Targets` 함수로 TASK-012가 연결한다.
 
 ### Out of Scope
 

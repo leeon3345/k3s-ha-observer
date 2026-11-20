@@ -24,14 +24,15 @@
    - replica 1, `not-ready`·`unreachable` toleration 30초, master-3 soft affinity, Burstable(limit 256Mi 초기값).
    - 이미지는 digest 고정·`IfNotPresent`(ADR-010), `command`로 `hub` 선택.
    - 컨테이너 포트: 수집 8080, 조회 8090(제안). readiness·liveness는 조회 포트의 `/readyz`·`/healthz`(ADR-008 D6).
-   - Secret 마운트(파일): DB 연결 문자열(`observer-db`), 조회 토큰(`observer-dashboard-token`). API로 Secret을 읽지 않는다.
+   - Secret 마운트(파일): DB 연결 문자열(`observer-db`), 조회 토큰(`observer-dashboard-token`). 두 볼륨 모두 `optional: true`라 Secret이 없어도 Hub가 뜬다(DB 없음 → 메모리만, `storage degraded`. 토큰 없음 → 조회 전부 거부). API로 Secret을 읽지 않는다.
+   - 조회 포트 Probe(8090)는 **TASK-012 이미지부터** 유효하다. TASK-001 이미지는 8080 하나만 연다.
    - securityContext: `runAsNonRoot`, `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`, `seccompProfile: RuntimeDefault`, `readOnlyRootFilesystem: true`.
 4. **Hub Service**: 수집 `observer-hub` ClusterIP **`10.43.0.50`**:8080(ADR-005 D1), 조회 `observer-hub-query` NodePort **30080** → 8090(ADR-009 D5).
 5. **Agent DaemonSet**: 같은 이미지·`command: agent`, downward API(노드 이름, `status.hostIP`), `OBSERVER_HUB_URL=http://10.43.0.50:8080`, 기본 SA 토큰(kubelet용) + Hub 전용 projected 토큰(audience `observer-hub`, 만료 1시간), 메모리 64Mi 초기값, Hub와 같은 securityContext.
 6. **NetworkPolicy** (ADR-008 D6): Hub ingress — 수집 포트는 Agent Pod 라벨만, 조회 포트는 `ports`만 지정(출발지 제한 없음). egress 제한 없음.
 7. **스크립트** (사람이 master-1에서 실행)
-   - `scripts/create-secrets.sh`: DB 연결 문자열을 `read -s`로 입력받아 Secret 생성(셸 기록·파일에 남기지 않음), 조회 토큰을 무작위 32바이트로 생성해 Secret에 넣고 한 번만 화면에 보여 줌. 교체는 재실행 + Hub 재시작.
-   - `scripts/apply.sh`: 순서대로 적용, 서버 dry-run 먼저.
+   - `scripts/create-secrets.sh`: DB 연결 문자열을 `read -s`로 입력받아 Secret 생성(셸 기록·파일에 남기지 않음, 빈 입력이면 DB Secret은 건너뜀), 조회 토큰을 무작위 32바이트로 생성해 Secret에 넣고 한 번만 화면에 보여 줌. 교체는 재실행 + Hub 재시작.
+   - `scripts/apply.sh`: 적용 전에 `10.43.0.50`·NodePort 30080을 쓰는 Service가 이미 있는지 확인하고 있으면 멈춘다. 그다음 서버 dry-run → 순서대로 적용.
    - `scripts/verify.sh`: ADR-008 V1(PSA dry-run), V2(`can-i --list` hub·agent), V4(NetworkPolicy 허용·차단 쌍), V6(Hub Ready 유지), V10(`default` PSA) 결과를 한 화면에 출력.
    - 지워야 할 리소스가 생기면 삭제 명령을 같이 보여 준다.
 
@@ -49,10 +50,10 @@
 | ID | 기준 | 판정 |
 |---|---|---|
 | AC1 | 모든 매니페스트가 `kubectl apply --dry-run=server`를 통과한다(사람 실행) | 실행 출력 |
-| AC2 | `verify.sh`의 V1·V2·V4·V6가 기대값과 같다 | 실행 출력 |
+| AC2 | `verify.sh`의 V1·V2·V10이 기대값과 같다. V4(NetworkPolicy 쌍)·V6(Hub Ready)은 TASK-012 이미지 배포 뒤 같은 스크립트로 확인한다 | 실행 출력 |
 | AC3 | 저장소에 Secret 값·토큰·연결 문자열이 없다(`git grep` 검사) | 검사 출력 |
 | AC4 | Hub Service ClusterIP가 `10.43.0.50`, NodePort가 30080으로 만들어진다 | `kubectl get svc -n observer-system` |
-| AC5 | Agent 3/3, Hub 1/1 Ready(TASK-001 이미지 기준, 기능은 TASK-012 이후) | 실행 출력 |
+| AC5 | (TASK-012 이미지 뒤) Agent 3/3, Hub 1/1 Ready | 실행 출력 |
 
 ## Test Plan
 

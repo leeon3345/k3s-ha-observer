@@ -19,7 +19,7 @@ Hub가 v1 배치를 받아 1차 메모리 저장소(최근 15분)에 넣고, 엔
 ### Scope
 
 1. **수신·순서** (ADR-001 D3, ADR-007 D3-1)
-   - 중복 키 `(agent_id, boot_id, seq)`, `(agent_id, boot_id)`별 `lastAppliedSeq`. 늦게 도착한 배치는 이력에만 넣고 현재 상태에 쓰지 않는다.
+   - 중복 키 `(agent_id, boot_id, seq)` 집합(15분 범위)과 `(agent_id, boot_id)`별 `lastAppliedSeq`. 같은 키가 이미 있으면 `duplicate`, 키는 처음이지만 `lastAppliedSeq`보다 작으면 이력에만 넣고 `stale_seq`(ADR-001 D3). TASK-004가 정의한 `duplicate`를 여기서 처음 돌려준다.
    - **늦게 몰려온 배치**: `queue_wait_ms ≥ 5000`이면 이력에만 넣는다(ADR-006 D1). `attempt`는 기록만 한다.
    - 상태는 **송신 경로별로 따로** 둔다(ADR-001 변경 이력). 이 Task는 주 Agent 경로(`/v1/batches`)만 만들고, 수집기 경로는 TASK-014가 같은 방식으로 붙인다.
    - 200 응답은 TASK-004 형식. 대상 목록(TASK-007)을 함수로 받아 버전이 다를 때만 싣는다.
@@ -27,11 +27,11 @@ Hub가 v1 배치를 받아 1차 메모리 저장소(최근 15분)에 넣고, 엔
    - 시계열: 키 `(agent_id, target, name)`, 최근 15분, 시계열 2,000개 상한(초과 시 새 시계열의 샘플만 제외하고 응답 `excluded`에 개수·사유).
    - Probe 결과: `(agent_id, target_id, kind)`별 최근 15분.
    - Heartbeat 표(K6): Agent별 마지막 수신 시각(`recv_time`), 현재 boot, 인증 실패 도착 수.
-   - "DB 미저장" 표시와 메모리 상한(전체 64Mi 초기값)을 둔다. DB에 쓰는 코드는 TASK-012.
+   - 메모리 상한(전체 64Mi 초기값). 메트릭 DB 저장은 3단계라 "DB 미저장" 표시는 만들지 않는다.
    - 읽기 함수: 시계열 구간 조회, Agent·대상별 최신 결과, Heartbeat 표 스냅샷. 잠금 구간 안에서 외부 호출을 하지 않는다(ADR-001 D1).
 3. **Pod 토큰 인증** (ADR-008 D5, ADR-005 D1)
    - `Authorization: Bearer` → TokenReview(`authentication.k8s.io/v1`, audience `observer-hub`). API 서버 주소·CA·Hub 토큰은 TASK-007과 같은 방식.
-   - 확인: 인증 성공·audience, 사용자가 경로에 맞는 ServiceAccount(`observer-system:agent`), 응답에 노드 이름이 있으면 `agent_id`와 일치(없으면 건너뛰고 기록, ADR-008 V3).
+   - 역할 분담: `auth`는 헤더의 토큰만 검증해 `Identity{ServiceAccount, NodeName}`을 돌려준다(본문을 보지 않는다). `collector`는 경로에 맞는 ServiceAccount(`observer-system:agent`)인지 보고, 본문을 디코딩한 직후 `NodeName != "" && NodeName != batch.AgentID`면 `403`을 돌려준다. 노드 이름이 응답에 없으면 건너뛰고 기록한다(ADR-008 V3).
    - 캐시: 토큰 해시 키, 5분과 토큰 만료 중 짧은 쪽.
    - 실패: 토큰 없음·검증 실패·계정 불일치 → `401`·`403`. TokenReview 호출 실패 → 캐시가 유효하면 통과, 아니면 `503`. **검증 없이 받지 않는다.**
    - **인증 검증 불가 상태**: TokenReview 실패로 `503`을 돌려준 마지막 시각과 TokenReview 첫 성공 시각을 내보낸다. 엔진(TASK-009)이 ADR-005 D1의 가드·유예 판단에 쓴다. 종료 중·테이블 포화 `503`은 여기에 넣지 않는다.
@@ -42,7 +42,8 @@ Hub가 v1 배치를 받아 1차 메모리 저장소(최근 15분)에 넣고, 엔
 
 | 항목 | 담당 |
 |---|---|
-| DB 비동기 저장·재시작 복구 | TASK-012 |
+| Incident·K4 DB 저장, 재시작 복구 | TASK-012 |
+| 메트릭(K1·K2) DB 비동기 저장, `PERSIST_GAP` | 3단계(requirements-analysis §5.1) |
 | 판정 | TASK-009 |
 | 조회 API·대시보드 | TASK-010 |
 | 수집 포트·조회 포트 분리(리스너) | TASK-012(`main.go`), 포트는 수집 8080 / 조회는 TASK-010에서 정함 |

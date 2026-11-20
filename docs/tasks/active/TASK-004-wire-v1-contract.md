@@ -38,10 +38,12 @@
    | `metrics_error` | `{kind, detail}` | ADR-003 D5. `kind`: `kubelet_unauthorized`·`kubelet_forbidden`·`kubelet_timeout`·`kubelet_tls`·`kubelet_other`·`proc` |
    | `probes` | 결과 배열 | ADR-002 D1 |
    | `probe_status` | 문자열 | `ok` / `no_targets`(대상 목록을 받은 적 없음, ADR-002 D5) |
+   | `dropped_metrics` | 정수 ≥ 0 | 크기 상한 때문에 Agent가 덜어 낸 메트릭 개수(TASK-002) |
 
    - 메트릭 샘플: `target`(`kind`: `node`·`pod`·`container`, `namespace`, `pod`, `pod_uid`, `container`, `interface`), `name`, `value`(float64), `observed_at`(원본 측정 시각, ADR-003 D3).
    - 메트릭 이름은 상수로 고정한다. 최소 목록: 노드 `cpu_usage_ratio`·`mem_total_bytes`·`mem_available_bytes`·`swap_used_bytes`·`fs_used_bytes`·`fs_capacity_bytes`·`net_rx_bytes_total`·`net_tx_bytes_total`·`cpu_psi_some_avg10`, 컨테이너 `cpu_usage_cores`·`mem_working_set_bytes`, Pod `net_rx_bytes_total`·`net_tx_bytes_total`·`net_rx_errors_total`·`net_tx_errors_total`·`cpu_psi_some_avg10`. CPU는 Agent가 누적값 차분으로 계산한 값을 보낸다(ADR-003 D3).
-   - Probe 결과: `target_id`(대상 목록의 ID), `kind`(`connect`·`health`·`business`), `observed_at`, `connect_ms`, `response_ms`, `outcome`(`ok`·`refused`·`timeout`·`reset`·`not_serving`·`http_status`·`error`), `http_status`. `connect`와 `health`는 한 연결에서 잰 값을 한 결과에 담아도 된다(ADR-002 D1). 구현에서 정하고 이 문서에 적는다.
+   - Probe 결과: `target_id`(대상 목록의 ID), `kind`(`connect`·`health`·`business`), `observed_at`, `connect_ms`(`connect`만), `response_ms`(`health`·`business`), `outcome`(`ok`·`refused`·`timeout`·`reset`·`not_serving`·`http_status`·`error`), `http_status`.
+   - **한 연결에서 재도 결과는 `connect`와 `health` 두 항목으로 나눈다**(2026-11-20 확정). 연결이 실패하면 `connect` 하나만, 연결이 성공한 뒤 헬스가 실패하면 `connect: ok` + `health: timeout` 식이다. 하나로 합치면 "연결 timeout(경로 차단)"과 "연결 성공 + 헬스 timeout(응답 불능)"을 구분할 수 없다(ADR-006 D3, ADR-002 V4). TASK-006(생성)·008(저장 키 `(agent_id, target_id, kind)`)·009(판정)가 이 형식을 쓴다.
 2. **검증 규칙**: 필드별 범위·열거값·개수 상한(제안: `metrics` ≤ 1,000, `probes` ≤ 200)과 이름 규칙. 위반은 기존처럼 `ValidationError`(400). 기존 Heartbeat만 있는 배치는 그대로 통과한다.
 3. **200 응답 통일** (`wire`에 타입)
 
@@ -51,6 +53,7 @@
    ```
 
    - `result`: `applied`(새로 반영) / `duplicate`(같은 키가 이미 있음) / `stale_seq` / `stale_boot`(받았지만 현재 상태에 반영 안 함). ADR-007의 `AcceptedVolatile`=`applied`, `Duplicate`=`duplicate`로 대응한다. 모두 200이며 Agent는 Ack한다(ADR-001 D3).
+   - **경계**: 이 Task는 `duplicate` 상수와 응답 타입만 정의한다. 중복 키 집합 판정은 TASK-008이 한다. 그전까지 `collector`는 지금처럼 `seq ≤ lastSeq`를 `stale_seq`로 돌려준다(기존 `collector_test.go` 유지).
    - `targets`는 요청의 `targets_version`과 Hub 버전이 다를 때만 싣는다(ADR-002 D5). 대상 항목 타입(ID, Namespace, Service, 묶인 Service 이름, ClusterIP, Port, 방식 `grpc`·`http`·`tcp`, HTTP 경로·헤더, 업무 호출 여부, Pod 목록 `{uid, ip}`)도 `wire`에 둔다(ADR-002 D2, 검토 [3]).
    - 오류 응답(`4xx`·`503`)의 `{"error": "<code>"}` 형식은 유지한다.
 4. **시각 검증 완화** (ADR-005 D5)
