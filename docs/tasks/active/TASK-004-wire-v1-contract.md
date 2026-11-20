@@ -1,14 +1,13 @@
 # TASK-004: wire v1 계약 — 메트릭·Probe 페이로드, 응답 통일, 시각 검증 완화
 
 - Status: DRAFT
-- Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D3 (Accepted), [ADR-002](../../decisions/ADR-002-probe-strategy.md) D1·D2·D5 (Accepted), [ADR-003](../../decisions/ADR-003-metrics-collection-path.md) D1·D3·D5 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D3-1 (Accepted), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D5 (Proposed), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 (Proposed)
+- Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D3 (Accepted), [ADR-002](../../decisions/ADR-002-probe-strategy.md) D1·D2·D5 (Accepted), [ADR-003](../../decisions/ADR-003-metrics-collection-path.md) D1·D3·D5 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D3-1 (Accepted), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D5 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/004-wire-v1-contract`
 - 선행: TASK-003 머지(경계 위반 수정으로 `Path`·`Result`가 `wire`로 옮겨진 뒤)
 - 후행: 묶음 2 전체(TASK-002·005~010)가 이 계약을 쓴다
 
 > `APPROVED` 전에는 구현하지 않는다(Playbook §4).
-> ADR-005·006은 Proposed다. 이 Task가 쓰는 부분(ADR-005 D5 입력 상한, ADR-006 D1 `queue_wait_ms`)이 승인 전에 바뀌면 이 Task도 고친다.
 
 ## Background
 

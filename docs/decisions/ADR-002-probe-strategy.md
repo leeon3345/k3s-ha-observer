@@ -3,7 +3,7 @@
 - Status: Accepted (2026-11-17, Human)
 - Date: 2026-11-17
 - Deciders: Human (최종), AI (초안)
-- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-003](ADR-003-metrics-collection-path.md) D2 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D2·D3 (Accepted), [ADR-011](ADR-011-observed-communication.md) D3·D6 (Proposed), [cluster-baseline.md](../baseline/cluster-baseline.md) §2.3, [adr-002-review-log.md](../architecture/adr-002-review-log.md), 후속 ADR-005·006(판정 규칙)·ADR-008(권한)
+- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-003](ADR-003-metrics-collection-path.md) D2 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D2·D3 (Accepted), [ADR-011](ADR-011-observed-communication.md) D3·D6 (Accepted), [cluster-baseline.md](../baseline/cluster-baseline.md) §2.3, [adr-002-review-log.md](../architecture/adr-002-review-log.md), 후속 ADR-005·006(판정 규칙)·ADR-008(권한)
 
 ## Context
 

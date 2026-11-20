@@ -1,10 +1,10 @@
 # TASK-009: 탐지 엔진 — Heartbeat·노드 판정, 서비스·자원 판정, Incident
 
 - Status: DRAFT
-- Related ADR: [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1~D6 (Proposed), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1~D8 (Proposed), [ADR-007](../../decisions/ADR-007-storage-durability.md) D5 (Accepted)
+- Related ADR: [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1~D6 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1~D8 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D5 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/009-detection-engine`
-- 선행: TASK-004 머지, **ADR-005·006 Accepted**
+- 선행: TASK-004 머지, ADR-005·006 Accepted(2026-11-20 승인됨)
 - 패키지: 새 `internal/engine`. 다른 패키지를 import하지 않는다(`wire` 제외). 입력은 엔진 패키지 안의 작은 구조체로 받고, 저장소·K8s 캐시와의 연결은 TASK-012
 - 병렬: 묶음 2의 다른 Task와 동시에 진행 가능. 묶음 2에서 가장 큰 Task라 한 세션이 맡는다
 

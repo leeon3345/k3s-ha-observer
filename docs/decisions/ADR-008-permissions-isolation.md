@@ -1,9 +1,9 @@
 # ADR-008: 권한과 격리 — Namespace, PSA, RBAC, Hub 인증, NetworkPolicy, AI 계정
 
-- Status: Proposed
+- Status: Accepted (2026-11-20, Human). D8(AI 계정)은 보류 — Proposed로 남는다
 - Date: 2026-11-17
 - Deciders: Human (최종), AI (초안)
-- Related: [ADR-001](ADR-001-observer-architecture.md) Security (Accepted), [ADR-002](ADR-002-probe-strategy.md) (Accepted), [ADR-003](ADR-003-metrics-collection-path.md) D2 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D2·D3 (Accepted), [ADR-007](ADR-007-storage-durability.md) Security (Accepted), [ADR-011](ADR-011-observed-communication.md) D5 (Proposed), Playbook §2·§7·§8, [cluster-baseline.md](../baseline/cluster-baseline.md), [adr-008-review-log.md](../architecture/adr-008-review-log.md), 후속 ADR-009(Dashboard 노출)
+- Related: [ADR-001](ADR-001-observer-architecture.md) Security (Accepted), [ADR-002](ADR-002-probe-strategy.md) (Accepted), [ADR-003](ADR-003-metrics-collection-path.md) D2 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D2·D3 (Accepted), [ADR-007](ADR-007-storage-durability.md) Security (Accepted), [ADR-011](ADR-011-observed-communication.md) D5 (Accepted), Playbook §2·§7·§8, [cluster-baseline.md](../baseline/cluster-baseline.md), [adr-008-review-log.md](../architecture/adr-008-review-log.md), 후속 ADR-009(Dashboard 노출)
 
 ## Context
 
@@ -48,7 +48,7 @@
 
 ## Decision
 
-권장안 (Proposed — 사람이 `Accepted`로 바꾸기 전에는 구현 근거로 쓰지 않는다)
+결정 (Accepted, 2026-11-20, Human). D8은 보류(Proposed 유지)
 
 ### D1. Namespace
 
@@ -234,4 +234,4 @@
 | 2026-11-20 | D1: Hub Service `clusterIP` 고정 | CoreDNS 장애 시 전 노드 Unreachable 오탐, 환경변수는 다른 Namespace에 주입 안 됨(검토 [9]) |
 | 2026-11-20 | D8: 보류 표기 | 나머지 결정의 승인을 막지 않게 함(검토 [21]) |
 
-- 위 변경은 승인 전(`Proposed`)에 한 것이다. 검토 기록: [adr-review-2026-11-20.md](../architecture/adr-review-2026-11-20.md). 사람이 권고를 일괄 채택했다(2026-11-20).
+- 위 변경은 승인 전(`Proposed`)에 한 것이다. 2026-11-20 사람이 `Accepted`로 승인했다(D8 보류). 검토 기록: [adr-review-2026-11-20.md](../architecture/adr-review-2026-11-20.md). 사람이 권고를 일괄 채택했다(2026-11-20).

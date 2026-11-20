@@ -100,13 +100,13 @@
 | 002 | Probe 전략 — L4 TCP / L7 HTTP·gRPC Health / 업무 호출, Probe 출발지(E4), 주기·Timeout | 001 | Accepted |
 | 003 | Node·Container 메트릭 수집 경로 — kubelet Summary(`nodes/stats`) / cgroup 직접 / metrics-server | 001 | Accepted |
 | 004 | Kubernetes API 사용 — LIST/WATCH(Informer) vs Polling, Watch 주체 | 001 | Accepted |
-| 005 | Heartbeat와 노드 장애 판정 — Unreachable/Suspected 규칙 | 001, 004 | Proposed (초안 작성됨. 10초·15초 2단계, 교차 근거 분류, E5/E5-H 실험 분할) |
-| 006 | Detection Engine — 상태 전이, 임계값, 중복 억제, 복구, 근거 | 002, 003, 005 | Proposed (초안 작성됨. 다수결 판정, 원인 분류, 기준선, Incident 승격·연결) |
+| 005 | Heartbeat와 노드 장애 판정 — Unreachable/Suspected 규칙 | 001, 004 | Accepted (2026-11-20, Human) |
+| 006 | Detection Engine — 상태 전이, 임계값, 중복 억제, 복구, 근거 | 002, 003, 005 | Accepted (2026-11-20, Human) |
 | 007 | Storage와 보존 | 001 | Accepted |
-| 008 | Agent 권한 — RBAC, PSA, NetworkPolicy, 개발·배포 Namespace | 002, 003, 004 | Proposed (초안 작성됨. Namespace 3개, Pod 토큰 검증, Hub ingress 제한, AI 읽기 계정) |
-| 009 | Dashboard 구현 방식 | 006, 007 | Proposed (초안 작성됨. 직접 SVG, 5초 폴링, NodePort + 읽기 전용 토큰) |
+| 008 | Agent 권한 — RBAC, PSA, NetworkPolicy, 개발·배포 Namespace | 002, 003, 004 | Accepted (2026-11-20, Human, D8 보류) |
+| 009 | Dashboard 구현 방식 | 006, 007 | Accepted (2026-11-20, Human) |
 | 010 | 개발 언어(Go)·빌드·이미지 배포 | — | Accepted |
-| 011 | (보너스, 필수) 실제 통신 관측 — conntrack / socket diag 등 | 001 | Proposed (초안 작성됨. conntrack 주기 덤프, 실측 반영. D0 선택지 A·D6 `curl` 스크립트는 사람 결정 2026-11-17) |
+| 011 | (보너스, 필수) 실제 통신 관측 — conntrack / socket diag 등 | 001 | Accepted (2026-11-20, Human, 조건부 — D2 개정 조건) |
 
 ### 5.1 구현 순서 (사람 결정 2026-11-20, [검토](adr-review-2026-11-20.md) [19])
 

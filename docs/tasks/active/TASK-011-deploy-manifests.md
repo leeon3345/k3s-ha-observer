@@ -1,10 +1,10 @@
 # TASK-011: 배포 매니페스트와 적용·검증 스크립트
 
 - Status: DRAFT
-- Related ADR: [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D1~D6·D9 (Proposed), [ADR-001](../../decisions/ADR-001-observer-architecture.md) D2·D4 (Accepted), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1 (Proposed), [ADR-009](../../decisions/ADR-009-dashboard.md) D5 (Proposed), [ADR-010](../../decisions/ADR-010-go-build-image.md) D3~D5 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) Security (Accepted)
+- Related ADR: [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D1~D6·D9 (Accepted), [ADR-001](../../decisions/ADR-001-observer-architecture.md) D2·D4 (Accepted), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1 (Accepted), [ADR-009](../../decisions/ADR-009-dashboard.md) D5 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) D3~D5 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) Security (Accepted)
 - Date: 2026-11-20
 - Branch: `task/011-deploy-manifests`
-- 선행: **ADR-008 Accepted**(D8 보류 상태로). 코드 Task와 독립이라 TASK-004 없이도 시작 가능
+- 선행: ADR-008 Accepted(2026-11-20 승인됨, D8 보류). 코드 Task와 독립이라 TASK-004 없이도 시작 가능
 - 패키지: 새 `deploy/`(YAML), 새 `scripts/`(사람이 실행할 셸). Go 코드는 건드리지 않는다
 - 병렬: 묶음 2의 다른 Task와 동시에 진행 가능
 

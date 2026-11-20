@@ -1,15 +1,15 @@
 # ADR-006: Detection Engine — 판정 규칙, 원인 구분, 상태 전이, Incident
 
-- Status: Proposed
+- Status: Accepted (2026-11-20, Human)
 - Date: 2026-11-18
 - Deciders: Human (최종), AI (초안)
-- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-002](ADR-002-probe-strategy.md) D1~D4 (Accepted), [ADR-003](ADR-003-metrics-collection-path.md) D3·D4 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D3·D4 (Accepted), [ADR-005](ADR-005-heartbeat-node-failure.md) (Proposed), [ADR-007](ADR-007-storage-durability.md) K3·D3-3·D5 (Accepted), [requirements-analysis.md](../architecture/requirements-analysis.md) §2, [adr-006-review-log.md](../architecture/adr-006-review-log.md), 후속 ADR-009(표시)
+- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-002](ADR-002-probe-strategy.md) D1~D4 (Accepted), [ADR-003](ADR-003-metrics-collection-path.md) D3·D4 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D3·D4 (Accepted), [ADR-005](ADR-005-heartbeat-node-failure.md) (Accepted), [ADR-007](ADR-007-storage-durability.md) K3·D3-3·D5 (Accepted), [requirements-analysis.md](../architecture/requirements-analysis.md) §2, [adr-006-review-log.md](../architecture/adr-006-review-log.md), 후속 ADR-009(표시)
 
 ## Context
 
 과제 문서 §6 "장애 탐지 엔진" 25점은 임계값·규칙, 상태 전이, 중복 억제, 복구 및 근거 기록을 본다. §5는 서비스별 UP / WARN / DOWN과 판정 근거를, §10은 E1~E5의 주입·탐지·복구 시각과 오탐 여부를 요구한다. 구두 요구사항은 "프로세스는 살아 있으나 응답하지 않는 상태(무한루프)"와 "레이턴시 증가·타임아웃" 판별, "장애 구간 판단"을 요구한다.
 
-입력 (모두 Accepted 또는 Proposed ADR에서 정해짐)
+입력 (모두 Accepted ADR에서 정해짐)
 
 - Probe: 모든 Agent(3곳) → 모든 Service 주소, 5초 주기. 한 연결에서 연결 시간과 헬스 응답 시간을 함께 잰다. frontend는 홈 화면 `GET /`도 잰다(ADR-002).
 - 메트릭: Pod·컨테이너 CPU 누적값 차분과 working set, Pod 네트워크, `psi`(kubelet Summary). 노드 CPU·메모리(`/proc`). limit은 Hub가 Pod 캐시에서 붙인다(ADR-003). kubelet 갱신 간격은 약 6초(관찰 1회).
@@ -37,7 +37,7 @@
 
 ## Decision
 
-권장안 (Proposed — 사람이 `Accepted`로 바꾸기 전에는 구현 근거로 쓰지 않는다)
+결정 (Accepted, 2026-11-20, Human)
 
 ### D1. 평가 단위: 지점별 연속 결과, 1초 평가
 
@@ -262,4 +262,4 @@ DOWN·Suspected Incident의 근거에 아래 분류를 붙인다. 지점별 결�
 | 2026-11-20 | D3·D4-1·D6·D7: 의존 구간 닫기, 오류율 경고 입력, 대상 정의, 의존 구간–가용성 순서 무관 연결, 실패 구간 특정 방식 | E4·E2에서 Incident 2건, 닫히지 않는 Incident(검토 [5]·[6]) |
 | 2026-11-20 | Context: 탐지 지연 목표를 사람 결정으로 기록, 측정 기준 정의 | 목표가 "제안"으로만 남아 있었음(검토 [20]) |
 
-- 위 변경은 승인 전(`Proposed`)에 한 것이다. 검토 기록: [adr-review-2026-11-20.md](../architecture/adr-review-2026-11-20.md). 사람이 권고를 일괄 채택했다(2026-11-20).
+- 위 변경은 승인 전(`Proposed`)에 한 것이다. 2026-11-20 사람이 `Accepted`로 승인했다. 검토 기록: [adr-review-2026-11-20.md](../architecture/adr-review-2026-11-20.md). 사람이 권고를 일괄 채택했다(2026-11-20).

@@ -1,12 +1,12 @@
 # TASK-008: Hub 수신 확장 — 메모리 저장소, Heartbeat 표, Pod 토큰 인증
 
 - Status: DRAFT
-- Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1·D3 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D1·D2·D3-1 (Accepted), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1 (Proposed), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 (Proposed), [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D4·D5 (Proposed)
+- Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1·D3 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D1·D2·D3-1 (Accepted), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 (Accepted), [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D4·D5 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/008-hub-ingest-store-auth`
-- 선행: TASK-004 머지. 인증(Scope 3)은 ADR-008 Accepted 뒤
+- 선행: TASK-004 머지. 인증(Scope 3)의 근거 ADR-008은 2026-11-20 승인됨
 - 패키지: `internal/collector`, 새 `internal/store`, 새 `internal/auth`. `cmd/hub/main.go`는 컴파일 유지를 위한 최소 수정만
-- 병렬: 묶음 2의 다른 Task와 동시에 진행 가능. Scope 1·2를 먼저 하고 Scope 3은 ADR-008 승인 뒤 같은 브랜치에서 이어 해도 된다
+- 병렬: 묶음 2의 다른 Task와 동시에 진행 가능
 
 > `APPROVED` 전에는 구현하지 않는다(Playbook §4).
 

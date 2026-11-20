@@ -3,7 +3,7 @@
 - Status: Accepted (2026-11-17, Human)
 - Date: 2026-11-14
 - Deciders: Human (최종), AI (초안)
-- Related: [ADR-001](ADR-001-observer-architecture.md) D1·D3 (Accepted), [ADR-007](ADR-007-storage-durability.md) D5 (Accepted), [ADR-010](ADR-010-go-build-image.md) 외부 라이브러리 정책 (Accepted), [ADR-011](ADR-011-observed-communication.md) D2 (Proposed), [cluster-baseline.md](../baseline/cluster-baseline.md), [adr-004-review-log.md](../architecture/adr-004-review-log.md), 후속 ADR-002(Probe 대상 전달)·ADR-005(Node Ready 보조 신호)·ADR-006(판정 규칙)·ADR-008(RBAC)
+- Related: [ADR-001](ADR-001-observer-architecture.md) D1·D3 (Accepted), [ADR-007](ADR-007-storage-durability.md) D5 (Accepted), [ADR-010](ADR-010-go-build-image.md) 외부 라이브러리 정책 (Accepted), [ADR-011](ADR-011-observed-communication.md) D2 (Accepted), [cluster-baseline.md](../baseline/cluster-baseline.md), [adr-004-review-log.md](../architecture/adr-004-review-log.md), 후속 ADR-002(Probe 대상 전달)·ADR-005(Node Ready 보조 신호)·ADR-006(판정 규칙)·ADR-008(RBAC)
 
 ## Context
 

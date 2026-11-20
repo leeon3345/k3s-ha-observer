@@ -1,7 +1,7 @@
 # TASK-006: Agent Probe — 연결·헬스·업무 호출, 고정 주기
 
 - Status: DRAFT
-- Related ADR: [ADR-002](../../decisions/ADR-002-probe-strategy.md) D1~D5 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 판정 전제 (Proposed)
+- Related ADR: [ADR-002](../../decisions/ADR-002-probe-strategy.md) D1~D5 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 판정 전제 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/006-agent-probe`
 - 선행: TASK-004 머지

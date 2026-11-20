@@ -3,7 +3,7 @@
 - Status: Accepted (2026-11-17, Human)
 - Date: 2026-11-17
 - Deciders: Human (최종), AI (초안)
-- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D2·D3 (Accepted), [ADR-010](ADR-010-go-build-image.md) TLS 메모 (Accepted), [ADR-011](ADR-011-observed-communication.md) D5 (Proposed), [cluster-baseline.md](../baseline/cluster-baseline.md), [adr-003-review-log.md](../architecture/adr-003-review-log.md), 후속 ADR-006(E1 규칙)·ADR-008(Agent RBAC·PSA)
+- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D2·D3 (Accepted), [ADR-010](ADR-010-go-build-image.md) TLS 메모 (Accepted), [ADR-011](ADR-011-observed-communication.md) D5 (Accepted), [cluster-baseline.md](../baseline/cluster-baseline.md), [adr-003-review-log.md](../architecture/adr-003-review-log.md), 후속 ADR-006(E1 규칙)·ADR-008(Agent RBAC·PSA)
 
 ## Context
 

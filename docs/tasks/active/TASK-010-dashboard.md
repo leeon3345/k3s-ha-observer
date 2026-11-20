@@ -1,10 +1,10 @@
 # TASK-010: Dashboard — 조회 API, 읽기 전용 토큰, 직접 그린 SVG 화면
 
 - Status: DRAFT
-- Related ADR: [ADR-009](../../decisions/ADR-009-dashboard.md) D1~D8 (Proposed), [ADR-007](../../decisions/ADR-007-storage-durability.md) D4 (Accepted), [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1 (Accepted)
+- Related ADR: [ADR-009](../../decisions/ADR-009-dashboard.md) D1~D8 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D4 (Accepted), [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/010-dashboard`
-- 선행: TASK-004 머지, **ADR-009 Accepted**. 화면 시안(Scope 1)은 ADR 승인 전에도 만들 수 있다
+- 선행: TASK-004 머지, ADR-009 Accepted(2026-11-20 승인됨). 화면 시안(Scope 1)을 먼저 만든다
 - 패키지: 새 `internal/api`(조회 API·토큰·정적 파일 `embed`). 다른 패키지는 건드리지 않는다. 데이터는 함수로 받고 개발 중에는 목업 데이터를 쓴다. 실제 데이터 연결은 TASK-012
 - 병렬: 묶음 2의 다른 Task와 동시에 진행 가능
 

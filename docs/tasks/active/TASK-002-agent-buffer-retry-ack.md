@@ -1,10 +1,10 @@
 # TASK-002: Agent 전송 — Ring Buffer, 재전송, Ack, Hub 인증 헤더
 
 - Status: DRAFT
-- Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1·D3·변경 이력 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 (Proposed), [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D4·D5 (Proposed)
+- Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1·D3·변경 이력 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 (Accepted), [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D4·D5 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/002-agent-buffer-retry-ack`
-- 선행: TASK-004 머지. 인증 헤더(Scope 4)는 ADR-008 Accepted 뒤
+- 선행: TASK-004 머지. 인증 헤더(Scope 4)의 근거 ADR-008은 2026-11-20 승인됨
 - 패키지: `internal/agent`만. `cmd/agent/main.go`는 컴파일 유지를 위한 최소 수정만(기능 연결은 TASK-012)
 - 병렬: TASK-005·006·007·008·009·010·011과 동시에 진행 가능
 
@@ -31,7 +31,7 @@ TASK-001의 "실패하면 버리는" Heartbeat 전송을 ADR-001 D3의 전송 �
    - `401`·`403`: 버리지 않는다. 토큰 파일을 다시 읽고 재시도한다(ADR-001 변경 이력, ADR-008 D5).
    - 그 밖의 `4xx`(`400`·`413`·`415`): 버리고 거부 카운터와 `seq`를 기록한다. FIFO가 막히지 않게 한다.
    - 배치마다 `attempt`(시도 횟수)와 `queue_wait_ms`(버퍼에 들어간 뒤 이번 전송까지, 단조 시계)를 전송 직전에 채운다(ADR-006 D1). 직렬화는 전송마다 다시 한다.
-4. **Hub 인증 헤더** (ADR-008 Accepted 뒤): 설정한 경로의 projected 토큰 파일(audience `observer-hub`)을 요청마다 읽어 `Authorization: Bearer`로 보낸다. 경로 설정이 비어 있으면 헤더를 보내지 않는다(인증 없는 개발 환경). 토큰 값은 로그·`/diag`에 남기지 않는다.
+4. **Hub 인증 헤더** (ADR-008 D4·D5): 설정한 경로의 projected 토큰 파일(audience `observer-hub`)을 요청마다 읽어 `Authorization: Bearer`로 보낸다. 경로 설정이 비어 있으면 헤더를 보내지 않는다(인증 없는 개발 환경). 토큰 값은 로그·`/diag`에 남기지 않는다.
 5. **대상 목록 받기**: 200 응답의 `targets_version`·`targets`를 보관하고 다음 배치의 `targets_version`에 싣는다. 보관한 목록은 `Round`에 넘기고, 업무 호출 실행기(TASK-006)용으로 `Targets() (version string, list []wire.ProbeTarget)`를 내보낸다(동시성 안전). Hub와 연결되지 않아도 마지막 목록을 계속 쓴다(ADR-002 D5).
 6. **`/diag`**: 버퍼 길이·용량, 덮어쓴 수, 거부 수, 재시도 중 여부, 마지막 `attempt`·`queue_wait_ms`, 대상 목록 버전을 더한다. 기존 `hub.state` 의미는 유지한다.
 
