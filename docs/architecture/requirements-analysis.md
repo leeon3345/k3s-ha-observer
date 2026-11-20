@@ -124,4 +124,4 @@
 - Agent 루프: 고정 주기, 대상 동시 Probe, 업무 호출이 배치 전송을 막지 않음(ADR-006 D1 전제, 검토 [4])
 - Hub 상태: 주 Agent와 수집기를 경로·상태로 분리할 자리(ADR-005 D1, 검토 [1])
 
-사람이 할 일: 외부 DB 제공자 선정 — 실험(E1~E5) 시작 전까지(사람 결정 2026-11-20, 후보는 adr-007-review-log §12). Hub Service `clusterIP`는 `10.43.0.50`으로 정했다(ADR-005 D1).
+외부 DB 제공자는 Supabase Free(도쿄)로 정했다(2026-11-20, adr-007-review-log §12.1). 사람이 할 일: DB Task에서 Secret 생성(스크립트로 제공), 실험일마다 `pg_dump`(ADR-007 U6). Hub Service `clusterIP`는 `10.43.0.50`으로 정했다(ADR-005 D1).
