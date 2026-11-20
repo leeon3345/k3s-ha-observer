@@ -24,6 +24,8 @@
 - [adr-008-review-log.md](adr-008-review-log.md) — ADR-008 설계 검토 기록
 - [ADR-005](../decisions/ADR-005-heartbeat-node-failure.md) — Heartbeat와 노드 장애 판정 (Proposed)
 - [adr-005-review-log.md](adr-005-review-log.md) — ADR-005 설계 검토 기록
+- [ADR-006](../decisions/ADR-006-detection-engine.md) — Detection Engine (Proposed)
+- [adr-006-review-log.md](adr-006-review-log.md) — ADR-006 설계 검토 기록
 
 ## 미결정 항목
 
@@ -37,7 +39,7 @@
 | ~~Probe 조합~~ | **결정됨**: 연결 + 헬스(gRPC·HTTP) + 읽기 업무 호출(홈), 모든 Agent → 모든 Service, 5초. 합성 주문은 하지 않음 ([ADR-002](../decisions/ADR-002-probe-strategy.md)) |
 | Heartbeat 처리 방식 | **제안됨(미승인)**: 10초 Suspected·15초 Unreachable, 교차 근거로 분류, Hub 노드 장애는 별도 실험 ([ADR-005](../decisions/ADR-005-heartbeat-node-failure.md), Proposed) |
 | Storage 기술과 데이터 구조 | **대부분 결정**: 메모리 1차 + 외부 관리형 PostgreSQL 2차, 보존 초기 추정값([ADR-007](../decisions/ADR-007-storage-durability.md)). 제공자 선정은 V-P 확인 후 |
-| Detection Engine 상태 판정 로직 | 임계값, 상태 전이, 중복 억제, Unreachable/Suspected |
+| Detection Engine 상태 판정 로직 | **제안됨(미승인)**: 5초 창·3곳 중 2곳 다수결, 원인 분류, 기준선 대비 지연, limit 대비 자원, (대상, 종류)별 Incident 1개·히스테리시스, 노드-서비스 연결 ([ADR-006](../decisions/ADR-006-detection-engine.md), Proposed) |
 | Dashboard 구현 방식 | One-Screen, 자동 갱신 |
 | Agent 수집 경로와 RBAC | **수집 경로 결정됨**: Pod·컨테이너는 kubelet Summary(`nodes/stats`), 노드 CPU·메모리는 `/proc` 직접 ([ADR-003](../decisions/ADR-003-metrics-collection-path.md)). RBAC 확정은 ADR-008 |
 | Agent 개발·배포 위치 | **제안됨(미승인)**: `observer-system`(PSA `restricted`)에 Hub·주 Agent, `observer-net`(`privileged`)에 conntrack 수집기. `observer-dev`는 만들지 않음 ([ADR-008](../decisions/ADR-008-permissions-isolation.md), Proposed) |
