@@ -1,6 +1,6 @@
 # TASK-004: wire v1 계약 — 메트릭·Probe 페이로드, 응답 통일, 시각 검증 완화
 
-- Status: DRAFT
+- Status: APPROVED (2026-11-21, Human)
 - Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D3 (Accepted), [ADR-002](../../decisions/ADR-002-probe-strategy.md) D1·D2·D5 (Accepted), [ADR-003](../../decisions/ADR-003-metrics-collection-path.md) D1·D3·D5 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D3-1 (Accepted), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D5 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/004-wire-v1-contract`
@@ -94,7 +94,7 @@
 
 ## 승인 전 확인할 질문
 
-| ID | 질문 | 제안 |
-|---|---|---|
-| Q1 | `schema_version`을 1로 두는가 | 1 유지. 모두 선택 필드 추가라 ADR-001 D3의 "같은 버전 안에서는 필드 추가만 허용"에 해당한다. Agent·Hub는 같은 이미지라 응답 형식 변경도 함께 배포된다 |
-| Q2 | 메트릭 샘플을 이름·값 배열(제안)로 할지, 노드·Pod별 구조체로 할지 | 이름·값 배열. 지표가 늘어도 스키마가 바뀌지 않고 Hub 저장(시계열 키)과 맞다 |
+| ID | 질문 | 제안 | 결정 (2026-11-21, Human) |
+|---|---|---|---|
+| Q1 | `schema_version`을 1로 두는가 | 1 유지. 모두 선택 필드 추가라 ADR-001 D3의 "같은 버전 안에서는 필드 추가만 허용"에 해당한다. Agent·Hub는 같은 이미지라 응답 형식 변경도 함께 배포된다 | 제안대로. `schema_version` 1 유지 |
+| Q2 | 메트릭 샘플을 이름·값 배열(제안)로 할지, 노드·Pod별 구조체로 할지 | 이름·값 배열. 지표가 늘어도 스키마가 바뀌지 않고 Hub 저장(시계열 키)과 맞다 | 제안대로. 이름·값 배열 |

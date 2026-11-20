@@ -8,14 +8,14 @@
 | TASK-001 | Go 모듈·바이너리 골격과 빌드·이미지 경로 1회 통과 | DONE (2026-11-20, Human) | ADR-001, ADR-010 | [completed/TASK-001-go-skeleton.md](completed/TASK-001-go-skeleton.md) |
 | TASK-002 | Agent 전송 — Ring Buffer, 재전송, Ack, Hub 인증 헤더 | DRAFT | ADR-001, ADR-006, ADR-008 | [active/TASK-002-agent-buffer-retry-ack.md](active/TASK-002-agent-buffer-retry-ack.md) |
 | TASK-003 | 결정론적 검증 기반 — CI, 패키지 경계 테스트, `wire` 퍼징 | DONE (2026-11-20, Human) | ADR-001, ADR-010 | [completed/TASK-003-verification-baseline.md](completed/TASK-003-verification-baseline.md) |
-| TASK-004 | wire v1 계약 — 메트릭·Probe 페이로드, 응답 통일, 시각 검증 완화 | DRAFT | ADR-001, ADR-002, ADR-003, ADR-005, ADR-006, ADR-007 | [active/TASK-004-wire-v1-contract.md](active/TASK-004-wire-v1-contract.md) |
+| TASK-004 | wire v1 계약 — 메트릭·Probe 페이로드, 응답 통일, 시각 검증 완화 | APPROVED (2026-11-21, Human) | ADR-001, ADR-002, ADR-003, ADR-005, ADR-006, ADR-007 | [active/TASK-004-wire-v1-contract.md](active/TASK-004-wire-v1-contract.md) |
 | TASK-005 | Agent 메트릭 수집 — kubelet Summary, `/proc`, 디스크 | DRAFT | ADR-003 | [active/TASK-005-agent-metrics.md](active/TASK-005-agent-metrics.md) |
 | TASK-006 | Agent Probe — 연결·헬스·업무 호출 (한 바퀴 함수, 타이머 없음) | DRAFT | ADR-002, ADR-006 | [active/TASK-006-agent-probe.md](active/TASK-006-agent-probe.md) |
 | TASK-007 | Hub K8s 조회와 Probe 대상 목록 | DRAFT | ADR-004, ADR-002 | [active/TASK-007-hub-k8s-targets.md](active/TASK-007-hub-k8s-targets.md) |
 | TASK-008 | Hub 수신 확장 — 메모리 저장소, Heartbeat 표, Pod 토큰 인증 | DRAFT | ADR-001, ADR-005, ADR-006, ADR-007, ADR-008 | [active/TASK-008-hub-ingest-store-auth.md](active/TASK-008-hub-ingest-store-auth.md) |
 | TASK-009 | 탐지 엔진 — Heartbeat·노드, 서비스·자원 판정, Incident | DRAFT | ADR-005, ADR-006, ADR-007 | [active/TASK-009-detection-engine.md](active/TASK-009-detection-engine.md) |
 | TASK-010 | Dashboard — 조회 API, 읽기 전용 토큰, 직접 그린 SVG 화면 | DRAFT | ADR-009, ADR-007, ADR-001 | [active/TASK-010-dashboard.md](active/TASK-010-dashboard.md) |
-| TASK-011 | 배포 매니페스트와 적용·검증 스크립트 | DRAFT | ADR-008, ADR-001, ADR-005, ADR-009, ADR-010 | [active/TASK-011-deploy-manifests.md](active/TASK-011-deploy-manifests.md) |
+| TASK-011 | 배포 매니페스트와 적용·검증 스크립트 | APPROVED (2026-11-21, Human) | ADR-008, ADR-001, ADR-005, ADR-009, ADR-010 | [active/TASK-011-deploy-manifests.md](active/TASK-011-deploy-manifests.md) |
 | TASK-012 | 통합 — `main` 연결, 리스너 분리(헬스 무인증·`/diag` 토큰), Incident·K4 DB 저장·재시작 복구. 메트릭 DB 저장은 3단계 (예약, 문서 미작성) | — | ADR-001, ADR-007 | — |
 | TASK-013 | E1~E5·E5-H 실험 절차서와 기록 스크립트 (예약, 문서 미작성) | — | ADR-005, ADR-006 | — |
 | TASK-014 | conntrack 수집기와 토폴로지 탭 (보너스, 예약, 문서 미작성) | — | ADR-011, ADR-009 | — |
