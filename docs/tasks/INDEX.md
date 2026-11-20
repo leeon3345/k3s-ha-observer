@@ -6,8 +6,41 @@
 | ID | 제목 | 상태 | 관련 ADR | 파일 |
 |---|---|---|---|---|
 | TASK-001 | Go 모듈·바이너리 골격과 빌드·이미지 경로 1회 통과 | VERIFYING (APPROVED 2026-11-11, Human) | ADR-001, ADR-010 | [active/TASK-001-go-skeleton.md](active/TASK-001-go-skeleton.md) |
-| TASK-002 | Ring Buffer·재전송·Ack (예약, 문서 미작성) | — | ADR-001, ADR-007 | — |
+| TASK-002 | Agent 전송 — Ring Buffer, 재전송, Ack, Hub 인증 헤더 | DRAFT | ADR-001, ADR-006, ADR-008 | [active/TASK-002-agent-buffer-retry-ack.md](active/TASK-002-agent-buffer-retry-ack.md) |
 | TASK-003 | 결정론적 검증 기반 — CI, 패키지 경계 테스트, `wire` 퍼징 | DRAFT | ADR-001, ADR-010 | [active/TASK-003-verification-baseline.md](active/TASK-003-verification-baseline.md) |
+| TASK-004 | wire v1 계약 — 메트릭·Probe 페이로드, 응답 통일, 시각 검증 완화 | DRAFT | ADR-001, ADR-002, ADR-003, ADR-005, ADR-006, ADR-007 | [active/TASK-004-wire-v1-contract.md](active/TASK-004-wire-v1-contract.md) |
+| TASK-005 | Agent 메트릭 수집 — kubelet Summary, `/proc`, 디스크 | DRAFT | ADR-003 | [active/TASK-005-agent-metrics.md](active/TASK-005-agent-metrics.md) |
+| TASK-006 | Agent Probe — 연결·헬스·업무 호출, 고정 주기 | DRAFT | ADR-002, ADR-006 | [active/TASK-006-agent-probe.md](active/TASK-006-agent-probe.md) |
+| TASK-007 | Hub K8s 조회와 Probe 대상 목록 | DRAFT | ADR-004, ADR-002 | [active/TASK-007-hub-k8s-targets.md](active/TASK-007-hub-k8s-targets.md) |
+| TASK-008 | Hub 수신 확장 — 메모리 저장소, Heartbeat 표, Pod 토큰 인증 | DRAFT | ADR-001, ADR-005, ADR-006, ADR-007, ADR-008 | [active/TASK-008-hub-ingest-store-auth.md](active/TASK-008-hub-ingest-store-auth.md) |
+| TASK-009 | 탐지 엔진 — Heartbeat·노드, 서비스·자원 판정, Incident | DRAFT | ADR-005, ADR-006, ADR-007 | [active/TASK-009-detection-engine.md](active/TASK-009-detection-engine.md) |
+| TASK-010 | Dashboard — 조회 API, 읽기 전용 토큰, 직접 그린 SVG 화면 | DRAFT | ADR-009, ADR-007, ADR-001 | [active/TASK-010-dashboard.md](active/TASK-010-dashboard.md) |
+| TASK-011 | 배포 매니페스트와 적용·검증 스크립트 | DRAFT | ADR-008, ADR-001, ADR-005, ADR-009, ADR-010 | [active/TASK-011-deploy-manifests.md](active/TASK-011-deploy-manifests.md) |
+| TASK-012 | 통합 — `main` 연결, 리스너 분리, DB 영속(Incident·K4)·재시작 복구 (예약, 문서 미작성) | — | ADR-001, ADR-007 | — |
+| TASK-013 | E1~E5·E5-H 실험 절차서와 기록 스크립트 (예약, 문서 미작성) | — | ADR-005, ADR-006 | — |
+| TASK-014 | conntrack 수집기와 토폴로지 탭 (보너스, 예약, 문서 미작성) | — | ADR-011, ADR-009 | — |
+
+## 묶음과 병렬 진행 (2026-11-20)
+
+구현 순서는 [requirements-analysis.md](../architecture/requirements-analysis.md) §5.1을 따른다. 같은 묶음 안의 Task는 동시에 진행할 수 있다.
+
+| 묶음 | Task | 시작 조건 |
+|---|---|---|
+| 0 | TASK-001 마무리(H1~H5), TASK-003 | 지금 |
+| 1 | TASK-004 | TASK-003 머지 |
+| 2 | TASK-002·005·006·007·008·009·010·011 | TASK-004 머지(011은 불필요) + 아래 ADR 승인 |
+| 3 | TASK-012, TASK-013 | 묶음 2의 코드 Task 머지(013은 문서라 묶음 2와 겹쳐도 됨) |
+| 4 | 실험 실행(사람), TASK-014 | TASK-012 머지, ADR-011 Accepted(014) |
+
+ADR 승인이 필요한 Task: 009 ← ADR-005·006, 008(인증 부분)·011 ← ADR-008, 010 ← ADR-009, 014 ← ADR-011. 002의 인증 헤더도 ADR-008 승인 뒤.
+
+병렬 진행 규칙
+
+1. **TASK-003을 먼저 머지한다.** 이후 모든 PR은 CI가 판정한다. 머지 전에 Claude가 REST API로 head 커밋의 check run이 모두 `success`인지 확인한다(TASK-003 Q4).
+2. **TASK-004로 wire 계약을 고정한다.** 묶음 2에서 wire를 바꿔야 하면 그 Task 안에서 고치지 않고 wire만 바꾸는 별도 PR로 낸다.
+3. **각 Task는 자기 패키지와 테스트만 바꾼다.** `cmd/agent`·`cmd/hub`의 `main.go`는 컴파일 유지를 위한 최소 수정만 하고, 기능 연결은 TASK-012에서 한다.
+4. **새 패키지를 만드는 Task는 TASK-003 경계 테스트 표에 자기 줄을 추가한다.** Agent 쪽(`metrics`·`probe`)은 Hub 쪽(`collector`·`store`·`auth`·`k8s`·`targets`·`engine`·`api`)을 import하지 않는다.
+5. 브랜치는 `main`에서 따고, 먼저 머지된 Task가 있으면 rebase한 뒤 PR을 낸다.
 
 ## 파일 규칙
 
