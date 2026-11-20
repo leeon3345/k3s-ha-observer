@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "agent_id": "worker-2",
+  "boot_id": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4",
+  "seq": 4096,
+  "boot_started_at": "2026-11-11T01:30:00Z",
+  "agent_time": "2026-11-11T03:00:05Z",
+  "agent_version": "sha-02ce441",
+  "attempt": 2,
+  "queue_wait_ms": 5120,
+  "targets_version": "t-7",
+  "probe_status": "ok",
+  "probes": [
+    {
+      "target_id": "online-boutique/frontend:80",
+      "kind": "connect",
+      "observed_at": "2026-11-11T03:00:04Z",
+      "connect_ms": 1.8,
+      "outcome": "ok"
+    },
+    {
+      "target_id": "online-boutique/frontend:80",
+      "kind": "health",
+      "observed_at": "2026-11-11T03:00:04Z",
+      "response_ms": 12.5,
+      "outcome": "ok",
+      "http_status": 200
+    },
+    {
+      "target_id": "online-boutique/productcatalogservice:3550",
+      "kind": "connect",
+      "observed_at": "2026-11-11T03:00:04Z",
+      "connect_ms": 2000,
+      "outcome": "timeout"
+    },
+    {
+      "target_id": "online-boutique/cartservice:7070",
+      "kind": "connect",
+      "observed_at": "2026-11-11T03:00:04Z",
+      "connect_ms": 0.9,
+      "outcome": "ok"
+    },
+    {
+      "target_id": "online-boutique/cartservice:7070",
+      "kind": "health",
+      "observed_at": "2026-11-11T03:00:04Z",
+      "response_ms": 2000,
+      "outcome": "timeout"
+    },
+    {
+      "target_id": "online-boutique/frontend:80",
+      "kind": "business",
+      "observed_at": "2026-11-11T03:00:02Z",
+      "response_ms": 184.25,
+      "outcome": "http_status",
+      "http_status": 500
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "result": "duplicate",
+  "excluded": {"count": 3, "reason": "series_limit"},
+  "targets_version": "t-8",
+  "targets": [
+    {
+      "id": "online-boutique/frontend:80",
+      "namespace": "online-boutique",
+      "service": "frontend",
+      "merged_services": ["frontend", "frontend-external"],
+      "cluster_ip": "10.43.12.7",
+      "port": 80,
+      "probe_method": "http",
+      "http_path": "/_healthz",
+      "http_headers": [{"name": "Cookie", "value": "shop_session-id=observer"}],
+      "business": true,
+      "pods": [{"uid": "1b4f0c2a-3d5e-4a6b-8c7d-9e0f1a2b3c4d", "ip": "10.42.1.14"}]
+    },
+    {
+      "id": "online-boutique/productcatalogservice:3550",
+      "namespace": "online-boutique",
+      "service": "productcatalogservice",
+      "cluster_ip": "10.43.44.91",
+      "port": 3550,
+      "probe_method": "grpc",
+      "pods": [{"uid": "2c5d1e3f-4a6b-5c7d-8e9f-0a1b2c3d4e5f", "ip": "10.42.2.9"}]
+    }
+  ]
+}

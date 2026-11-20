@@ -98,3 +98,72 @@
 |---|---|---|---|
 | Q1 | `schema_version`을 1로 두는가 | 1 유지. 모두 선택 필드 추가라 ADR-001 D3의 "같은 버전 안에서는 필드 추가만 허용"에 해당한다. Agent·Hub는 같은 이미지라 응답 형식 변경도 함께 배포된다 | 제안대로. `schema_version` 1 유지 |
 | Q2 | 메트릭 샘플을 이름·값 배열(제안)로 할지, 노드·Pod별 구조체로 할지 | 이름·값 배열. 지표가 늘어도 스키마가 바뀌지 않고 Hub 저장(시계열 키)과 맞다 | 제안대로. 이름·값 배열 |
+
+## 구현 결과 (2026-11-21)
+
+`schema_version`은 1 그대로이고(Q1) 아래 필드는 모두 선택 필드다. 없으면 0·빈 값·`null`로 읽히므로 TASK-001 Heartbeat 배치는 그대로 통과한다(ADR-001 D3).
+
+### 배치 추가 필드 (`internal/wire/wire.go`)
+
+| JSON 필드 | Go 타입 | 규칙 | 위반 사유(400) |
+|---|---|---|---|
+| `attempt` | `int` | ≥ 0 (첫 시도 1, 기록만) | `invalid_attempt` |
+| `queue_wait_ms` | `int64` | ≥ 0 | `invalid_queue_wait_ms` |
+| `targets_version` | `string` | ≤ 64자, `[A-Za-z0-9._+-]` | `invalid_targets_version` |
+| `dropped_metrics` | `int` | ≥ 0 | `invalid_dropped_metrics` |
+| `metrics` | `[]MetricSample` | ≤ 1,000개 | `too_many_metrics` |
+| `metrics_error` | `*MetricsError` | 열거값 + detail ≤ 256자 출력 가능 ASCII | `invalid_metrics_error_kind`, `invalid_metrics_error_detail` |
+| `probes` | `[]ProbeResult` | ≤ 200개 | `too_many_probes` |
+| `probe_status` | `string` | `""`·`ok`·`no_targets` | `invalid_probe_status` |
+
+### 메트릭 샘플 (`internal/wire/metrics.go`, Q2 이름·값 배열)
+
+- `target`: `kind`(`node`·`pod`·`container`), `namespace`, `pod`, `pod_uid`, `container`, `interface`. `kind`별로 있어야 하는 식별 필드를 검증한다(node는 식별 필드 없음, pod는 namespace·pod·pod_uid, container는 거기에 container). `interface`는 노드 네트워크 누적값(`net_rx_bytes_total`·`net_tx_bytes_total`)에만 붙는다 — Pod 값은 netns 전체라 인터페이스를 지목할 수 없다(ADR-003 D1).
+- `name`은 `kind`별 고정 목록이다. 노드 `cpu_usage_ratio`·`mem_total_bytes`·`mem_available_bytes`·`swap_used_bytes`·`fs_used_bytes`·`fs_capacity_bytes`·`net_rx_bytes_total`·`net_tx_bytes_total`·`cpu_psi_some_avg10`, Pod `net_rx_bytes_total`·`net_tx_bytes_total`·`net_rx_errors_total`·`net_tx_errors_total`·`cpu_psi_some_avg10`, 컨테이너 `cpu_usage_cores`·`mem_working_set_bytes`. 목록에 없으면 `invalid_metric_name`이다. 지표를 늘리려면 `metricNames`에 함께 추가한다.
+- `value`는 `float64`이고 유한·음수 아님이어야 한다(`invalid_metric_value`). 현재 목록은 비율·바이트·코어·누적값뿐이고, 음수 차분은 Agent가 버린다(ADR-003 D3).
+- `observed_at`은 필수이고 `recv_time + maxSkew`를 넘지 못한다(`missing_metric_observed_at`, `metric_observed_at_in_future`).
+- 사유: `invalid_metric_target_kind`, `invalid_metric_target`, `invalid_metric_interface`.
+
+### Probe 결과 (`internal/wire/probe.go`)
+
+- `target_id`, `kind`(`connect`·`health`·`business`), `observed_at`, `connect_ms`, `response_ms`, `outcome`, `http_status`.
+- 한 연결의 결과는 `connect`와 `health` 두 항목으로 나눈다(2026-11-20 확정). `connect_ms`는 `connect`에만, `response_ms`는 `health`·`business`에만 싣는다. 다른 쪽이 0이 아니면 `invalid_probe_timing`이다. 둘은 유한하고 0 ≤ ms ≤ 600,000이다.
+- `outcome` 허용값은 `kind`마다 다르다(ADR-006 D3의 분류와 같은 구분). `connect`: `ok`·`refused`·`timeout`·`reset`·`error`. `health`: `ok`·`timeout`·`reset`·`not_serving`·`http_status`·`error`. `business`: `ok`·`timeout`·`reset`·`http_status`·`error`. 위반은 `invalid_probe_outcome`이다.
+- `http_status`는 0(없음) 또는 100~599다. `connect`에는 붙지 않고, `outcome`이 `http_status`면 0이 아니어야 한다(`invalid_probe_http_status`).
+- 사유: `invalid_probe_target_id`, `invalid_probe_kind`, `missing_probe_observed_at`, `probe_observed_at_in_future`.
+
+### 200 응답 (`internal/wire/response.go`)
+
+```json
+{"result": "applied", "excluded": {"count": 0, "reason": ""},
+ "targets_version": "", "targets": null}
+```
+
+- 네 멤버 모두 비어 있어도 쓴다. `result`는 `applied`·`duplicate`·`stale_seq`·`stale_boot`이고 `Result.Known()`이 이 집합의 유일한 정의다. `duplicate`는 상수와 응답 타입만 정의하며 판정은 TASK-008이 한다(Scope 3 경계) — 지금 `collector`는 `stale_seq`만 돌려준다.
+- `excluded.reason`은 지금 `series_limit` 하나(`ExcludedReasonSeriesLimit`, ADR-007 D3-1)이고, 이 build는 아무것도 제외하지 않으므로 항상 0이다.
+- `targets_version`·`targets`는 TASK-007이 목록을 만들 때까지 빈 값·`null`이다. 대상 항목 타입(`Target`·`HTTPHeader`·`TargetPod`)은 ADR-002 D2대로 `wire`에 있다.
+- 거부 응답은 `{"error": "<code>"}`와 4xx·503 그대로다.
+- Agent는 네 값 모두 Ack하고, `applied`만 `connected`, 나머지는 `not_applied`로 남긴다(TASK-001 상태 의미 유지).
+
+### 시각 검증 완화 (ADR-005 D5)
+
+- `OBSERVER_MAX_CLOCK_SKEW` 기본값 30초 → 1시간. 쓰레기 값 방어용 상한이다.
+- `boot_started_at > agent_time`은 거부하지 않는다. `Batch.ClockWentBackward()`가 알려 주고 Hub가 `clock_backward_total`을 올려 `/diag`의 `counters`에 보인다. `boot_started_at_after_agent_time` 사유는 없어졌고, `boot_started_at_in_future`(상한 초과)는 남는다.
+
+### JSON 예시 (`internal/wire/testdata/`)
+
+| 파일 | 내용 |
+|---|---|
+| `batch-heartbeat-only.json` | TASK-001 옛 형식(추가 필드 없음) |
+| `batch-metrics.json` | 노드·Pod·컨테이너 샘플 6개, `attempt`·`queue_wait_ms`·`targets_version`·`dropped_metrics` |
+| `batch-probes.json` | `connect`+`health` 쌍 2개, 연결 timeout 1개, 업무 호출 500. `queue_wait_ms` 5,120(늦게 몰려온 배치) |
+| `batch-collect-failed.json` | `metrics_error: kubelet_forbidden`, `probe_status: no_targets` |
+| `response-applied.json` | 목록 없는 200 응답 |
+| `response-targets.json` | `duplicate` + 제외 3개 + 대상 2개(http·grpc) |
+
+`TestTestdataRoundTrip`이 디코드 → 검증 → 재인코드 왕복을 파싱 결과 비교로 확인한다(파일은 읽기 쉽게 들여썼고 인코더는 한 줄로 쓴다).
+
+### 제한사항
+
+- `OBSERVER_MAX_BODY_BYTES` 기본값 64KiB는 그대로다. 메트릭 1,000개 배치는 이 상한을 넘으므로, 상한·배치 크기·`dropped_metrics` 채우기를 함께 정하는 TASK-002에서 다룬다. 이 Task는 개수 상한만 정의한다.
+- 대상 목록(`Target`)에는 검증 함수를 두지 않았다. Hub가 Kubernetes API에서 만들어 Agent가 연 연결로 돌려주는 값이다. 필요하면 TASK-006에서 추가한다.

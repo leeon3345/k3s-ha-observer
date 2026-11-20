@@ -39,14 +39,19 @@ const (
 
 // Defaults from the TASK-001 settings table.
 const (
-	DefaultHubListenAddr     = ":8080"
-	DefaultAgentListenAddr   = ":8081"
-	DefaultLogLevel          = "info"
-	DefaultShutdownTimeout   = 10 * time.Second
-	DefaultInterval          = 5 * time.Second
-	DefaultHubTimeout        = 3 * time.Second
-	DefaultMaxBodyBytes      = int64(65536)
-	DefaultMaxClockSkew      = 30 * time.Second
+	DefaultHubListenAddr   = ":8080"
+	DefaultAgentListenAddr = ":8081"
+	DefaultLogLevel        = "info"
+	DefaultShutdownTimeout = 10 * time.Second
+	DefaultInterval        = 5 * time.Second
+	DefaultHubTimeout      = 3 * time.Second
+	DefaultMaxBodyBytes    = int64(65536)
+	// DefaultMaxClockSkew is a garbage-value bound on the input range, not a
+	// clock check: ADR-005 D5 raised it from the 30 seconds of TASK-001 to an
+	// hour because a rejected batch is not a heartbeat, so a clock error
+	// alone could make a live node Unreachable. Skew itself is recorded and
+	// warned about by the detection engine instead (TASK-004 Scope 4).
+	DefaultMaxClockSkew      = time.Hour
 	DefaultMaxAgents         = 16
 	DefaultBootTakeoverAfter = 15 * time.Second
 	DefaultAgentExpiry       = 60 * time.Second

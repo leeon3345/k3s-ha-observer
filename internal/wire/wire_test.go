@@ -51,11 +51,9 @@ func TestValidateRejects(t *testing.T) {
 		{"seq zero", func(b *Batch) { b.Seq = 0 }, ReasonInvalidSeq},
 		{"boot started at missing", func(b *Batch) { b.BootStartedAt = time.Time{} }, ReasonMissingBootStartedAt},
 		{"agent time missing", func(b *Batch) { b.AgentTime = time.Time{} }, ReasonMissingAgentTime},
-		{
-			"boot started after agent time",
-			func(b *Batch) { b.BootStartedAt = b.AgentTime.Add(time.Second) },
-			ReasonBootStartedAtAfterAgent,
-		},
+		// boot_started_at after agent_time is no longer a rejection:
+		// ADR-005 D5 records it as a clock jump instead. The replacement is
+		// TestClockWentBackwardIsAcceptedAndReported in contract_test.go.
 		{
 			"agent time beyond skew",
 			func(b *Batch) { b.AgentTime = recvTime.Add(maxSkew + time.Second) },

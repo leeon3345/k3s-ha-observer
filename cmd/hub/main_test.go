@@ -232,11 +232,19 @@ func TestHubAcceptsBatchOverHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Post() = %v", err)
 	}
-	var decoded map[string]string
-	_ = json.NewDecoder(resp.Body).Decode(&decoded)
+	// The 200 body is the one response shape since TASK-004, so it is decoded
+	// as such here rather than as a map of strings.
+	var decoded wire.Response
+	err = json.NewDecoder(resp.Body).Decode(&decoded)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || decoded["result"] != string(wire.ResultApplied) {
-		t.Fatalf("status = %d, body = %v, want 200 applied", resp.StatusCode, decoded)
+	if err != nil {
+		t.Fatalf("Decode() = %v", err)
+	}
+	if resp.StatusCode != http.StatusOK || decoded.Result != wire.ResultApplied {
+		t.Fatalf("status = %d, body = %+v, want 200 applied", resp.StatusCode, decoded)
+	}
+	if decoded.TargetsVersion != "" || decoded.Targets != nil {
+		t.Errorf("response carries a target list before TASK-007: %+v", decoded)
 	}
 
 	_, diagBody := getStatus(t, p.url(diag.PathDiag))
