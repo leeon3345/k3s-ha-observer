@@ -7,7 +7,7 @@
 |---|---|---|---|---|
 | TASK-001 | Go 모듈·바이너리 골격과 빌드·이미지 경로 1회 통과 | VERIFYING (APPROVED 2026-11-11, Human) | ADR-001, ADR-010 | [active/TASK-001-go-skeleton.md](active/TASK-001-go-skeleton.md) |
 | TASK-002 | Agent 전송 — Ring Buffer, 재전송, Ack, Hub 인증 헤더 | DRAFT | ADR-001, ADR-006, ADR-008 | [active/TASK-002-agent-buffer-retry-ack.md](active/TASK-002-agent-buffer-retry-ack.md) |
-| TASK-003 | 결정론적 검증 기반 — CI, 패키지 경계 테스트, `wire` 퍼징 | DRAFT | ADR-001, ADR-010 | [active/TASK-003-verification-baseline.md](active/TASK-003-verification-baseline.md) |
+| TASK-003 | 결정론적 검증 기반 — CI, 패키지 경계 테스트, `wire` 퍼징 | APPROVED (2026-11-20, Human) | ADR-001, ADR-010 | [active/TASK-003-verification-baseline.md](active/TASK-003-verification-baseline.md) |
 | TASK-004 | wire v1 계약 — 메트릭·Probe 페이로드, 응답 통일, 시각 검증 완화 | DRAFT | ADR-001, ADR-002, ADR-003, ADR-005, ADR-006, ADR-007 | [active/TASK-004-wire-v1-contract.md](active/TASK-004-wire-v1-contract.md) |
 | TASK-005 | Agent 메트릭 수집 — kubelet Summary, `/proc`, 디스크 | DRAFT | ADR-003 | [active/TASK-005-agent-metrics.md](active/TASK-005-agent-metrics.md) |
 | TASK-006 | Agent Probe — 연결·헬스·업무 호출, 고정 주기 | DRAFT | ADR-002, ADR-006 | [active/TASK-006-agent-probe.md](active/TASK-006-agent-probe.md) |
