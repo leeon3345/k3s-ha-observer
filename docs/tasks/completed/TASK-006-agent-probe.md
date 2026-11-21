@@ -1,6 +1,6 @@
 # TASK-006: Agent Probe — 연결·헬스·업무 호출 (한 바퀴 함수, 타이머 없음)
 
-- Status: APPROVED (2026-11-21, Human)
+- Status: DONE (2026-11-21, Human)
 - Related ADR: [ADR-002](../../decisions/ADR-002-probe-strategy.md) D1~D5 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 판정 전제 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/006-agent-probe`

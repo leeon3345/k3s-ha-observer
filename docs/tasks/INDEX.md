@@ -10,7 +10,7 @@
 | TASK-003 | 결정론적 검증 기반 — CI, 패키지 경계 테스트, `wire` 퍼징 | DONE (2026-11-20, Human) | ADR-001, ADR-010 | [completed/TASK-003-verification-baseline.md](completed/TASK-003-verification-baseline.md) |
 | TASK-004 | wire v1 계약 — 메트릭·Probe 페이로드, 응답 통일, 시각 검증 완화 | DONE (2026-11-21, Human) | ADR-001, ADR-002, ADR-003, ADR-005, ADR-006, ADR-007 | [completed/TASK-004-wire-v1-contract.md](completed/TASK-004-wire-v1-contract.md) |
 | TASK-005 | Agent 메트릭 수집 — kubelet Summary, `/proc`, 디스크 | APPROVED (2026-11-21, Human) | ADR-003 | [active/TASK-005-agent-metrics.md](active/TASK-005-agent-metrics.md) |
-| TASK-006 | Agent Probe — 연결·헬스·업무 호출 (한 바퀴 함수, 타이머 없음) | APPROVED (2026-11-21, Human) | ADR-002, ADR-006 | [active/TASK-006-agent-probe.md](active/TASK-006-agent-probe.md) |
+| TASK-006 | Agent Probe — 연결·헬스·업무 호출 (한 바퀴 함수, 타이머 없음) | DONE (2026-11-21, Human) | ADR-002, ADR-006 | [completed/TASK-006-agent-probe.md](completed/TASK-006-agent-probe.md) |
 | TASK-007 | Hub K8s 조회와 Probe 대상 목록 | APPROVED (2026-11-21, Human) | ADR-004, ADR-002 | [active/TASK-007-hub-k8s-targets.md](active/TASK-007-hub-k8s-targets.md) |
 | TASK-008 | Hub 수신 확장 — 메모리 저장소, Heartbeat 표, Pod 토큰 인증 | APPROVED (2026-11-21, Human) | ADR-001, ADR-005, ADR-006, ADR-007, ADR-008 | [active/TASK-008-hub-ingest-store-auth.md](active/TASK-008-hub-ingest-store-auth.md) |
 | TASK-009 | 탐지 엔진 — Heartbeat·노드, 서비스·자원 판정, Incident | APPROVED (2026-11-21, Human) | ADR-005, ADR-006, ADR-007 | [active/TASK-009-detection-engine.md](active/TASK-009-detection-engine.md) |
