@@ -12,42 +12,60 @@
 # is on the workstation (ADR-010 D1) and `sudo k3s kubectl` is on master-1,
 # which is where this project's scripts are run (TASK-011). So:
 #
-#   1. on the workstation, in this repository:
+#   1. on the workstation, in this repository, stage the binary and this
+#      script into one directory and print the transfer command:
 #        scripts/task-006-probe-check.sh build
-#      It cross-compiles for linux/arm64 and prints the two copy commands.
 #
-#   2. on master-1, with the script and the binary copied over:
-#        PROBE_BIN=/tmp/observer-probe.test KUBECTL="sudo k3s kubectl" \
+#   2. on master-1, with both files copied over:
+#        PROBE_BIN=$HOME/task006/observer-probe.test KUBECTL="sudo k3s kubectl" \
 #          ./task-006-probe-check.sh ac4 productcatalogservice
-#        PROBE_BIN=/tmp/observer-probe.test KUBECTL="sudo k3s kubectl" \
+#        PROBE_BIN=$HOME/task006/observer-probe.test KUBECTL="sudo k3s kubectl" \
 #          ./task-006-probe-check.sh ac5 productcatalogservice
 #
 # One machine with both the toolchain and a working kubectl can do it in one
 # step, with no PROBE_BIN: then ac4 and ac5 build the binary themselves.
 #
-#   KUBECTL=kubectl NS=default scripts/task-006-probe-check.sh ac4
+#   KUBECTL=kubectl scripts/task-006-probe-check.sh ac4
 #
-# Nothing in the observed Namespace is modified: one Pod is created in it and
-# deleted again, and the probes are the read-only calls kubelet already makes
-# (ADR-002 D1, Playbook §2). Stopping a process for AC5 is an injection, so
-# this script never does it: it prints the command and you run it in another
-# shell while the probe rounds are going.
+# Nothing of the target's own is modified: one Pod is created and deleted
+# again, and the probes are the read-only calls kubelet already makes
+# (ADR-002 D1, Playbook §2). The Pod goes in the observed Namespace by
+# default, which the Task's Test Plan sanctions; POD_NS puts it elsewhere and
+# leaves the observed Namespace read-only. Stopping a process for AC5 is an
+# injection, so this script never does it: it prints the command and you run
+# it in another shell while the probe rounds are going.
 #
-# ac4 and ac5 need a kubectl that can create and delete a Pod in NS. The Pod
-# image has a shell and tar, which `kubectl cp` needs; it is a test tool and
-# is not digest-pinned (ADR-010 D5), the same choice scripts/verify.sh makes.
+# ac4 and ac5 need a kubectl that can read Services in NS and create and
+# delete a Pod in POD_NS. The Pod image has a shell and tar, which
+# `kubectl cp` needs; it is a test tool and is not digest-pinned
+# (ADR-010 D5), the same choice scripts/verify.sh makes.
 set -uo pipefail
 
-NS=${NS:-default}
+# The observed Namespace, where the Service is looked up. Online Boutique was
+# moved out of `default` on 2026-11-17 (ADR-008 D2, baseline §2.1), so
+# `default` holds only the `kubernetes` Service now.
+NS=${NS:-online-boutique}
 SERVICE=${2:-productcatalogservice}
+# Where the probe Pod itself runs. It defaults to the observed Namespace,
+# which is what the Task's Test Plan sanctions ("대상 Namespace 무수정, 실행
+# 후 삭제"): the Pod is created there and deleted again, and nothing of the
+# target's own is touched. Set POD_NS to keep the observed Namespace read-only
+# instead; a ClusterIP is reachable from any Namespace, because ADR-008 D3
+# restricts Hub ingress only and puts no policy on `online-boutique`.
+POD_NS=${POD_NS:-$NS}
 POD=${POD:-observer-task006-probe}
 PROBE_IMAGE=${PROBE_IMAGE:-busybox:1.37.0}
 # AC5 watches for this many rounds, one second apart, which is long enough to
 # stop the process and let it go again.
 AC5_ROUNDS=${AC5_ROUNDS:-60}
-# Where `build` writes the binary, and where the Pod gets it.
-BUILD_OUT=${BUILD_OUT:-${TMPDIR:-/tmp}/observer-probe.test}
+# Where `build` stages the binary, alongside a copy of this script, and where
+# the Pod gets it. A directory of its own so one tar carries exactly the two
+# files the node needs.
+BUILD_OUT=${BUILD_OUT:-$HOME/task006/observer-probe.test}
 BIN_POD=/tmp/probe.test
+# Only printed, in the transfer command the build step suggests
+# (baseline §2.1). Nothing here connects to it.
+MASTER_HOST=${MASTER_HOST:-192.168.64.11}
 
 KUBECTL_BIN=${KUBECTL:-kubectl}
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -77,6 +95,7 @@ build_binary() {
 	[ -f "$repo_root/go.mod" ] || die "no go.mod above $SCRIPT_DIR: run build from a checkout of the repository"
 	command -v go >/dev/null || die "no go on PATH: run '$0 build' on the workstation and pass the result as PROBE_BIN"
 
+	mkdir -p "$(dirname "$BUILD_OUT")" || die "could not create $(dirname "$BUILD_OUT")"
 	echo "== building the probe test binary for linux/arm64 =="
 	(cd "$repo_root" && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 GOTOOLCHAIN=local \
 		go test -c -o "$BUILD_OUT" ./internal/probe) || die "build failed"
@@ -84,23 +103,37 @@ build_binary() {
 }
 
 if [ "$mode" = build ]; then
+	# Both files go into one directory, so a single tar carries everything the
+	# node needs and nothing else. The directory has to exist before its path
+	# can be resolved, so it is created first.
+	mkdir -p "$(dirname "$BUILD_OUT")" || die "could not create $(dirname "$BUILD_OUT")"
+	stage_dir=$(cd "$(dirname "$BUILD_OUT")" && pwd) || die "could not resolve $(dirname "$BUILD_OUT")"
 	build_binary
+	cp "$SCRIPT_DIR/$(basename "$0")" "$stage_dir/" || die "could not stage the script next to the binary"
+	chmod +x "$stage_dir/$(basename "$0")"
+	echo
+	echo "== staged in $stage_dir =="
+	ls -l "$stage_dir"
 	echo
 	echo "== next, on master-1 =="
-	echo "Copy the binary and this script over, then run the check there:"
+	echo "Send both files over in one stream (it asks for the password once):"
 	echo
-	echo "  scp $BUILD_OUT <user>@<master-1>:/tmp/observer-probe.test"
-	echo "  scp $SCRIPT_DIR/$(basename "$0") <user>@<master-1>:/tmp/"
+	echo "  tar -C $stage_dir -czf - . | ssh <user>@$MASTER_HOST \\"
+	echo "    'mkdir -p ~/$(basename "$stage_dir") && tar -C ~/$(basename "$stage_dir") -xzf - \\"
+	echo "     && chmod +x ~/$(basename "$stage_dir")/$(basename "$0") && ls -l ~/$(basename "$stage_dir")'"
 	echo
-	echo "  ssh <user>@<master-1>"
-	echo "  cd /tmp && chmod +x task-006-probe-check.sh"
-	echo "  PROBE_BIN=/tmp/observer-probe.test KUBECTL=\"sudo k3s kubectl\" \\"
-	echo "    ./task-006-probe-check.sh ac4 $SERVICE"
-	echo "  PROBE_BIN=/tmp/observer-probe.test KUBECTL=\"sudo k3s kubectl\" \\"
-	echo "    ./task-006-probe-check.sh ac5 $SERVICE"
+	echo "Then run the checks there:"
 	echo
-	echo "The binary carries no credential and reads no file: it probes the"
-	echo "address it is given and prints what it saw."
+	echo "  ssh <user>@$MASTER_HOST"
+	echo "  cd ~/$(basename "$stage_dir")"
+	echo "  PROBE_BIN=\$HOME/$(basename "$stage_dir")/$(basename "$BUILD_OUT") KUBECTL=\"sudo k3s kubectl\" \\"
+	echo "    ./$(basename "$0") ac4 $SERVICE"
+	echo "  PROBE_BIN=\$HOME/$(basename "$stage_dir")/$(basename "$BUILD_OUT") KUBECTL=\"sudo k3s kubectl\" \\"
+	echo "    ./$(basename "$0") ac5 $SERVICE"
+	echo
+	echo "NS defaults to $NS, where Online Boutique lives since 2026-11-17"
+	echo "(ADR-008 D2). The binary carries no credential and reads no file: it"
+	echo "probes the address it is given and prints what it saw."
 	exit 0
 fi
 
@@ -153,7 +186,7 @@ cleanup() {
 	if [ -n "${POD_CREATED:-}" ]; then
 		echo
 		echo "== deleting the probe Pod =="
-		kube -n "$NS" delete pod "$POD" --wait=false --ignore-not-found
+		kube -n "$POD_NS" delete pod "$POD" --wait=false --ignore-not-found
 	fi
 }
 trap cleanup EXIT
@@ -175,11 +208,11 @@ kube -n "$NS" get pods -l "app=$SERVICE" \
 	head -5
 
 echo
-echo "== starting the probe Pod in $NS =="
-kube -n "$NS" delete pod "$POD" --ignore-not-found --wait=true >/dev/null 2>&1
+echo "== starting the probe Pod in $POD_NS =="
+kube -n "$POD_NS" delete pod "$POD" --ignore-not-found --wait=true >/dev/null 2>&1
 # No hostNetwork and no extra capability, so this Pod is accepted under PSA
 # `baseline` and under `restricted` (ADR-008 D3).
-cat <<YAML | kube -n "$NS" apply -f - || die "could not create the Pod"
+cat <<YAML | kube -n "$POD_NS" apply -f - || die "could not create the Pod"
 apiVersion: v1
 kind: Pod
 metadata:
@@ -213,12 +246,12 @@ spec:
           memory: 128Mi
 YAML
 POD_CREATED=1
-kube -n "$NS" wait --for=condition=Ready "pod/$POD" --timeout=120s || die "the Pod did not become Ready"
+kube -n "$POD_NS" wait --for=condition=Ready "pod/$POD" --timeout=120s || die "the Pod did not become Ready"
 
 echo
 echo "== copying the binary in =="
-kube -n "$NS" cp "$probe_bin" "$POD:$BIN_POD" || die "kubectl cp failed"
-kube -n "$NS" exec "$POD" -- chmod +x "$BIN_POD" || die "chmod failed"
+kube -n "$POD_NS" cp "$probe_bin" "$POD:$BIN_POD" || die "kubectl cp failed"
+kube -n "$POD_NS" exec "$POD" -- chmod +x "$BIN_POD" || die "chmod failed"
 
 echo
 case "$mode" in
@@ -226,7 +259,7 @@ ac4)
 	echo "== AC4: one probe round against $NS/$SERVICE =="
 	echo "pass means connect ok and health ok, which for a gRPC target means SERVING (ADR-002 V1)."
 	echo
-	kube -n "$NS" exec "$POD" -- env \
+	kube -n "$POD_NS" exec "$POD" -- env \
 		OBSERVER_PROBE_ADDR="$addr" \
 		OBSERVER_PROBE_METHOD=grpc \
 		"$BIN_POD" -test.run '^TestClusterTarget$' -test.v
@@ -244,7 +277,7 @@ ac5)
 	echo "Some images have no shell to exec into; then stop it from the node that runs it,"
 	echo "with crictl, which is a node action and yours to make (Playbook §7.5)."
 	echo
-	kube -n "$NS" exec "$POD" -- env \
+	kube -n "$POD_NS" exec "$POD" -- env \
 		OBSERVER_PROBE_ADDR="$addr" \
 		OBSERVER_PROBE_METHOD=grpc \
 		OBSERVER_PROBE_REPEAT="$AC5_ROUNDS" \
