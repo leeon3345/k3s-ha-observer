@@ -267,15 +267,37 @@ ac4)
 	;;
 ac5)
 	echo "== AC5: $AC5_ROUNDS probe rounds, one second apart, against $NS/$SERVICE =="
-	echo "While they run, stop the target process in ANOTHER shell and let it go again:"
 	echo
+	# The target runs on whichever node scheduled it, and the container is
+	# only visible to that node's runtime, so both are read here rather than
+	# left for you to find. Stopping the process is the injection itself and
+	# stays yours (Playbook §7.5).
 	pod_name=$(kube -n "$NS" get pods -l "app=$SERVICE" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)
-	echo "  $KUBECTL_BIN -n $NS exec ${pod_name:-<target-pod>} -- kill -STOP 1   # stop"
-	echo "  $KUBECTL_BIN -n $NS exec ${pod_name:-<target-pod>} -- kill -CONT 1   # let it go again"
+	pod_node=$(kube -n "$NS" get pods -l "app=$SERVICE" -o jsonpath='{.items[0].spec.nodeName}' 2>/dev/null)
+	echo "target pod ${pod_name:-<unknown>} on node ${pod_node:-<unknown>}"
+	echo
+	echo "In ANOTHER shell, ON THAT NODE, find the host PID and stop it:"
+	echo
+	echo "  ssh <user>@${pod_node:-<node>}"
+	echo "  cid=\$(sudo k3s crictl ps | awk '/${pod_name:-<target-pod>}/ {print \$1; exit}')"
+	echo "  pid=\$(sudo k3s crictl inspect --output go-template --template '{{.info.pid}}' \"\$cid\")"
+	echo "  echo \"cid=\$cid pid=\$pid\"      # both must have a value"
+	echo "  sudo kill -STOP \$pid              # once a round or two has been logged"
+	echo "  sudo kill -CONT \$pid              # about 20 seconds later, see below"
+	echo
+	echo "The container is matched by the Pod name, not by '--name': every Online"
+	echo "Boutique container is called 'server'. STOP and CONT must run in the same"
+	echo "shell, because \$pid is a variable of that shell."
 	echo
 	echo "Expected while it is stopped: connect ok, health timeout (ADR-002 V4)."
-	echo "Some images have no shell to exec into; then stop it from the node that runs it,"
-	echo "with crictl, which is a node action and yours to make (Playbook §7.5)."
+	echo "'$KUBECTL_BIN exec -- kill -STOP 1' is not an alternative here: these images"
+	echo "are distroless and carry no shell and no kill."
+	echo
+	echo "Let it go again within about failureThreshold x periodSeconds of the"
+	echo "readinessProbe printed above (30s for this target). After that kubelet"
+	echo "marks the Pod NotReady, the Service loses its only endpoint, and the probe"
+	echo "turns into connect/refused, which is a service outage rather than the V4"
+	echo "case of a process that answers TCP and nothing else."
 	echo
 	kube -n "$POD_NS" exec "$POD" -- env \
 		OBSERVER_PROBE_ADDR="$addr" \
