@@ -79,7 +79,7 @@ Observer는 Kubernetes API에서 다음을 알아야 한다.
 
 | 리소스 | 범위 | 동사 | 쓰는 필드 | 용도 |
 |---|---|---|---|---|
-| `pods` | 클러스터 전체 | `list` | 이름, Namespace, UID, 라벨, ownerReferences, `spec.nodeName`, `spec.hostNetwork`, `status.podIP(s)`, phase, Ready 조건, 컨테이너별 `restartCount`·상태·`resources.requests`·`limits`·`readinessProbe`, `deletionTimestamp` | IP→Pod 매핑, workload 이름, E2 보조 신호, E1의 limit 대비 비율(ADR-003 D4), Probe 방식 결정(ADR-002 D2) |
+| `pods` | 클러스터 전체 | `list` | 이름, Namespace, UID, 라벨, ownerReferences, `spec.nodeName`, `spec.hostNetwork`, `status.podIP(s)`, phase, Ready 조건, 컨테이너별 `restartCount`·상태·`resources.requests`·`limits`·`readinessProbe`·`ports`(`name`·`containerPort`·`protocol`), `deletionTimestamp` | IP→Pod 매핑, workload 이름, E2 보조 신호, E1의 limit 대비 비율(ADR-003 D4), Probe 방식 결정과 이름으로 적힌 `targetPort`·Probe 포트의 번호 해석(ADR-002 D2) |
 | `services` | 클러스터 전체 | `list` | 이름, Namespace, `clusterIP(s)`, 포트(`port`·`targetPort`·`nodePort`), selector, type, `externalTrafficPolicy` | ClusterIP·NodePort→Service 매핑, Probe 대상 |
 | `nodes` | 클러스터 | `list` | 이름, 주소 목록, `spec.podCIDR(s)`, Ready 조건 | 인프라 주소 분류, E5 보조 신호 |
 
@@ -162,8 +162,9 @@ D2·D3·D4는 A로 바꿔도 그대로 둔다(동사에 `watch`가 추가될 뿐
 | 2026-11-17 | D3: `pods` 필드에 컨테이너별 `readinessProbe` 추가 | Probe 방식(gRPC·HTTP·TCP) 자동 결정(ADR-002 D2) |
 | 2026-11-17 | Security: "Hub ServiceAccount 권한"을 "이 ADR이 주는 권한"으로 한정 | Hub 수집 API 인증(ADR-008)에서 `tokenreviews` 권한이 추가될 수 있어, 이 문장이 Hub 권한 전체로 읽히지 않게 함 |
 | 2026-11-20 | V2 통과 기준에 `tokenreviews` `create` 추가 | ADR-008 D4가 Hub에 주는 권한과 맞춤(검토 [16]). 결정 내용은 바뀌지 않음 |
+| 2026-11-21 | D3: `pods` 필드에 컨테이너별 `ports`(`name`·`containerPort`·`protocol`) 추가 (2026-11-21, Human) | ADR-002 D2는 이름으로 적힌 `targetPort`를 Pod의 컨테이너 포트 번호로 바꿔 비교하게 한다. 그 번호가 이 필드에만 있어, 없으면 ADR-002 D2와 TASK-007 Scope 3을 구현할 수 없다. 포트 번호·이름·프로토콜뿐이므로 Security의 평문 `env` 노출 범위는 넓어지지 않는다(TASK-007 구현 중 확인) |
 
-2026-11-17 행은 승인 전(`Proposed`)에 한 것이고, 2026-11-17 사람이 `Accepted`로 승인했다. 2026-11-20 행은 승인 뒤의 검증 문구 정리다. 검토 기록: [adr-review-2026-11-20.md](../architecture/adr-review-2026-11-20.md). 사람이 권고를 일괄 채택했다(2026-11-20).
+2026-11-17 행은 승인 전(`Proposed`)에 한 것이고, 2026-11-17 사람이 `Accepted`로 승인했다. 2026-11-20 행은 승인 뒤의 검증 문구 정리다. 2026-11-21 행은 승인 뒤에 사람이 결정한 조회 필드 추가로, D1~D5의 결정 내용은 바뀌지 않았다. 검토 기록: [adr-review-2026-11-20.md](../architecture/adr-review-2026-11-20.md). 사람이 권고를 일괄 채택했다(2026-11-20).
 
 ## References
 
