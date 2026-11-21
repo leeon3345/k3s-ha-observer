@@ -1,0 +1,1515 @@
+{
+  "kind": "PodList",
+  "apiVersion": "v1",
+  "metadata": {
+    "resourceVersion": "1200345"
+  },
+  "items": [
+    {
+      "metadata": {
+        "name": "adservice-6b49c7f8d4-abcde",
+        "namespace": "online-boutique",
+        "uid": "698ea08d-1f2e-4a3b-8c7d-698ea08dabcd",
+        "resourceVersion": "100000",
+        "creationTimestamp": "2026-11-17T15:24:00Z",
+        "labels": {
+          "app": "adservice",
+          "pod-template-hash": "6b49c7f8d4"
+        },
+        "annotations": {
+          "kubectl.kubernetes.io/restartedAt": "2026-11-17T15:24:00Z"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "kind": "ReplicaSet",
+            "name": "adservice-6b49c7f8d4",
+            "uid": "3c854d08-1f2e-4a3b-8c7d-3c854d08abcd",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "master-3",
+        "hostNetwork": false,
+        "serviceAccountName": "default",
+        "containers": [
+          {
+            "name": "server",
+            "image": "gcr.io/google-samples/microservices-demo/adservice:v0.10.3",
+            "ports": [
+              {
+                "name": "grpc",
+                "containerPort": 9555,
+                "protocol": "TCP"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "200m",
+                "memory": "180Mi"
+              },
+              "limits": {
+                "cpu": "300m",
+                "memory": "300Mi"
+              }
+            },
+            "readinessProbe": {
+              "grpc": {
+                "port": 9555,
+                "service": ""
+              },
+              "initialDelaySeconds": 20,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "livenessProbe": {
+              "grpc": {
+                "port": 9555,
+                "service": ""
+              },
+              "initialDelaySeconds": 20,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "terminationMessagePath": "/dev/termination-log",
+            "imagePullPolicy": "IfNotPresent"
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.2.33",
+        "podIPs": [
+          {
+            "ip": "10.42.2.33"
+          }
+        ],
+        "hostIP": "192.168.64.13",
+        "startTime": "2026-11-17T15:24:00Z",
+        "conditions": [
+          {
+            "type": "Initialized",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:01Z"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "ContainersReady",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "PodScheduled",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:00Z"
+          }
+        ],
+        "containerStatuses": [
+          {
+            "name": "server",
+            "ready": true,
+            "restartCount": 0,
+            "started": true,
+            "image": "gcr.io/google-samples/microservices-demo/adservice:v0.10.3",
+            "state": {
+              "running": {
+                "startedAt": "2026-11-17T15:24:10Z"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "cartservice-7c8f5d9b64-abcde",
+        "namespace": "online-boutique",
+        "uid": "d7a77b47-1f2e-4a3b-8c7d-d7a77b47abcd",
+        "resourceVersion": "100001",
+        "creationTimestamp": "2026-11-17T15:24:00Z",
+        "labels": {
+          "app": "cartservice",
+          "pod-template-hash": "7c8f5d9b64"
+        },
+        "annotations": {
+          "kubectl.kubernetes.io/restartedAt": "2026-11-17T15:24:00Z"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "kind": "ReplicaSet",
+            "name": "cartservice-7c8f5d9b64",
+            "uid": "b2297724-1f2e-4a3b-8c7d-b2297724abcd",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "master-3",
+        "hostNetwork": false,
+        "serviceAccountName": "default",
+        "containers": [
+          {
+            "name": "server",
+            "image": "gcr.io/google-samples/microservices-demo/cartservice:v0.10.3",
+            "ports": [
+              {
+                "name": "grpc",
+                "containerPort": 7070,
+                "protocol": "TCP"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "200m",
+                "memory": "64Mi"
+              },
+              "limits": {
+                "cpu": "300m",
+                "memory": "128Mi"
+              }
+            },
+            "readinessProbe": {
+              "grpc": {
+                "port": 7070,
+                "service": ""
+              },
+              "initialDelaySeconds": 20,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "livenessProbe": {
+              "grpc": {
+                "port": 7070,
+                "service": ""
+              },
+              "initialDelaySeconds": 20,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "terminationMessagePath": "/dev/termination-log",
+            "imagePullPolicy": "IfNotPresent"
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.2.34",
+        "podIPs": [
+          {
+            "ip": "10.42.2.34"
+          }
+        ],
+        "hostIP": "192.168.64.13",
+        "startTime": "2026-11-17T15:24:00Z",
+        "conditions": [
+          {
+            "type": "Initialized",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:01Z"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "ContainersReady",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "PodScheduled",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:00Z"
+          }
+        ],
+        "containerStatuses": [
+          {
+            "name": "server",
+            "ready": true,
+            "restartCount": 0,
+            "started": true,
+            "image": "gcr.io/google-samples/microservices-demo/cartservice:v0.10.3",
+            "state": {
+              "running": {
+                "startedAt": "2026-11-17T15:24:10Z"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "checkoutservice-5f9d6c8b47-abcde",
+        "namespace": "online-boutique",
+        "uid": "a0cb1d73-1f2e-4a3b-8c7d-a0cb1d73abcd",
+        "resourceVersion": "100002",
+        "creationTimestamp": "2026-11-17T15:24:00Z",
+        "labels": {
+          "app": "checkoutservice",
+          "pod-template-hash": "5f9d6c8b47"
+        },
+        "annotations": {
+          "kubectl.kubernetes.io/restartedAt": "2026-11-17T15:24:00Z"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "kind": "ReplicaSet",
+            "name": "checkoutservice-5f9d6c8b47",
+            "uid": "9e3f7a6d-1f2e-4a3b-8c7d-9e3f7a6dabcd",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "master-1",
+        "hostNetwork": false,
+        "serviceAccountName": "default",
+        "containers": [
+          {
+            "name": "server",
+            "image": "gcr.io/google-samples/microservices-demo/checkoutservice:v0.10.3",
+            "ports": [
+              {
+                "name": "grpc",
+                "containerPort": 5050,
+                "protocol": "TCP"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "64Mi"
+              },
+              "limits": {
+                "cpu": "200m",
+                "memory": "128Mi"
+              }
+            },
+            "readinessProbe": {
+              "grpc": {
+                "port": 5050,
+                "service": ""
+              },
+              "initialDelaySeconds": 20,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "livenessProbe": {
+              "grpc": {
+                "port": 5050,
+                "service": ""
+              },
+              "initialDelaySeconds": 20,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "terminationMessagePath": "/dev/termination-log",
+            "imagePullPolicy": "IfNotPresent"
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.0.49",
+        "podIPs": [
+          {
+            "ip": "10.42.0.49"
+          }
+        ],
+        "hostIP": "192.168.64.11",
+        "startTime": "2026-11-17T15:24:00Z",
+        "conditions": [
+          {
+            "type": "Initialized",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:01Z"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "ContainersReady",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "PodScheduled",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:00Z"
+          }
+        ],
+        "containerStatuses": [
+          {
+            "name": "server",
+            "ready": true,
+            "restartCount": 0,
+            "started": true,
+            "image": "gcr.io/google-samples/microservices-demo/checkoutservice:v0.10.3",
+            "state": {
+              "running": {
+                "startedAt": "2026-11-17T15:24:10Z"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "currencyservice-84c7b5f6d9-abcde",
+        "namespace": "online-boutique",
+        "uid": "12deb65c-1f2e-4a3b-8c7d-12deb65cabcd",
+        "resourceVersion": "100003",
+        "creationTimestamp": "2026-11-17T15:24:00Z",
+        "labels": {
+          "app": "currencyservice",
+          "pod-template-hash": "84c7b5f6d9"
+        },
+        "annotations": {
+          "kubectl.kubernetes.io/restartedAt": "2026-11-17T15:24:00Z"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "kind": "ReplicaSet",
+            "name": "currencyservice-84c7b5f6d9",
+            "uid": "0d27432a-1f2e-4a3b-8c7d-0d27432aabcd",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "master-3",
+        "hostNetwork": false,
+        "serviceAccountName": "default",
+        "containers": [
+          {
+            "name": "server",
+            "image": "gcr.io/google-samples/microservices-demo/currencyservice:v0.10.3",
+            "ports": [
+              {
+                "name": "grpc",
+                "containerPort": 7000,
+                "protocol": "TCP"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "64Mi"
+              },
+              "limits": {
+                "cpu": "200m",
+                "memory": "128Mi"
+              }
+            },
+            "readinessProbe": {
+              "grpc": {
+                "port": 7000,
+                "service": ""
+              },
+              "initialDelaySeconds": 20,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "livenessProbe": {
+              "grpc": {
+                "port": 7000,
+                "service": ""
+              },
+              "initialDelaySeconds": 20,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "terminationMessagePath": "/dev/termination-log",
+            "imagePullPolicy": "IfNotPresent"
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.2.35",
+        "podIPs": [
+          {
+            "ip": "10.42.2.35"
+          }
+        ],
+        "hostIP": "192.168.64.13",
+        "startTime": "2026-11-17T15:24:00Z",
+        "conditions": [
+          {
+            "type": "Initialized",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:01Z"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "ContainersReady",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "PodScheduled",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:00Z"
+          }
+        ],
+        "containerStatuses": [
+          {
+            "name": "server",
+            "ready": true,
+            "restartCount": 0,
+            "started": true,
+            "image": "gcr.io/google-samples/microservices-demo/currencyservice:v0.10.3",
+            "state": {
+              "running": {
+                "startedAt": "2026-11-17T15:24:10Z"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "emailservice-9d4f7c6b58-abcde",
+        "namespace": "online-boutique",
+        "uid": "7633b0bd-1f2e-4a3b-8c7d-7633b0bdabcd",
+        "resourceVersion": "100004",
+        "creationTimestamp": "2026-11-17T15:24:00Z",
+        "labels": {
+          "app": "emailservice",
+          "pod-template-hash": "9d4f7c6b58"
+        },
+        "annotations": {
+          "kubectl.kubernetes.io/restartedAt": "2026-11-17T15:24:00Z"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "kind": "ReplicaSet",
+            "name": "emailservice-9d4f7c6b58",
+            "uid": "6a352178-1f2e-4a3b-8c7d-6a352178abcd",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "master-1",
+        "hostNetwork": false,
+        "serviceAccountName": "default",
+        "containers": [
+          {
+            "name": "server",
+            "image": "gcr.io/google-samples/microservices-demo/emailservice:v0.10.3",
+            "ports": [
+              {
+                "name": "grpc",
+                "containerPort": 8080,
+                "protocol": "TCP"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "64Mi"
+              },
+              "limits": {
+                "cpu": "200m",
+                "memory": "128Mi"
+              }
+            },
+            "readinessProbe": {
+              "grpc": {
+                "port": 8080,
+                "service": ""
+              },
+              "initialDelaySeconds": 20,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "livenessProbe": {
+              "grpc": {
+                "port": 8080,
+                "service": ""
+              },
+              "initialDelaySeconds": 20,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "terminationMessagePath": "/dev/termination-log",
+            "imagePullPolicy": "IfNotPresent"
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.0.50",
+        "podIPs": [
+          {
+            "ip": "10.42.0.50"
+          }
+        ],
+        "hostIP": "192.168.64.11",
+        "startTime": "2026-11-17T15:24:00Z",
+        "conditions": [
+          {
+            "type": "Initialized",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:01Z"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "ContainersReady",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "PodScheduled",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:00Z"
+          }
+        ],
+        "containerStatuses": [
+          {
+            "name": "server",
+            "ready": true,
+            "restartCount": 0,
+            "started": true,
+            "image": "gcr.io/google-samples/microservices-demo/emailservice:v0.10.3",
+            "state": {
+              "running": {
+                "startedAt": "2026-11-17T15:24:10Z"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "frontend-6c5b8d7f49-abcde",
+        "namespace": "online-boutique",
+        "uid": "1adf1c95-1f2e-4a3b-8c7d-1adf1c95abcd",
+        "resourceVersion": "100005",
+        "creationTimestamp": "2026-11-17T15:24:00Z",
+        "labels": {
+          "app": "frontend",
+          "pod-template-hash": "6c5b8d7f49"
+        },
+        "annotations": {
+          "kubectl.kubernetes.io/restartedAt": "2026-11-17T15:24:00Z"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "kind": "ReplicaSet",
+            "name": "frontend-6c5b8d7f49",
+            "uid": "4f8aa914-1f2e-4a3b-8c7d-4f8aa914abcd",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "master-1",
+        "hostNetwork": false,
+        "serviceAccountName": "default",
+        "containers": [
+          {
+            "name": "server",
+            "image": "gcr.io/google-samples/microservices-demo/frontend:v0.10.3",
+            "ports": [
+              {
+                "name": "http",
+                "containerPort": 8080,
+                "protocol": "TCP"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "64Mi"
+              },
+              "limits": {
+                "cpu": "200m",
+                "memory": "128Mi"
+              }
+            },
+            "readinessProbe": {
+              "httpGet": {
+                "path": "/_healthz",
+                "port": 8080,
+                "scheme": "HTTP",
+                "httpHeaders": [
+                  {
+                    "name": "Cookie",
+                    "value": "shop_session-id=x-readiness-probe"
+                  }
+                ]
+              },
+              "initialDelaySeconds": 10,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "livenessProbe": {
+              "httpGet": {
+                "path": "/_healthz",
+                "port": 8080,
+                "scheme": "HTTP",
+                "httpHeaders": [
+                  {
+                    "name": "Cookie",
+                    "value": "shop_session-id=x-readiness-probe"
+                  }
+                ]
+              },
+              "initialDelaySeconds": 10,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "terminationMessagePath": "/dev/termination-log",
+            "imagePullPolicy": "IfNotPresent"
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.0.51",
+        "podIPs": [
+          {
+            "ip": "10.42.0.51"
+          }
+        ],
+        "hostIP": "192.168.64.11",
+        "startTime": "2026-11-17T15:24:00Z",
+        "conditions": [
+          {
+            "type": "Initialized",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:01Z"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "ContainersReady",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "PodScheduled",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:00Z"
+          }
+        ],
+        "containerStatuses": [
+          {
+            "name": "server",
+            "ready": true,
+            "restartCount": 0,
+            "started": true,
+            "image": "gcr.io/google-samples/microservices-demo/frontend:v0.10.3",
+            "state": {
+              "running": {
+                "startedAt": "2026-11-17T15:24:10Z"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "paymentservice-7f8d6c5b4a-abcde",
+        "namespace": "online-boutique",
+        "uid": "133d5357-1f2e-4a3b-8c7d-133d5357abcd",
+        "resourceVersion": "100006",
+        "creationTimestamp": "2026-11-17T15:24:00Z",
+        "labels": {
+          "app": "paymentservice",
+          "pod-template-hash": "7f8d6c5b4a"
+        },
+        "annotations": {
+          "kubectl.kubernetes.io/restartedAt": "2026-11-17T15:24:00Z"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "kind": "ReplicaSet",
+            "name": "paymentservice-7f8d6c5b4a",
+            "uid": "ed211d8d-1f2e-4a3b-8c7d-ed211d8dabcd",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "master-2",
+        "hostNetwork": false,
+        "serviceAccountName": "default",
+        "containers": [
+          {
+            "name": "server",
+            "image": "gcr.io/google-samples/microservices-demo/paymentservice:v0.10.3",
+            "ports": [
+              {
+                "name": "grpc",
+                "containerPort": 50051,
+                "protocol": "TCP"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "64Mi"
+              },
+              "limits": {
+                "cpu": "200m",
+                "memory": "128Mi"
+              }
+            },
+            "readinessProbe": {
+              "grpc": {
+                "port": 50051,
+                "service": ""
+              },
+              "initialDelaySeconds": 20,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "livenessProbe": {
+              "grpc": {
+                "port": 50051,
+                "service": ""
+              },
+              "initialDelaySeconds": 20,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "terminationMessagePath": "/dev/termination-log",
+            "imagePullPolicy": "IfNotPresent"
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.1.47",
+        "podIPs": [
+          {
+            "ip": "10.42.1.47"
+          }
+        ],
+        "hostIP": "192.168.64.12",
+        "startTime": "2026-11-17T15:24:00Z",
+        "conditions": [
+          {
+            "type": "Initialized",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:01Z"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "ContainersReady",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "PodScheduled",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:00Z"
+          }
+        ],
+        "containerStatuses": [
+          {
+            "name": "server",
+            "ready": true,
+            "restartCount": 0,
+            "started": true,
+            "image": "gcr.io/google-samples/microservices-demo/paymentservice:v0.10.3",
+            "state": {
+              "running": {
+                "startedAt": "2026-11-17T15:24:10Z"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "productcatalogservice-5d8c7f6b49-abcde",
+        "namespace": "online-boutique",
+        "uid": "38e2b7e4-1f2e-4a3b-8c7d-38e2b7e4abcd",
+        "resourceVersion": "100007",
+        "creationTimestamp": "2026-11-17T15:24:00Z",
+        "labels": {
+          "app": "productcatalogservice",
+          "pod-template-hash": "5d8c7f6b49"
+        },
+        "annotations": {
+          "kubectl.kubernetes.io/restartedAt": "2026-11-17T15:24:00Z"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "kind": "ReplicaSet",
+            "name": "productcatalogservice-5d8c7f6b49",
+            "uid": "2b05ec32-1f2e-4a3b-8c7d-2b05ec32abcd",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "master-3",
+        "hostNetwork": false,
+        "serviceAccountName": "default",
+        "containers": [
+          {
+            "name": "server",
+            "image": "gcr.io/google-samples/microservices-demo/productcatalogservice:v0.10.3",
+            "ports": [
+              {
+                "name": "grpc",
+                "containerPort": 3550,
+                "protocol": "TCP"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "64Mi"
+              },
+              "limits": {
+                "cpu": "200m",
+                "memory": "128Mi"
+              }
+            },
+            "readinessProbe": {
+              "grpc": {
+                "port": 3550,
+                "service": ""
+              },
+              "initialDelaySeconds": 20,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "livenessProbe": {
+              "grpc": {
+                "port": 3550,
+                "service": ""
+              },
+              "initialDelaySeconds": 20,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "terminationMessagePath": "/dev/termination-log",
+            "imagePullPolicy": "IfNotPresent"
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.2.36",
+        "podIPs": [
+          {
+            "ip": "10.42.2.36"
+          }
+        ],
+        "hostIP": "192.168.64.13",
+        "startTime": "2026-11-17T15:24:00Z",
+        "conditions": [
+          {
+            "type": "Initialized",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:01Z"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "ContainersReady",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "PodScheduled",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:00Z"
+          }
+        ],
+        "containerStatuses": [
+          {
+            "name": "server",
+            "ready": true,
+            "restartCount": 0,
+            "started": true,
+            "image": "gcr.io/google-samples/microservices-demo/productcatalogservice:v0.10.3",
+            "state": {
+              "running": {
+                "startedAt": "2026-11-17T15:24:10Z"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "recommendationservice-8b6d5f7c4a-abcde",
+        "namespace": "online-boutique",
+        "uid": "ade09c2b-1f2e-4a3b-8c7d-ade09c2babcd",
+        "resourceVersion": "100008",
+        "creationTimestamp": "2026-11-17T15:24:00Z",
+        "labels": {
+          "app": "recommendationservice",
+          "pod-template-hash": "8b6d5f7c4a"
+        },
+        "annotations": {
+          "kubectl.kubernetes.io/restartedAt": "2026-11-17T15:24:00Z"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "kind": "ReplicaSet",
+            "name": "recommendationservice-8b6d5f7c4a",
+            "uid": "6264b7db-1f2e-4a3b-8c7d-6264b7dbabcd",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "master-1",
+        "hostNetwork": false,
+        "serviceAccountName": "default",
+        "containers": [
+          {
+            "name": "server",
+            "image": "gcr.io/google-samples/microservices-demo/recommendationservice:v0.10.3",
+            "ports": [
+              {
+                "name": "grpc",
+                "containerPort": 8080,
+                "protocol": "TCP"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "220Mi"
+              },
+              "limits": {
+                "cpu": "200m",
+                "memory": "450Mi"
+              }
+            },
+            "readinessProbe": {
+              "grpc": {
+                "port": 8080,
+                "service": ""
+              },
+              "initialDelaySeconds": 20,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "livenessProbe": {
+              "grpc": {
+                "port": 8080,
+                "service": ""
+              },
+              "initialDelaySeconds": 20,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "terminationMessagePath": "/dev/termination-log",
+            "imagePullPolicy": "IfNotPresent"
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.0.52",
+        "podIPs": [
+          {
+            "ip": "10.42.0.52"
+          }
+        ],
+        "hostIP": "192.168.64.11",
+        "startTime": "2026-11-17T15:24:00Z",
+        "conditions": [
+          {
+            "type": "Initialized",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:01Z"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "ContainersReady",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "PodScheduled",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:00Z"
+          }
+        ],
+        "containerStatuses": [
+          {
+            "name": "server",
+            "ready": true,
+            "restartCount": 0,
+            "started": true,
+            "image": "gcr.io/google-samples/microservices-demo/recommendationservice:v0.10.3",
+            "state": {
+              "running": {
+                "startedAt": "2026-11-17T15:24:10Z"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "shippingservice-6f7c5d8b4a-abcde",
+        "namespace": "online-boutique",
+        "uid": "2ea2bb7b-1f2e-4a3b-8c7d-2ea2bb7babcd",
+        "resourceVersion": "100009",
+        "creationTimestamp": "2026-11-17T15:24:00Z",
+        "labels": {
+          "app": "shippingservice",
+          "pod-template-hash": "6f7c5d8b4a"
+        },
+        "annotations": {
+          "kubectl.kubernetes.io/restartedAt": "2026-11-17T15:24:00Z"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "kind": "ReplicaSet",
+            "name": "shippingservice-6f7c5d8b4a",
+            "uid": "3eba2dca-1f2e-4a3b-8c7d-3eba2dcaabcd",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "master-3",
+        "hostNetwork": false,
+        "serviceAccountName": "default",
+        "containers": [
+          {
+            "name": "server",
+            "image": "gcr.io/google-samples/microservices-demo/shippingservice:v0.10.3",
+            "ports": [
+              {
+                "name": "grpc",
+                "containerPort": 50051,
+                "protocol": "TCP"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "64Mi"
+              },
+              "limits": {
+                "cpu": "200m",
+                "memory": "128Mi"
+              }
+            },
+            "readinessProbe": {
+              "grpc": {
+                "port": 50051,
+                "service": ""
+              },
+              "initialDelaySeconds": 20,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "livenessProbe": {
+              "grpc": {
+                "port": 50051,
+                "service": ""
+              },
+              "initialDelaySeconds": 20,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "terminationMessagePath": "/dev/termination-log",
+            "imagePullPolicy": "IfNotPresent"
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.2.37",
+        "podIPs": [
+          {
+            "ip": "10.42.2.37"
+          }
+        ],
+        "hostIP": "192.168.64.13",
+        "startTime": "2026-11-17T15:24:00Z",
+        "conditions": [
+          {
+            "type": "Initialized",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:01Z"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "ContainersReady",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "PodScheduled",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:00Z"
+          }
+        ],
+        "containerStatuses": [
+          {
+            "name": "server",
+            "ready": true,
+            "restartCount": 0,
+            "started": true,
+            "image": "gcr.io/google-samples/microservices-demo/shippingservice:v0.10.3",
+            "state": {
+              "running": {
+                "startedAt": "2026-11-17T15:24:10Z"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "redis-cart-9c7b5d6f48-abcde",
+        "namespace": "online-boutique",
+        "uid": "acbcff8a-1f2e-4a3b-8c7d-acbcff8aabcd",
+        "resourceVersion": "100010",
+        "creationTimestamp": "2026-11-17T15:24:00Z",
+        "labels": {
+          "app": "redis-cart",
+          "pod-template-hash": "9c7b5d6f48"
+        },
+        "annotations": {
+          "kubectl.kubernetes.io/restartedAt": "2026-11-17T15:24:00Z"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "kind": "ReplicaSet",
+            "name": "redis-cart-9c7b5d6f48",
+            "uid": "3308b272-1f2e-4a3b-8c7d-3308b272abcd",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "master-2",
+        "hostNetwork": false,
+        "serviceAccountName": "default",
+        "containers": [
+          {
+            "name": "redis",
+            "image": "gcr.io/google-samples/microservices-demo/redis-cart:v0.10.3",
+            "ports": [
+              {
+                "name": "http",
+                "containerPort": 6379,
+                "protocol": "TCP"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "70m",
+                "memory": "200Mi"
+              },
+              "limits": {
+                "cpu": "125m",
+                "memory": "256Mi"
+              }
+            },
+            "readinessProbe": {
+              "tcpSocket": {
+                "port": 6379
+              },
+              "initialDelaySeconds": 5,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "livenessProbe": {
+              "tcpSocket": {
+                "port": 6379
+              },
+              "initialDelaySeconds": 5,
+              "timeoutSeconds": 1,
+              "periodSeconds": 10,
+              "successThreshold": 1,
+              "failureThreshold": 3
+            },
+            "terminationMessagePath": "/dev/termination-log",
+            "imagePullPolicy": "IfNotPresent"
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.1.48",
+        "podIPs": [
+          {
+            "ip": "10.42.1.48"
+          }
+        ],
+        "hostIP": "192.168.64.12",
+        "startTime": "2026-11-17T15:24:00Z",
+        "conditions": [
+          {
+            "type": "Initialized",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:01Z"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "ContainersReady",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:30Z"
+          },
+          {
+            "type": "PodScheduled",
+            "status": "True",
+            "lastTransitionTime": "2026-11-17T15:24:00Z"
+          }
+        ],
+        "containerStatuses": [
+          {
+            "name": "redis",
+            "ready": true,
+            "restartCount": 0,
+            "started": true,
+            "image": "gcr.io/google-samples/microservices-demo/redis-cart:v0.10.3",
+            "state": {
+              "running": {
+                "startedAt": "2026-11-17T15:24:10Z"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "coredns-5d9f8c7b6d-xk2lq",
+        "namespace": "kube-system",
+        "uid": "d253fb6a-1f2e-4a3b-8c7d-d253fb6aabcd",
+        "labels": {
+          "k8s-app": "kube-dns",
+          "pod-template-hash": "5d9f8c7b6d"
+        },
+        "ownerReferences": [
+          {
+            "kind": "ReplicaSet",
+            "name": "coredns-5d9f8c7b6d",
+            "controller": true
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "master-2",
+        "hostNetwork": false,
+        "containers": [
+          {
+            "name": "coredns",
+            "ports": [
+              {
+                "name": "dns",
+                "containerPort": 53,
+                "protocol": "UDP"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "70Mi"
+              },
+              "limits": {
+                "memory": "170Mi"
+              }
+            }
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.1.12",
+        "podIPs": [
+          {
+            "ip": "10.42.1.12"
+          }
+        ],
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "True"
+          }
+        ],
+        "containerStatuses": [
+          {
+            "name": "coredns",
+            "ready": true,
+            "restartCount": 2,
+            "state": {
+              "running": {
+                "startedAt": "2026-11-17T10:00:00Z"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "svclb-traefik-7f8d-2kx9m",
+        "namespace": "kube-system",
+        "uid": "dc910508-1f2e-4a3b-8c7d-dc910508abcd",
+        "labels": {
+          "app": "svclb-traefik"
+        },
+        "ownerReferences": [
+          {
+            "kind": "DaemonSet",
+            "name": "svclb-traefik",
+            "controller": true
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "master-1",
+        "hostNetwork": true,
+        "containers": [
+          {
+            "name": "lb-tcp-80",
+            "ports": [
+              {
+                "containerPort": 80,
+                "protocol": "TCP"
+              }
+            ],
+            "resources": {}
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "192.168.64.11",
+        "podIPs": [
+          {
+            "ip": "192.168.64.11"
+          }
+        ],
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "True"
+          }
+        ],
+        "containerStatuses": []
+      }
+    }
+  ]
+}
