@@ -1,0 +1,147 @@
+{
+  "kind": "NodeList",
+  "apiVersion": "v1",
+  "metadata": {
+    "resourceVersion": "1200345"
+  },
+  "items": [
+    {
+      "metadata": {
+        "name": "master-1",
+        "uid": "98d2b9b8-1f2e-4a3b-8c7d-98d2b9b8abcd",
+        "labels": {
+          "kubernetes.io/hostname": "master-1",
+          "node-role.kubernetes.io/control-plane": "true"
+        }
+      },
+      "spec": {
+        "podCIDR": "10.42.0.0/24",
+        "podCIDRs": [
+          "10.42.0.0/24"
+        ]
+      },
+      "status": {
+        "addresses": [
+          {
+            "type": "InternalIP",
+            "address": "192.168.64.11"
+          },
+          {
+            "type": "Hostname",
+            "address": "master-1"
+          }
+        ],
+        "conditions": [
+          {
+            "type": "MemoryPressure",
+            "status": "False",
+            "lastTransitionTime": "2026-11-17T10:00:00Z"
+          },
+          {
+            "type": "DiskPressure",
+            "status": "False",
+            "lastTransitionTime": "2026-11-17T10:00:00Z"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "KubeletReady",
+            "lastTransitionTime": "2026-11-17T10:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "master-2",
+        "uid": "0c732eaf-1f2e-4a3b-8c7d-0c732eafabcd",
+        "labels": {
+          "kubernetes.io/hostname": "master-2",
+          "node-role.kubernetes.io/control-plane": "true"
+        }
+      },
+      "spec": {
+        "podCIDR": "10.42.1.0/24",
+        "podCIDRs": [
+          "10.42.1.0/24"
+        ]
+      },
+      "status": {
+        "addresses": [
+          {
+            "type": "InternalIP",
+            "address": "192.168.64.12"
+          },
+          {
+            "type": "Hostname",
+            "address": "master-2"
+          }
+        ],
+        "conditions": [
+          {
+            "type": "MemoryPressure",
+            "status": "False",
+            "lastTransitionTime": "2026-11-17T10:00:00Z"
+          },
+          {
+            "type": "DiskPressure",
+            "status": "False",
+            "lastTransitionTime": "2026-11-17T10:00:00Z"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "KubeletReady",
+            "lastTransitionTime": "2026-11-17T10:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "master-3",
+        "uid": "57526a74-1f2e-4a3b-8c7d-57526a74abcd",
+        "labels": {
+          "kubernetes.io/hostname": "master-3",
+          "node-role.kubernetes.io/control-plane": "true"
+        }
+      },
+      "spec": {
+        "podCIDR": "10.42.2.0/24",
+        "podCIDRs": [
+          "10.42.2.0/24"
+        ]
+      },
+      "status": {
+        "addresses": [
+          {
+            "type": "InternalIP",
+            "address": "192.168.64.13"
+          },
+          {
+            "type": "Hostname",
+            "address": "master-3"
+          }
+        ],
+        "conditions": [
+          {
+            "type": "MemoryPressure",
+            "status": "False",
+            "lastTransitionTime": "2026-11-17T10:00:00Z"
+          },
+          {
+            "type": "DiskPressure",
+            "status": "False",
+            "lastTransitionTime": "2026-11-17T10:00:00Z"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "KubeletReady",
+            "lastTransitionTime": "2026-11-17T10:00:00Z"
+          }
+        ]
+      }
+    }
+  ]
+}

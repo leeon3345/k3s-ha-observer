@@ -1,0 +1,460 @@
+{
+  "kind": "ServiceList",
+  "apiVersion": "v1",
+  "metadata": {
+    "resourceVersion": "1200345"
+  },
+  "items": [
+    {
+      "metadata": {
+        "name": "adservice",
+        "namespace": "online-boutique",
+        "uid": "80c123e6-1f2e-4a3b-8c7d-80c123e6abcd",
+        "labels": {
+          "app": "adservice"
+        }
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "clusterIP": "10.43.11.21",
+        "clusterIPs": [
+          "10.43.11.21"
+        ],
+        "selector": {
+          "app": "adservice"
+        },
+        "ports": [
+          {
+            "name": "grpc",
+            "protocol": "TCP",
+            "port": 9555,
+            "targetPort": 9555
+          }
+        ],
+        "sessionAffinity": "None",
+        "internalTrafficPolicy": "Cluster"
+      }
+    },
+    {
+      "metadata": {
+        "name": "cartservice",
+        "namespace": "online-boutique",
+        "uid": "fc2e882d-1f2e-4a3b-8c7d-fc2e882dabcd",
+        "labels": {
+          "app": "cartservice"
+        }
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "clusterIP": "10.43.22.142",
+        "clusterIPs": [
+          "10.43.22.142"
+        ],
+        "selector": {
+          "app": "cartservice"
+        },
+        "ports": [
+          {
+            "name": "grpc",
+            "protocol": "TCP",
+            "port": 7070,
+            "targetPort": 7070
+          }
+        ],
+        "sessionAffinity": "None",
+        "internalTrafficPolicy": "Cluster"
+      }
+    },
+    {
+      "metadata": {
+        "name": "checkoutservice",
+        "namespace": "online-boutique",
+        "uid": "1dad90d9-1f2e-4a3b-8c7d-1dad90d9abcd",
+        "labels": {
+          "app": "checkoutservice"
+        }
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "clusterIP": "10.43.37.88",
+        "clusterIPs": [
+          "10.43.37.88"
+        ],
+        "selector": {
+          "app": "checkoutservice"
+        },
+        "ports": [
+          {
+            "name": "grpc",
+            "protocol": "TCP",
+            "port": 5050,
+            "targetPort": 5050
+          }
+        ],
+        "sessionAffinity": "None",
+        "internalTrafficPolicy": "Cluster"
+      }
+    },
+    {
+      "metadata": {
+        "name": "currencyservice",
+        "namespace": "online-boutique",
+        "uid": "c6109564-1f2e-4a3b-8c7d-c6109564abcd",
+        "labels": {
+          "app": "currencyservice"
+        }
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "clusterIP": "10.43.48.203",
+        "clusterIPs": [
+          "10.43.48.203"
+        ],
+        "selector": {
+          "app": "currencyservice"
+        },
+        "ports": [
+          {
+            "name": "grpc",
+            "protocol": "TCP",
+            "port": 7000,
+            "targetPort": 7000
+          }
+        ],
+        "sessionAffinity": "None",
+        "internalTrafficPolicy": "Cluster"
+      }
+    },
+    {
+      "metadata": {
+        "name": "emailservice",
+        "namespace": "online-boutique",
+        "uid": "cba7699c-1f2e-4a3b-8c7d-cba7699cabcd",
+        "labels": {
+          "app": "emailservice"
+        }
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "clusterIP": "10.43.59.17",
+        "clusterIPs": [
+          "10.43.59.17"
+        ],
+        "selector": {
+          "app": "emailservice"
+        },
+        "ports": [
+          {
+            "name": "grpc",
+            "protocol": "TCP",
+            "port": 5000,
+            "targetPort": 8080
+          }
+        ],
+        "sessionAffinity": "None",
+        "internalTrafficPolicy": "Cluster"
+      }
+    },
+    {
+      "metadata": {
+        "name": "frontend",
+        "namespace": "online-boutique",
+        "uid": "9043c552-1f2e-4a3b-8c7d-9043c552abcd",
+        "labels": {
+          "app": "frontend"
+        }
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "clusterIP": "10.43.193.37",
+        "clusterIPs": [
+          "10.43.193.37"
+        ],
+        "selector": {
+          "app": "frontend"
+        },
+        "ports": [
+          {
+            "name": "http",
+            "protocol": "TCP",
+            "port": 80,
+            "targetPort": 8080
+          }
+        ],
+        "sessionAffinity": "None",
+        "internalTrafficPolicy": "Cluster"
+      }
+    },
+    {
+      "metadata": {
+        "name": "paymentservice",
+        "namespace": "online-boutique",
+        "uid": "ddb60927-1f2e-4a3b-8c7d-ddb60927abcd",
+        "labels": {
+          "app": "paymentservice"
+        }
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "clusterIP": "10.43.64.112",
+        "clusterIPs": [
+          "10.43.64.112"
+        ],
+        "selector": {
+          "app": "paymentservice"
+        },
+        "ports": [
+          {
+            "name": "grpc",
+            "protocol": "TCP",
+            "port": 50051,
+            "targetPort": 50051
+          }
+        ],
+        "sessionAffinity": "None",
+        "internalTrafficPolicy": "Cluster"
+      }
+    },
+    {
+      "metadata": {
+        "name": "productcatalogservice",
+        "namespace": "online-boutique",
+        "uid": "05cfb6ac-1f2e-4a3b-8c7d-05cfb6acabcd",
+        "labels": {
+          "app": "productcatalogservice"
+        }
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "clusterIP": "10.43.75.9",
+        "clusterIPs": [
+          "10.43.75.9"
+        ],
+        "selector": {
+          "app": "productcatalogservice"
+        },
+        "ports": [
+          {
+            "name": "grpc",
+            "protocol": "TCP",
+            "port": 3550,
+            "targetPort": 3550
+          }
+        ],
+        "sessionAffinity": "None",
+        "internalTrafficPolicy": "Cluster"
+      }
+    },
+    {
+      "metadata": {
+        "name": "recommendationservice",
+        "namespace": "online-boutique",
+        "uid": "499adc4d-1f2e-4a3b-8c7d-499adc4dabcd",
+        "labels": {
+          "app": "recommendationservice"
+        }
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "clusterIP": "10.43.86.231",
+        "clusterIPs": [
+          "10.43.86.231"
+        ],
+        "selector": {
+          "app": "recommendationservice"
+        },
+        "ports": [
+          {
+            "name": "grpc",
+            "protocol": "TCP",
+            "port": 8080,
+            "targetPort": 8080
+          }
+        ],
+        "sessionAffinity": "None",
+        "internalTrafficPolicy": "Cluster"
+      }
+    },
+    {
+      "metadata": {
+        "name": "shippingservice",
+        "namespace": "online-boutique",
+        "uid": "42cc7f28-1f2e-4a3b-8c7d-42cc7f28abcd",
+        "labels": {
+          "app": "shippingservice"
+        }
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "clusterIP": "10.43.97.54",
+        "clusterIPs": [
+          "10.43.97.54"
+        ],
+        "selector": {
+          "app": "shippingservice"
+        },
+        "ports": [
+          {
+            "name": "grpc",
+            "protocol": "TCP",
+            "port": 50051,
+            "targetPort": 50051
+          }
+        ],
+        "sessionAffinity": "None",
+        "internalTrafficPolicy": "Cluster"
+      }
+    },
+    {
+      "metadata": {
+        "name": "redis-cart",
+        "namespace": "online-boutique",
+        "uid": "fead4a93-1f2e-4a3b-8c7d-fead4a93abcd",
+        "labels": {
+          "app": "redis-cart"
+        }
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "clusterIP": "10.43.108.76",
+        "clusterIPs": [
+          "10.43.108.76"
+        ],
+        "selector": {
+          "app": "redis-cart"
+        },
+        "ports": [
+          {
+            "name": "tcp",
+            "protocol": "TCP",
+            "port": 6379,
+            "targetPort": 6379
+          }
+        ],
+        "sessionAffinity": "None",
+        "internalTrafficPolicy": "Cluster"
+      }
+    },
+    {
+      "metadata": {
+        "name": "frontend-external",
+        "namespace": "online-boutique",
+        "uid": "eec3c0f7-1f2e-4a3b-8c7d-eec3c0f7abcd",
+        "labels": {
+          "app": "frontend"
+        }
+      },
+      "spec": {
+        "type": "LoadBalancer",
+        "clusterIP": "10.43.218.152",
+        "clusterIPs": [
+          "10.43.218.152"
+        ],
+        "selector": {
+          "app": "frontend"
+        },
+        "ports": [
+          {
+            "name": "http",
+            "protocol": "TCP",
+            "port": 80,
+            "targetPort": 8080,
+            "nodePort": 30349
+          }
+        ],
+        "externalTrafficPolicy": "Cluster",
+        "sessionAffinity": "None"
+      }
+    },
+    {
+      "metadata": {
+        "name": "kubernetes",
+        "namespace": "default"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "clusterIP": "10.43.0.1",
+        "clusterIPs": [
+          "10.43.0.1"
+        ],
+        "ports": [
+          {
+            "name": "https",
+            "protocol": "TCP",
+            "port": 443,
+            "targetPort": 6443
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "kube-dns",
+        "namespace": "kube-system"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "clusterIP": "10.43.0.10",
+        "clusterIPs": [
+          "10.43.0.10"
+        ],
+        "selector": {
+          "k8s-app": "kube-dns"
+        },
+        "ports": [
+          {
+            "name": "dns-tcp",
+            "protocol": "TCP",
+            "port": 53,
+            "targetPort": 53
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "redis-cart-headless",
+        "namespace": "online-boutique"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "clusterIP": "None",
+        "clusterIPs": [
+          "None"
+        ],
+        "selector": {
+          "app": "redis-cart"
+        },
+        "ports": [
+          {
+            "name": "tcp",
+            "protocol": "TCP",
+            "port": 6379,
+            "targetPort": 6379
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "observer-hub-external",
+        "namespace": "online-boutique"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "clusterIP": "10.43.0.50",
+        "clusterIPs": [
+          "10.43.0.50"
+        ],
+        "ports": [
+          {
+            "name": "http",
+            "protocol": "TCP",
+            "port": 8080,
+            "targetPort": 8080
+          }
+        ]
+      }
+    }
+  ]
+}
