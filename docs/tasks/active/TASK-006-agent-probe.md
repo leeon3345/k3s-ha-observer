@@ -60,6 +60,63 @@ Hub가 준 대상 목록으로 ADR-002의 Probe를 한 바퀴 보내고 `[]wire.
 
 - 테스트·CI 링크, AC4·AC5 출력, 변경 파일과 Diff
 
+## Evidence
+
+구현 PR: [#52](https://github.com/leeon3345/k3s-ha-observer/pull/52) (머지 `c623f14`). head 커밋 `7d981ec`의 CI check run `verify`는 `success`였다.
+검증 스크립트 수정 PR: [#53](https://github.com/leeon3345/k3s-ha-observer/pull/53) (머지 `a43582a`). head 커밋 `25ad25a`의 `verify`는 `success`였다.
+
+| 커밋 | 내용 |
+|---|---|
+| `7d981ec` | `internal/probe` 구현 — `Round`, 연결·헬스 한 연결 측정, gRPC Health, 업무 호출 goroutine |
+| `c93db3d` | 검증 스크립트: 빌드(워크스테이션)와 실행(노드) 분리, `PROBE_BIN`, kubectl 확인을 실제 바이너리로 |
+| `31e942f` | 검증 스크립트: 기본 `NS`를 `online-boutique`로, `POD_NS` 분리, tar 전송 명령 출력 |
+| `25ad25a` | 검증 스크립트: AC5 안내를 distroless 대상용 `crictl` 절차로 |
+
+변경 파일: `internal/probe/`의 `probe.go`·`connect.go`·`http.go`·`grpc.go`·`business.go`와 `probe_test.go`·`grpc_test.go`·`business_test.go`·`cluster_test.go`(모두 새 파일), `scripts/task-006-probe-check.sh`(새 파일).
+`internal/archtest/boundary_test.go`·`internal/wire/`·`cmd/agent/main.go`는 바꾸지 않았다. `internal/probe`는 `internal/wire`만 import한다(경계 테스트가 확인).
+
+### AC별 판정
+
+| AC | 판정 | 근거 |
+|---|---|---|
+| AC1 | 충족 | `TestRoundAtADRTimeout` — 대상 11개 중 4개 무응답, 실제 2초 제한에서 `Round`가 2.0017초에 끝나고 결과 22개(직렬이면 8초 이상). `TestRoundFinishesWithinTimeoutWithHangingTargets` — 정상 4 + 무응답 4 + 거부 3 → 19개(연결 실패 1항목, 연결 성공+헬스 실패 2항목) |
+| AC2 | 충족 | `TestBusinessDoesNotBlockRound` — 4초 제한 업무 호출이 떠 있는 동안 `Round`가 0.15초. `TestBusinessSkipsWhileRunning` — 600ms에 틱 30회 제안, 호출 3회, `TakeBusiness` 두 번째는 빈 값 |
+| AC3 | 충족 | `TestGRPCHealthServingStatuses`(h2c `httptest`) — `SERVING`→`ok`, `NOT_SERVING`·`SERVICE_UNKNOWN`·`UNKNOWN`→`not_serving`. `TestGRPCHealthSlowResponse` — 200ms 지연은 `ok`+`response_ms≥180`, 무응답은 `timeout`. `TestGRPCHealthCallFailure`(`grpc-status` 12)·`TestGRPCHealthNonOKHTTPStatus`(502). 거부는 실제 닫힌 포트로 `refused`, 리셋은 `classifyConnect`·`classifyResponse` 단위 테스트(연결 단계 RST는 이식 가능하게 재현 불가) |
+| AC4 | 충족 | 사람 실행 2026-11-21, master-1. `scripts/task-006-probe-check.sh ac4`. `online-boutique/productcatalogservice` → `10.43.221.117:3550`에서 `connect ok connect_ms=1.839`, `health ok response_ms=2.479`, 한 바퀴 4.49ms. 표준 라이브러리만으로 `SERVING` 수신 → **ADR-002 V1 통과** |
+| AC5 | 충족 | 사람 실행 2026-11-21, master-3 호스트 PID 4429에 `SIGSTOP`. `AC5_ROUNDS=40`. 13~18바퀴가 `connect ok` + `health timeout`(`response_ms` 1998.459~2001.193), 19바퀴에 `health ok response_ms=660.532`로 회복. 집계 `connect/ok 40`, `health/ok 34`, `health/timeout 6`, `connect/refused 0` → **ADR-002 V4 통과** |
+| AC6 | 충족 | PR #52 head `7d981ec`의 CI `verify` `success`. 워크플로가 `gofmt`·`go vet`(host·`linux/arm64`)·`staticcheck`·`go test -race -count=1 ./...`·크로스 빌드를 돈다 |
+| AC7 | 충족 | `TestRoundReturnsOnCancel` — 제한 30초인데 진행 중 취소와 이미 취소된 ctx 모두 즉시 반환하고, 반환 결과에 실패 항목이 하나도 없다 |
+
+### AC5가 보여준 것
+
+멈춘 6바퀴 동안 `connect`는 전부 `ok`이고 1.6ms 안쪽이다. 커널이 핸드셰이크를 끝내 주기 때문에 연결 Probe만으로는 이 서비스가 멀쩡해 보인다. ADR-002 D1이 "TCP 연결만"을 기각한 이유이자, 구두 요구사항의 "프로세스는 살아 있지만 요청 처리가 먹통"을 헬스 Probe가 잡아낸다는 실측이다.
+
+`connect/refused`가 0건이므로 `SIGCONT`가 readinessProbe의 `failureThreshold × periodSeconds`(이 대상 30초) 안에 들어갔고, Pod가 endpoint에서 빠지지 않은 상태가 유지됐다. 그 창을 넘기면 결과가 `connect/refused`로 바뀌어 서비스 장애와 구분되지 않는다.
+
+회복 바퀴(19)의 `response_ms` 660.532는 `SIGCONT` 직후 밀린 처리를 흘려보내는 동안의 값이고 다음 바퀴에 2.544로 돌아온다. 지연 판정(ADR-006 D4)이 쓸 신호가 실제로 생긴다.
+
+### 정상 상태 기준선 (AC4·AC5 실측 100바퀴, Agent 발이 아닌 임시 Pod 발)
+
+- `connect_ms` 0.648~2.244. 튐 2회: 79.603·83.408(그 바퀴의 헬스는 5.237·2.928로 정상이라 연결 단계 쪽 잡음)
+- `response_ms` 1.076~3.625. 튐 1회: 25.198
+- 한 바퀴 1.93~5.22ms — 연결·헬스 2초 제한에 세 자리 여유
+
+### 실측으로 확인한 설계 전제
+
+대상의 readinessProbe는 `{"failureThreshold":3,"grpc":{"port":3550,"service":""},"periodSeconds":10,"successThreshold":1,"timeoutSeconds":1}`이다. `service: ""`는 전체 서버 헬스를 묻는 것이고, 구현이 보내는 빈 `HealthCheckRequest`가 kubelet과 같은 호출이다(ADR-002 D1 "readinessProbe와 같은").
+
+### Q1 결말
+
+표준 라이브러리로 됐다. `net/http`의 cleartext HTTP/2(`Protocols.SetUnencryptedHTTP2`)에 길이 접두 framing과 손으로 인코딩한 빈 `HealthCheckRequest`를 올려 AC3(테스트)·AC4(실클러스터) 모두 통과했다. `google.golang.org/grpc`를 넣지 않았고 `go.mod`는 표준 라이브러리만으로 남는다. Q1의 "안 되면 묻는다" 분기는 닫힌다.
+
+### 남은 것과 넘긴 것
+
+- `wire.ProbeResult.ObservedAt`의 주석("when this probe finished")과 이 Task Scope 4("Probe 시작 시각")가 어긋난다. 구현은 Task를 따라 한 바퀴의 시작 시각을 쓰고 한 바퀴의 모든 결과가 같은 값을 갖는다. `internal/wire` 수정은 별도 PR이다(INDEX "병렬 진행 규칙" 2).
+- gRPC 결과의 `http_status`는 비-200일 때만 기록한다. gRPC 호출의 200은 `grpc-status` 외에 정보가 없다. HTTP 헬스·업무 호출은 항상 기록한다.
+- 업무 호출 보관 상한은 64개이고 넘으면 오래된 것부터 버리며 `DroppedBusiness()`로 센다. TASK-002가 5초마다 가져가므로 정상 동작에서는 닿지 않는다.
+- 업무 호출(frontend `GET /`)의 클러스터 실측은 이 Task의 AC가 아니다. ADR-002 V2의 "Agent 출발 재측정"과 함께 TASK-012 통합 뒤에 한다.
+- `Round`·`TakeBusiness`를 배치에 싣는 배선은 TASK-012가 한다. `cmd/agent/main.go`는 이 Task에서 바꾸지 않았다.
+
 ## 승인 전 확인할 질문
 
 | ID | 질문 | 제안 | 결정 (2026-11-21, Human) |
