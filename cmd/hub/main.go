@@ -74,6 +74,13 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 		AgentExpiry:       cfg.AgentExpiry,
 		Now:               time.Now,
 		Logger:            slog.New(handler).With("component", "collector"),
+		// Pod token verification is on by default in the receive path
+		// (ADR-008 D5), and it is turned off here because nothing has wired a
+		// verifier yet: TASK-012 builds the auth.Verifier, the K8s cache and
+		// the target list and connects all three. Until then this binary runs
+		// the receive path unauthenticated and says so on GET /diag and in
+		// the start-up log.
+		AuthDisabled: true,
 	})
 
 	mux := http.NewServeMux()
@@ -83,10 +90,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 		BootID:    bootID,
 		Config:    summary,
 		Readiness: ready,
-		Extra: func() map[string]any {
-			s := col.Snapshot()
-			return map[string]any{"agents": s.Agents, "counters": s.Counters}
-		},
+		Extra:     col.DiagExtra,
 	})
 	mux.Handle(wire.Path, col.Handler())
 

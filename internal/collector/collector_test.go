@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leeon3345/k3s-ha-observer/internal/auth"
 	"github.com/leeon3345/k3s-ha-observer/internal/wire"
 )
 
@@ -52,15 +53,28 @@ func later(a, b time.Time) time.Time {
 }
 
 type fixture struct {
-	t   *testing.T
-	c   *Collector
-	clk *clock
-	srv *httptest.Server
+	t    *testing.T
+	c    *Collector
+	clk  *clock
+	srv  *httptest.Server
+	auth *fakeAuth
 }
 
+// newFixture builds a Collector on a fake clock.
+//
+// Unless the caller supplies its own, the Pod token check runs with a fake
+// verifier that accepts testToken as the Agent ServiceAccount and reports no
+// node name. That is one of the two shapes a real TokenReview answer may
+// have (ADR-008 D5 check 3, V3), and it keeps the receive-path tests below
+// running with authentication on rather than switched off.
 func newFixture(t *testing.T, opts Options) *fixture {
 	t.Helper()
 	clk := newClock(base)
+	fake, _ := opts.Auth.(*fakeAuth)
+	if opts.Auth == nil && !opts.AuthDisabled {
+		fake = &fakeAuth{identity: auth.Identity{ServiceAccount: AgentServiceAccount}}
+		opts.Auth = fake
+	}
 	if opts.MaxBodyBytes == 0 {
 		opts.MaxBodyBytes = 65536
 	}
@@ -80,7 +94,7 @@ func newFixture(t *testing.T, opts Options) *fixture {
 	c := New(opts)
 	srv := httptest.NewServer(c.Handler())
 	t.Cleanup(srv.Close)
-	return &fixture{t: t, c: c, clk: clk, srv: srv}
+	return &fixture{t: t, c: c, clk: clk, srv: srv, auth: fake}
 }
 
 func batch(agentID string, boot int, seq uint64, bootStarted, agentTime time.Time) wire.Batch {
@@ -111,6 +125,7 @@ func (f *fixture) postRaw(contentType, body string) (int, map[string]string) {
 	if err != nil {
 		f.t.Fatalf("NewRequest() = %v", err)
 	}
+	req.Header.Set("Authorization", "Bearer "+testToken)
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
@@ -145,6 +160,7 @@ func (f *fixture) postResponse(b wire.Batch) (int, wire.Response) {
 	if err != nil {
 		f.t.Fatalf("NewRequest() = %v", err)
 	}
+	req.Header.Set("Authorization", "Bearer "+testToken)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := f.srv.Client().Do(req)
 	if err != nil {
@@ -205,20 +221,30 @@ func TestSameBootHigherSeqApplied(t *testing.T) {
 	}
 }
 
-// Row 5: the same boot with a seq at or below the last one does not change state.
+// Row 5: the same boot with a seq at or below the last one does not change
+// state.
+//
+// Since TASK-008 the two cases are told apart, which is the point of keeping
+// the duplicate key and the ordering watermark separate (ADR-001 D3): seq 5
+// again is the *same batch* and answers duplicate, while 4 and 1 are batches
+// the store has never seen and answer stale_seq.
 func TestSameBootStaleSeqNotApplied(t *testing.T) {
 	f := newFixture(t, Options{})
 	f.expect(batch("master-1", 1, 5, base, base), http.StatusOK, "result", string(wire.ResultApplied))
 
-	for _, seq := range []uint64{5, 4, 1} {
+	f.expect(batch("master-1", 1, 5, base, f.clk.Now()), http.StatusOK, "result", string(wire.ResultDuplicate))
+	for _, seq := range []uint64{4, 1} {
 		f.expect(batch("master-1", 1, seq, base, f.clk.Now()), http.StatusOK, "result", string(wire.ResultStaleSeq))
 	}
 	s := f.c.Snapshot()
 	if got := s.Agents[0].LastSeq; got != 5 {
 		t.Fatalf("LastSeq = %d, want 5 (state must not move backwards)", got)
 	}
-	if s.Counters.StaleSeqTotal != 3 {
-		t.Errorf("StaleSeqTotal = %d, want 3", s.Counters.StaleSeqTotal)
+	if s.Counters.StaleSeqTotal != 2 {
+		t.Errorf("StaleSeqTotal = %d, want 2", s.Counters.StaleSeqTotal)
+	}
+	if s.Counters.DuplicateTotal != 1 {
+		t.Errorf("DuplicateTotal = %d, want 1", s.Counters.DuplicateTotal)
 	}
 }
 
@@ -583,6 +609,7 @@ func TestConcurrentPosts(t *testing.T) {
 					t.Error(err)
 					return
 				}
+				req.Header.Set("Authorization", "Bearer "+testToken)
 				req.Header.Set("Content-Type", "application/json")
 				resp, err := f.srv.Client().Do(req)
 				if err != nil {
@@ -808,6 +835,7 @@ func TestResponseKeysAlwaysPresent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewRequest() = %v", err)
 	}
+	req.Header.Set("Authorization", "Bearer "+testToken)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := f.srv.Client().Do(req)
 	if err != nil {

@@ -9,13 +9,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leeon3345/k3s-ha-observer/internal/auth"
 	"github.com/leeon3345/k3s-ha-observer/internal/wire"
 )
 
 // knownStatus reports whether status is one of the answers POST /v1/batches
-// may give to a body that arrives with Content-Type: application/json on a
-// Collector that is not shutting down. 503 stays in the set because a full
-// agent table answers with it (TASK-001 "현재 boot 판정").
+// may give to a body that arrives with a valid token and
+// Content-Type: application/json on a Collector that is not shutting down.
+// 503 stays in the set because a full agent table and a saturated
+// duplicate-key set answer with it (TASK-001 "현재 boot 판정",
+// ADR-007 D2). 401 and 403 are deliberately out: the fuzz verifier accepts
+// the header, so no body may produce an authentication failure.
 func knownStatus(status int) bool {
 	switch status {
 	case http.StatusOK,
@@ -99,8 +103,14 @@ func FuzzCollectorPost(f *testing.F) {
 			BootTakeoverAfter: 15 * time.Second,
 			AgentExpiry:       60 * time.Second,
 			Now:               clk.Now,
+			// The token check is on, with a verifier that accepts the header
+			// below as the Agent account and reports no node name. Fuzzing
+			// the body with authentication switched off would exercise a
+			// configuration the cluster never runs (ADR-008 D5).
+			Auth: &fakeAuth{identity: auth.Identity{ServiceAccount: AgentServiceAccount}},
 		})
 		req := httptest.NewRequest(http.MethodPost, wire.Path, bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+testToken)
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		c.Handler().ServeHTTP(rec, req)
