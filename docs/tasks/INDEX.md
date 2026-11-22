@@ -9,9 +9,9 @@
 | TASK-002 | Agent 전송 — Ring Buffer, 재전송, Ack, Hub 인증 헤더 | DONE (2026-11-21, Human) | ADR-001, ADR-006, ADR-008 | [completed/TASK-002-agent-buffer-retry-ack.md](completed/TASK-002-agent-buffer-retry-ack.md) |
 | TASK-003 | 결정론적 검증 기반 — CI, 패키지 경계 테스트, `wire` 퍼징 | DONE (2026-11-20, Human) | ADR-001, ADR-010 | [completed/TASK-003-verification-baseline.md](completed/TASK-003-verification-baseline.md) |
 | TASK-004 | wire v1 계약 — 메트릭·Probe 페이로드, 응답 통일, 시각 검증 완화 | DONE (2026-11-21, Human) | ADR-001, ADR-002, ADR-003, ADR-005, ADR-006, ADR-007 | [completed/TASK-004-wire-v1-contract.md](completed/TASK-004-wire-v1-contract.md) |
-| TASK-005 | Agent 메트릭 수집 — kubelet Summary, `/proc`, 디스크 | APPROVED (2026-11-21, Human) | ADR-003 | [active/TASK-005-agent-metrics.md](active/TASK-005-agent-metrics.md) |
+| TASK-005 | Agent 메트릭 수집 — kubelet Summary, `/proc`, 디스크 | DONE (2026-11-22, Human) | ADR-003 | [completed/TASK-005-agent-metrics.md](completed/TASK-005-agent-metrics.md) |
 | TASK-006 | Agent Probe — 연결·헬스·업무 호출 (한 바퀴 함수, 타이머 없음) | DONE (2026-11-21, Human) | ADR-002, ADR-006 | [completed/TASK-006-agent-probe.md](completed/TASK-006-agent-probe.md) |
-| TASK-007 | Hub K8s 조회와 Probe 대상 목록 | APPROVED (2026-11-21, Human) | ADR-004, ADR-002 | [active/TASK-007-hub-k8s-targets.md](active/TASK-007-hub-k8s-targets.md) |
+| TASK-007 | Hub K8s 조회와 Probe 대상 목록 | DONE (2026-11-22, Human) | ADR-004, ADR-002 | [completed/TASK-007-hub-k8s-targets.md](completed/TASK-007-hub-k8s-targets.md) |
 | TASK-008 | Hub 수신 확장 — 메모리 저장소, Heartbeat 표, Pod 토큰 인증 | DONE (2026-11-22, Human) | ADR-001, ADR-005, ADR-006, ADR-007, ADR-008 | [completed/TASK-008-hub-ingest-store-auth.md](completed/TASK-008-hub-ingest-store-auth.md) |
 | TASK-009 | 탐지 엔진 — Heartbeat·노드, 서비스·자원 판정, Incident | DONE (2026-11-22, Human) | ADR-005, ADR-006, ADR-007 | [completed/TASK-009-detection-engine.md](completed/TASK-009-detection-engine.md) |
 | TASK-010 | Dashboard — 조회 API, 읽기 전용 토큰, 직접 그린 SVG 화면 | DONE (2026-11-22, Human) | ADR-009, ADR-007, ADR-001 | [completed/TASK-010-dashboard.md](completed/TASK-010-dashboard.md) |
