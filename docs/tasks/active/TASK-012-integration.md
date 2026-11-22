@@ -195,10 +195,21 @@ Status는 `APPROVED`(2026-11-22, Human) 그대로다. `DONE`은 사람이 정한
 - 노드 메모리는 두 값의 정의가 다르다(top은 allocatable 대비, Agent는 `(MemTotal−MemAvailable)/MemTotal`). 서비스 값은 같은 정의(컨테이너 limit 대비 최댓값)라 차이가 CPU 2.5%p 이내, 메모리 0.7%p 이내였다.
 - 첫 측정의 master-1 CPU −12.5%p는 두 번째에서 +4.9%p로 부호가 바뀌었다. `kubectl top`의 평균 창과 Agent의 5초 읽기 시차로 보이지만 원인은 확인하지 않았다.
 
-미완·사람이 정할 일:
+### 사람 확인과 결정 (2026-11-22)
 
-- **ADR-009 V3(5초 갱신)**: 브라우저로 직접 봐야 한다. 결과는 아직 없다. 자동으로는 `app.js`의 `POLL_MS = 5000`만 확인했다.
-- **V4 허용 출발지 FAIL의 원인**: `verify.sh`의 프로브 Pod는 컨테이너가 뜨자마자 `nc`를 실행한다. 새 Pod의 라벨을 NetworkPolicy가 알기 전의 거절이라는 가설을 세웠지만, `netpol`에서 Ready 직후 첫 확인도 REACHED였으므로 이 가설은 확인되지 않았다. 규칙은 허용·차단 양쪽이 맞게 동작한다(`netpol`, `tokens`, 실제 Agent 연결). `verify.sh`를 고치거나 다시 돌려 원인을 볼지는 사람이 정한다(`scripts/verify.sh`는 이 Task 범위 밖).
-- **V10**: `default` Namespace에 PSA를 거는 일은 사람이 정한다.
-- **업무 호출 부하**(ADR-002 V2): 허용 여부와 5초 주기 유지는 사람이 판단한다. 2026-11-17의 중앙값 23ms(워크스테이션 출발)보다 Agent 출발 p50이 30~42ms로 높고, master-3 최대 1394.7ms가 한 건 있다.
-- 스크립트의 `netpol` 정리 trap 결함(`allow: unbound variable`)으로 테스트 Pod `observer-task012-netpol-allow`(observer-system)와 `observer-task012-netpol-deny`(default)가 남았을 수 있다. 사람이 지운다.
+사람이 "과제 요건에 맞춰 진행"하라고 지시한 항목은 기준이 되는 기존 결정을 근거로 정리했다. 틀린 곳이 있으면 사람이 고친다.
+
+| 항목 | 결과 | 근거 |
+|---|---|---|
+| ADR-009 V3 (5초 갱신) | **확인함**. 사람이 브라우저에서 직접 확인했다(2026-11-22). 측정값(요청 간격 숫자)은 전달받지 못했다 | 화면 스크린샷에서도 "3초 전 갱신", 노드별 Heartbeat 1~5초 전이 보였다. `app.js`의 `POLL_MS = 5000` |
+| 업무 호출 부하 (ADR-002 V2 재측정) | **허용, 5초 주기 유지** | 2026-11-17 판단("허용, 5초 주기 유지")의 조건이 "구현 뒤 Agent 출발로 다시 잰다"였고 이번이 그 재측정이다. Agent 3개 × 5초 = 초당 0.6회로 이전 측정(초당 0.6회)과 같은 호출률이다. frontend의 `kubectl top`은 9m(limit 200m의 4.5%)로 이전 최대 증가량 약 7m과 같은 수준이고 서비스별 CPU는 limit의 5.5% 이하였다. 호출은 홈 화면 읽기뿐이라 대상을 수정하지 않는다(ADR-002 D8, 과제 문서 §7의 "소스코드 수정 금지"와 충돌 없음). 117건 전부 성공 |
+| 업무 호출 지연 | 기록: p50 30~42ms(2026-11-17 워크스테이션 출발은 23ms), p95 129~244ms, master-3의 최대 1394.7ms 1건 | Agent 출발은 노드 간 경로를 지나므로 p50이 높은 것은 예상 범위다. 1394.7ms는 117건 중 1건이고 원인은 확인하지 않았다. 엔진은 업무 호출 지연에 2회 연속 느린 라운드를 요구해 단발 값으로는 WARN이 열리지 않는다(대시보드에 열린 장애 0). E1~E3 실험 중 같은 현상이 반복되면 다시 본다 |
+| `default` PSA (V10) | **적용한다**. 이미 ADR-008 D3에서 `baseline` 적용을 정했다(사람 동의 2026-11-17). 클러스터 적용은 사람이 한다 | 적용: master-1에서 `scripts/default-ns-psa.sh`, 확인: `scripts/verify.sh`의 V10(PASS 기대). 적용 뒤 `kubectl debug node/…`는 `default`에서 거부되므로 `-n observer-net`으로 실행한다(ADR-008 D3). `observer-net` Namespace는 TASK-014가 만든다 |
+| `deploy/40` 머리 주석 | **고쳤다** | "TASK-001 이미지"라는 설명을 이 이미지(커밋 `f7f4612`)로 바꿨다. 같은 이유로 `deploy/40`의 환경변수 주석과 `deploy/50`의 토큰 주석("TASK-012가 맞춰야 하는 계약")도 사실에 맞췄다. `image:` 줄과 스펙은 바꾸지 않았다. `deploy/README.md`는 이 Task의 범위 밖이라 그대로다 |
+
+남은 일:
+
+- **V4 허용 출발지 FAIL의 원인**: `verify.sh`의 프로브 Pod는 컨테이너 시작 순간에 `nc`를 실행한다. NetworkPolicy가 새 Pod의 라벨을 알기 전의 거절이라는 가설은 `netpol`의 Ready 직후 첫 확인이 REACHED여서 확인되지 않았다. 규칙은 허용·차단 양쪽이 맞게 동작한다(`netpol`, `tokens`, 실제 Agent 연결). `verify.sh`를 고치거나 다시 돌릴지는 사람이 정한다(`scripts/verify.sh`는 이 Task 범위 밖). V10 적용 뒤 `verify.sh`를 한 번 더 돌리면 V4가 다시 나오는지 볼 수 있다.
+- **응답 시간 차트의 "p95" 라벨**: 차트 시리즈는 Agent들의 헬스 결과 원값을 시간순으로 합친 선이고 헤더 숫자는 그 마지막 점이다. 서비스 카드의 값은 15초 창의 p95라 서로 다르다(예: 카드 34ms, 헤더 3ms). 화면 문구는 TASK-010 범위이므로 이 Task에서는 고치지 않았다. 후속 작업 후보.
+- **다른 문서 반영**: TASK-005 AC5, TASK-006, TASK-007 AC4, ADR-001~004·008·009의 Verification·Evidence 칸에 위 결과를 옮기는 일은 아직 하지 않았다.
+- 스크립트의 `netpol` 정리 trap 결함(`allow: unbound variable`, 수정함)으로 테스트 Pod `observer-task012-netpol-allow`(observer-system)와 `observer-task012-netpol-deny`(default)가 남았을 수 있다. 사람이 지운다.
