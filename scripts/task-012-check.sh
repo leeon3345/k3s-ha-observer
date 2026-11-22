@@ -38,6 +38,9 @@ HUB_QUERY_URL=${HUB_QUERY_URL:-http://$MASTER_HOST:30080}
 HUB_INGEST_URL=http://10.43.0.50:8080
 PROBE_IMAGE=${PROBE_IMAGE:-busybox:1.37.0}
 TEST_POD=observer-task012-token-check
+NETPOL_ALLOW=observer-task012-netpol-allow
+NETPOL_DENY=observer-task012-netpol-deny
+NETPOL_DENY_NS=default
 STATE_DIR=${STATE_DIR:-$HOME/.task012}
 
 pass_count=0
@@ -649,8 +652,10 @@ probe_port() {
 # record.
 netpol() {
 	need_tools
-	local allow=observer-task012-netpol-allow deny=observer-task012-netpol-deny deny_ns=default
-	trap 'kube -n "$NS" delete pod "$allow" --ignore-not-found --now >/dev/null 2>&1; kube -n "$deny_ns" delete pod "$deny" --ignore-not-found --now >/dev/null 2>&1' EXIT
+	# Globals, not locals: the EXIT trap runs after this function has returned,
+	# when a local is gone (and `set -u` turns that into an error).
+	local allow=$NETPOL_ALLOW deny=$NETPOL_DENY deny_ns=$NETPOL_DENY_NS
+	trap 'kube -n "$NS" delete pod "$NETPOL_ALLOW" --ignore-not-found --now >/dev/null 2>&1; kube -n "$NETPOL_DENY_NS" delete pod "$NETPOL_DENY" --ignore-not-found --now >/dev/null 2>&1' EXIT
 	head2 "NetworkPolicy allow/deny pair on the collection port (ADR-008 V4)"
 	kube -n "$NS" delete pod "$allow" --ignore-not-found --now >/dev/null 2>&1
 	kube -n "$deny_ns" delete pod "$deny" --ignore-not-found --now >/dev/null 2>&1
