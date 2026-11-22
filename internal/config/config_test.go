@@ -18,6 +18,7 @@ func TestLoadAgentDefaults(t *testing.T) {
 	c, err := LoadAgent([]string{}, env(map[string]string{
 		EnvNodeName: "master-1",
 		EnvHubURL:   "http://hub:8080",
+		EnvHostIP:   "192.168.64.11",
 	}))
 	if err != nil {
 		t.Fatalf("LoadAgent() = %v", err)
@@ -74,6 +75,7 @@ func TestAgentPrecedenceFlagBeatsEnv(t *testing.T) {
 			EnvNodeName:   "from-env",
 			EnvLogLevel:   "warn",
 			EnvHubURL:     "http://hub:8080",
+			EnvHostIP:     "192.168.64.11",
 		}),
 	)
 	if err != nil {
@@ -102,6 +104,7 @@ func TestAgentPrecedenceEnvBeatsDefault(t *testing.T) {
 		EnvHubTimeout:      "2s",
 		EnvLogLevel:        "error",
 		EnvShutdownTimeout: "4s",
+		EnvHostIP:          "192.168.64.12",
 	}))
 	if err != nil {
 		t.Fatalf("LoadAgent() = %v", err)
@@ -277,6 +280,7 @@ func TestAgentSummaryRedactsHubURL(t *testing.T) {
 	c, err := LoadAgent(nil, env(map[string]string{
 		EnvNodeName: "master-1",
 		EnvHubURL:   "http://alice:s3cr3t@hub:8080/?token=SECRETQ",
+		EnvHostIP:   "192.168.64.11",
 	}))
 	if err != nil {
 		t.Fatalf("LoadAgent() = %v", err)
@@ -302,6 +306,7 @@ func TestSummaryIsAllowListOnly(t *testing.T) {
 	vars := map[string]string{
 		EnvNodeName: "master-1",
 		EnvHubURL:   "http://hub:8080",
+		EnvHostIP:   "192.168.64.11",
 		// Not part of the settings table; stands in for a future secret.
 		"OBSERVER_DB_DSN":   "postgres://u:fake-dsn-password@db/observer",
 		"OBSERVER_API_KEY":  "fake-api-key-value",
@@ -319,12 +324,14 @@ func TestSummaryIsAllowListOnly(t *testing.T) {
 	wantAgentKeys := []string{
 		"listen_addr", "log_level", "shutdown_timeout",
 		"node_name", "hub_url", "interval", "hub_timeout",
+		"hub_token_file", "host_ip", "buffer_capacity", "max_body_bytes",
 	}
 	assertExactKeys(t, "agent", agentCfg.Summary(), wantAgentKeys)
 
 	wantHubKeys := []string{
 		"listen_addr", "log_level", "shutdown_timeout", "max_body_bytes",
 		"max_clock_skew", "max_agents", "boot_takeover_after", "agent_expiry",
+		"query_listen_addr", "dashboard_token_file", "target_namespace",
 	}
 	assertExactKeys(t, "hub", hubCfg.Summary(), wantHubKeys)
 
@@ -408,4 +415,200 @@ func values(m map[string]string) []string {
 		out = append(out, v)
 	}
 	return out
+}
+
+// TASK-012 AC5: the new variables, their defaults and their ranges.
+
+func agentVars(extra map[string]string) map[string]string {
+	m := map[string]string{
+		EnvNodeName: "master-1",
+		EnvHubURL:   "http://hub:8080",
+		EnvHostIP:   "192.168.64.11",
+	}
+	for k, v := range extra {
+		m[k] = v
+	}
+	return m
+}
+
+func TestAgentTask012Defaults(t *testing.T) {
+	c, err := LoadAgent(nil, env(agentVars(nil)))
+	if err != nil {
+		t.Fatalf("LoadAgent() = %v", err)
+	}
+	if c.HostIP != "192.168.64.11" {
+		t.Errorf("HostIP = %q", c.HostIP)
+	}
+	if c.HubTokenFile != "" {
+		t.Errorf("HubTokenFile = %q, want empty (no Authorization header)", c.HubTokenFile)
+	}
+	if c.BufferCapacity != DefaultBufferCapacity || DefaultBufferCapacity != 12 {
+		t.Errorf("BufferCapacity = %d, want 12", c.BufferCapacity)
+	}
+	if c.MaxBodyBytes != DefaultMaxBodyBytes {
+		t.Errorf("MaxBodyBytes = %d, want %d", c.MaxBodyBytes, DefaultMaxBodyBytes)
+	}
+}
+
+// The Agent reads the same OBSERVER_MAX_BODY_BYTES as the Hub, so the size it
+// checks before queueing is the size the Hub answers 413 above.
+func TestAgentMaxBodyBytesComesFromTheHubVariable(t *testing.T) {
+	vars := agentVars(map[string]string{EnvMaxBodyBytes: "32768"})
+	a, err := LoadAgent(nil, env(vars))
+	if err != nil {
+		t.Fatalf("LoadAgent() = %v", err)
+	}
+	h, err := LoadHub(nil, env(vars))
+	if err != nil {
+		t.Fatalf("LoadHub() = %v", err)
+	}
+	if a.MaxBodyBytes != 32768 || h.MaxBodyBytes != 32768 {
+		t.Errorf("agent %d, hub %d, want both 32768", a.MaxBodyBytes, h.MaxBodyBytes)
+	}
+}
+
+func TestAgentTask012Overrides(t *testing.T) {
+	c, err := LoadAgent([]string{"-buffer-capacity", "30"}, env(agentVars(map[string]string{
+		EnvHubTokenFile:   "/var/run/secrets/observer/hub-token/token",
+		EnvBufferCapacity: "20",
+	})))
+	if err != nil {
+		t.Fatalf("LoadAgent() = %v", err)
+	}
+	if c.HubTokenFile != "/var/run/secrets/observer/hub-token/token" {
+		t.Errorf("HubTokenFile = %q", c.HubTokenFile)
+	}
+	if c.BufferCapacity != 30 {
+		t.Errorf("BufferCapacity = %d, want the flag value 30", c.BufferCapacity)
+	}
+}
+
+func TestAgentTask012Invalid(t *testing.T) {
+	tests := []struct {
+		name  string
+		extra map[string]string
+		drop  string
+		want  string
+	}{
+		{"host ip missing", nil, EnvHostIP, "host-ip"},
+		{"host ip not an ip", map[string]string{EnvHostIP: "master-1"}, "", "host-ip"},
+		{"buffer zero", map[string]string{EnvBufferCapacity: "0"}, "", "buffer-capacity"},
+		{"buffer negative", map[string]string{EnvBufferCapacity: "-3"}, "", "buffer-capacity"},
+		{"buffer too large", map[string]string{EnvBufferCapacity: "100000"}, "", "buffer-capacity"},
+		{"buffer not a number", map[string]string{EnvBufferCapacity: "many"}, "", EnvBufferCapacity},
+		{"max body zero", map[string]string{EnvMaxBodyBytes: "0"}, "", "max-body-bytes"},
+		{"max body not a number", map[string]string{EnvMaxBodyBytes: "big"}, "", EnvMaxBodyBytes},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			vars := agentVars(tc.extra)
+			if tc.drop != "" {
+				delete(vars, tc.drop)
+			}
+			_, err := LoadAgent(nil, env(vars))
+			if err == nil {
+				t.Fatal("LoadAgent() = nil, want an error")
+			}
+			if !errors.Is(err, ErrInvalid) {
+				t.Errorf("error does not wrap ErrInvalid: %v", err)
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error %q does not mention %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestHubTask012Defaults(t *testing.T) {
+	c, err := LoadHub(nil, noEnv())
+	if err != nil {
+		t.Fatalf("LoadHub() = %v", err)
+	}
+	if c.QueryListenAddr != ":8090" {
+		t.Errorf("QueryListenAddr = %q, want :8090", c.QueryListenAddr)
+	}
+	if c.DashboardTokenFile != "/etc/observer/dashboard/token" {
+		t.Errorf("DashboardTokenFile = %q", c.DashboardTokenFile)
+	}
+	if c.TargetNamespace != "online-boutique" {
+		t.Errorf("TargetNamespace = %q, want online-boutique", c.TargetNamespace)
+	}
+}
+
+func TestHubTask012Overrides(t *testing.T) {
+	c, err := LoadHub([]string{"-target-namespace", "shop"}, env(map[string]string{
+		EnvQueryListenAddr:    "127.0.0.1:9000",
+		EnvDashboardTokenFile: "/tmp/token",
+		EnvTargetNamespace:    "ignored-by-flag",
+	}))
+	if err != nil {
+		t.Fatalf("LoadHub() = %v", err)
+	}
+	if c.QueryListenAddr != "127.0.0.1:9000" || c.DashboardTokenFile != "/tmp/token" || c.TargetNamespace != "shop" {
+		t.Errorf("overrides not applied: %+v", c)
+	}
+}
+
+func TestHubTask012Invalid(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		vars map[string]string
+		want string
+	}{
+		{"query listen not host:port", nil, map[string]string{EnvQueryListenAddr: "8090"}, "query-listen"},
+		{"query listen equals listen", []string{"-listen", ":8080"}, map[string]string{EnvQueryListenAddr: ":8080"}, "must differ"},
+		{"token file empty by flag", []string{"-dashboard-token-file", ""}, nil, "dashboard-token-file"},
+		{"namespace upper case", nil, map[string]string{EnvTargetNamespace: "Boutique"}, "target-namespace"},
+		{"namespace with slash", nil, map[string]string{EnvTargetNamespace: "a/b"}, "target-namespace"},
+		{"namespace leading dash", nil, map[string]string{EnvTargetNamespace: "-a"}, "target-namespace"},
+		{"namespace too long", nil, map[string]string{EnvTargetNamespace: strings.Repeat("a", 64)}, "target-namespace"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := LoadHub(tc.args, env(tc.vars))
+			if err == nil {
+				t.Fatal("LoadHub() = nil, want an error")
+			}
+			if !errors.Is(err, ErrInvalid) {
+				t.Errorf("error does not wrap ErrInvalid: %v", err)
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error %q does not mention %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// Two ephemeral ports (port 0) never collide, which is how the tests start a
+// Hub, so they are not "the same port".
+func TestHubTwoEphemeralPortsAreAllowed(t *testing.T) {
+	if _, err := LoadHub([]string{"-listen", "127.0.0.1:0", "-query-listen", "127.0.0.1:0"}, noEnv()); err != nil {
+		t.Fatalf("LoadHub() = %v", err)
+	}
+}
+
+// The API server address comes from the environment kubelet sets and is not a
+// secret-bearing setting: it is read, trimmed, kept out of the summary and not
+// required at load time (the Hub refuses to start without it, in internal/hub).
+func TestHubKubeAddressFromEnvironment(t *testing.T) {
+	c, err := LoadHub(nil, env(map[string]string{EnvKubeHost: " 10.43.0.1 ", EnvKubePort: "443"}))
+	if err != nil {
+		t.Fatalf("LoadHub() = %v", err)
+	}
+	if c.KubeHost != "10.43.0.1" || c.KubePort != "443" {
+		t.Errorf("kube address = %q:%q", c.KubeHost, c.KubePort)
+	}
+	for k, v := range c.Summary() {
+		if strings.Contains(k, "kube") || strings.Contains(v, "10.43.0.1") {
+			t.Errorf("summary carries the API server address: %s=%s", k, v)
+		}
+	}
+	empty, err := LoadHub(nil, noEnv())
+	if err != nil {
+		t.Fatalf("LoadHub() without the address = %v", err)
+	}
+	if empty.KubeHost != "" || empty.KubePort != "" {
+		t.Errorf("expected an empty address, got %q:%q", empty.KubeHost, empty.KubePort)
+	}
 }

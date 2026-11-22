@@ -18,7 +18,9 @@ window.OBSERVER_MOCK_DATA = {
     "last_heartbeat_at": "2026-11-22T05:07:28Z",
     "cpu_pct": 34,
     "mem_pct": 58,
-    "disk_pct": 41
+    "disk_pct": 41,
+    "net_rx_bytes_per_s": 182000,
+    "net_tx_bytes_per_s": 96000
    },
    {
     "name": "master-2",
@@ -26,7 +28,9 @@ window.OBSERVER_MOCK_DATA = {
     "last_heartbeat_at": "2026-11-22T05:07:28Z",
     "cpu_pct": 27,
     "mem_pct": 52,
-    "disk_pct": 39
+    "disk_pct": 39,
+    "net_rx_bytes_per_s": 141000,
+    "net_tx_bytes_per_s": 88000
    },
    {
     "name": "master-3",
@@ -34,7 +38,9 @@ window.OBSERVER_MOCK_DATA = {
     "last_heartbeat_at": "2026-11-22T05:07:28Z",
     "cpu_pct": 31,
     "mem_pct": 55,
-    "disk_pct": 44
+    "disk_pct": 44,
+    "net_rx_bytes_per_s": 230000,
+    "net_tx_bytes_per_s": 120000
    }
   ],
   "services": [

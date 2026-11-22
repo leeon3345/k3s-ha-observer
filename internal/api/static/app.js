@@ -260,6 +260,14 @@
       })()));
   }
 
+  /* bytes per second as 12 B/s, 3.4 kB/s, 1.2 MB/s; null is "측정 전" */
+  function rate(v) {
+    if (v == null) return h('span', { class: 'num na', text: '–' });
+    var u = ['B/s', 'kB/s', 'MB/s', 'GB/s'], i = 0;
+    while (v >= 1000 && i < u.length - 1) { v /= 1000; i++; }
+    return h('span', { class: 'num' }, fix(v, i === 0 ? 0 : 1), h('small', { text: u[i] }));
+  }
+
   function renderNodes() {
     var el = $('nodes');
     clear(el);
@@ -277,7 +285,10 @@
             h('span', { class: 'num', text: n.last_heartbeat_at ? 'HB ' + ago(n.last_heartbeat_at) : 'HB 없음' }),
             n.state !== 'healthy' && n.cpu_pct == null && n.mem_pct == null && n.disk_pct == null
               ? h('span', { class: 'nodata-note', text: '측정값 없음' }) : null,
-            n.clock_warning ? h('span', { class: 'clockwarn', text: '시계 경고' }) : null)),
+            n.clock_warning ? h('span', { class: 'clockwarn', text: '시계 경고' }) : null),
+          h('div', { class: 'node-net', title: '네트워크 I/O (수신 / 송신)' },
+            h('span', { class: 'dir', text: '↓' }), rate(n.net_rx_bytes_per_s),
+            h('span', { class: 'dir', text: '↑' }), rate(n.net_tx_bytes_per_s))),
         meter('CPU', n.cpu_pct), meter('메모리', n.mem_pct), meter('디스크', n.disk_pct));
       el.append(card);
     });

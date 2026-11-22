@@ -166,7 +166,8 @@ func TestNodesAndServices(t *testing.T) {
 	h := newHarness(t, func(o *Options) {
 		o.Nodes = func() []Node {
 			return []Node{
-				{Name: "b", State: StateHealthy, CPUPct: fp(math.NaN()), MemPct: fp(math.Inf(1)), DiskPct: fp(40)},
+				{Name: "b", State: StateHealthy, CPUPct: fp(math.NaN()), MemPct: fp(math.Inf(1)), DiskPct: fp(40),
+					NetRxBytesPerS: fp(math.NaN()), NetTxBytesPerS: fp(1234)},
 				{Name: "a", State: StateHealthy},
 			}
 		}
@@ -183,6 +184,10 @@ func TestNodesAndServices(t *testing.T) {
 	if n.Nodes[1].CPUPct != nil || n.Nodes[1].MemPct != nil || n.Nodes[1].DiskPct == nil {
 		t.Errorf("non-finite ratios must become null and finite ones stay: %+v", n.Nodes[1])
 	}
+	// TASK-012 Scope 5: the network rates follow the same rule as the ratios.
+	if n.Nodes[1].NetRxBytesPerS != nil || n.Nodes[1].NetTxBytesPerS == nil || *n.Nodes[1].NetTxBytesPerS != 1234 {
+		t.Errorf("a non-finite rate must become null and a finite one stay: %+v", n.Nodes[1])
+	}
 	// The nullable members are present as null, not left out: "no data" is a
 	// value the dashboard shows as a dash.
 	var raw struct {
@@ -191,7 +196,8 @@ func TestNodesAndServices(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
 		t.Fatal(err)
 	}
-	wantKeys(t, "node", raw.Nodes[0], "name", "state", "cpu_pct", "mem_pct", "disk_pct")
+	wantKeys(t, "node", raw.Nodes[0], "name", "state", "cpu_pct", "mem_pct", "disk_pct",
+		"net_rx_bytes_per_s", "net_tx_bytes_per_s")
 
 	rec = newHarness(t, nil).get("/api/v1/services")
 	var s ServicesResponse

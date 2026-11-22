@@ -82,6 +82,7 @@ func cleanNodes(in []Node) []Node {
 	out := make([]Node, len(in))
 	for i, n := range in {
 		n.CPUPct, n.MemPct, n.DiskPct = finite(n.CPUPct), finite(n.MemPct), finite(n.DiskPct)
+		n.NetRxBytesPerS, n.NetTxBytesPerS = finite(n.NetRxBytesPerS), finite(n.NetTxBytesPerS)
 		out[i] = n
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })

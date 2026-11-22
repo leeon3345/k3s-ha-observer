@@ -178,6 +178,10 @@ func agentEnv(hubURL string) map[string]string {
 	return map[string]string{
 		config.EnvNodeName: "master-1",
 		config.EnvHubURL:   hubURL,
+		// Nothing listens on the kubelet port here, so metric collection
+		// fails and the batch carries a metrics error: the Agent must still
+		// connect and heartbeat (ADR-003 D5).
+		config.EnvHostIP: "127.0.0.1",
 	}
 }
 
@@ -356,6 +360,12 @@ func TestAgentRunRejectsBadConfig(t *testing.T) {
 	}{
 		{"node name missing", nil, map[string]string{config.EnvHubURL: "http://hub:8080"}},
 		{"hub url missing", nil, map[string]string{config.EnvNodeName: "master-1"}},
+		{
+			"host ip missing", nil,
+			map[string]string{config.EnvNodeName: "master-1", config.EnvHubURL: "http://hub:8080"},
+		},
+		{"buffer capacity zero", []string{"-buffer-capacity", "0"}, agentEnv("http://hub:8080")},
+		{"max body bytes zero", []string{"-max-body-bytes", "0"}, agentEnv("http://hub:8080")},
 		{
 			"hub timeout not below interval",
 			[]string{"-interval", "1s", "-hub-timeout", "2s"},

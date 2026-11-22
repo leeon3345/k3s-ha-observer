@@ -53,6 +53,14 @@ type Options struct {
 
 // Register installs the three shared endpoints on mux.
 func Register(mux *http.ServeMux, o Options) {
+	RegisterHealth(mux, o)
+	mux.Handle(PathDiag, DiagHandler(o))
+}
+
+// RegisterHealth installs GET /healthz and GET /readyz only. The Hub uses it
+// to serve them on both of its ports while /diag exists on the query port
+// alone, behind the dashboard token (ADR-009 D5, TASK-012 Scope 4).
+func RegisterHealth(mux *http.ServeMux, o Options) {
 	mux.HandleFunc(PathHealthz, func(w http.ResponseWriter, r *http.Request) {
 		if !readRequest(w, r) {
 			return
@@ -72,8 +80,12 @@ func Register(mux *http.ServeMux, o Options) {
 		}
 		writeText(w, http.StatusOK, "ok")
 	})
+}
 
-	mux.HandleFunc(PathDiag, func(w http.ResponseWriter, r *http.Request) {
+// DiagHandler returns the GET /diag handler. It does no authentication of its
+// own: a caller that serves it on an exposed port wraps it first.
+func DiagHandler(o Options) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !readRequest(w, r) {
 			return
 		}
