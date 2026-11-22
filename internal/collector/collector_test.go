@@ -971,3 +971,82 @@ func TestBadSampleRejectedWithItsReason(t *testing.T) {
 		t.Fatalf("RejectedTotal = %d, want 1", n)
 	}
 }
+
+// TASK-012 Scope 3: OnBatch sees every batch that was answered 200, whatever
+// the result, because the detection engine counts a duplicate and a late batch
+// as a heartbeat (ADR-005 D1). Rejected requests never reach it.
+func TestOnBatchSeesEveryAcceptedResult(t *testing.T) {
+	var mu sync.Mutex
+	var got []BatchEvent
+	f := newFixture(t, Options{OnBatch: func(e BatchEvent) {
+		mu.Lock()
+		defer mu.Unlock()
+		got = append(got, e)
+	}})
+
+	f.expect(batch("master-1", 1, 5, base, base), http.StatusOK, "result", string(wire.ResultApplied))
+	f.expect(batch("master-1", 1, 5, base, base), http.StatusOK, "result", string(wire.ResultDuplicate))
+	f.expect(batch("master-1", 1, 3, base, base), http.StatusOK, "result", string(wire.ResultStaleSeq))
+	late := batch("master-1", 1, 6, base, base)
+	late.QueueWaitMS = 5000
+	f.expect(late, http.StatusOK, "result", string(wire.ResultApplied))
+
+	newer := base.Add(time.Second)
+	f.clk.advance(2 * time.Second)
+	f.expect(batch("master-1", 2, 1, newer, f.clk.Now()), http.StatusOK, "result", string(wire.ResultApplied))
+	f.expect(batch("master-1", 1, 7, base, f.clk.Now()), http.StatusOK, "result", string(wire.ResultStaleBoot))
+
+	// A refused request is not an accepted batch.
+	f.expect(batch("master-1", 2, 2, newer, f.clk.Now().Add(time.Hour)), http.StatusBadRequest, "error", wire.ReasonAgentTimeInFuture)
+	f.postNoAuth(batch("master-1", 2, 3, newer, f.clk.Now()))
+
+	mu.Lock()
+	defer mu.Unlock()
+	want := []struct {
+		result  wire.Result
+		seq     uint64
+		current bool
+	}{
+		{wire.ResultApplied, 5, true},
+		{wire.ResultDuplicate, 5, false},
+		{wire.ResultStaleSeq, 3, false},
+		{wire.ResultApplied, 6, false}, // applied, but a late burst: history only
+		{wire.ResultApplied, 1, true},
+		{wire.ResultStaleBoot, 7, false},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("OnBatch called %d times, want %d: %+v", len(got), len(want), got)
+	}
+	for i, w := range want {
+		e := got[i]
+		if e.Result != w.result || e.Batch.Seq != w.seq || e.Current != w.current {
+			t.Errorf("event %d = {%s seq=%d current=%v}, want {%s seq=%d current=%v}",
+				i, e.Result, e.Batch.Seq, e.Current, w.result, w.seq, w.current)
+		}
+		if e.RecvTime.IsZero() {
+			t.Errorf("event %d has no RecvTime", i)
+		}
+	}
+}
+
+// The hook runs outside the agent-table lock, so a hook that reads the
+// collector back does not deadlock.
+func TestOnBatchRunsOutsideTheLock(t *testing.T) {
+	var c *Collector
+	done := make(chan struct{}, 1)
+	f := newFixture(t, Options{OnBatch: func(BatchEvent) {
+		_ = c.Snapshot()
+		_ = c.Heartbeats()
+		select {
+		case done <- struct{}{}:
+		default:
+		}
+	}})
+	c = f.c
+	f.expect(batch("master-1", 1, 1, base, base), http.StatusOK, "result", string(wire.ResultApplied))
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("OnBatch was not called, or deadlocked on the collector lock")
+	}
+}

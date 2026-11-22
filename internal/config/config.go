@@ -35,6 +35,20 @@ const (
 	EnvMaxAgents         = "OBSERVER_MAX_AGENTS"
 	EnvBootTakeoverAfter = "OBSERVER_BOOT_TAKEOVER_AFTER"
 	EnvAgentExpiry       = "OBSERVER_AGENT_EXPIRY"
+
+	// TASK-012. The names are the contract deploy/40 and deploy/50 already
+	// offer; OBSERVER_MAX_BODY_BYTES is read by both binaries so the Agent's
+	// size check and the Hub's 413 limit cannot drift apart.
+	EnvQueryListenAddr    = "OBSERVER_QUERY_LISTEN_ADDR"
+	EnvDashboardTokenFile = "OBSERVER_DASHBOARD_TOKEN_FILE"
+	EnvTargetNamespace    = "OBSERVER_TARGET_NAMESPACE"
+	EnvHubTokenFile       = "OBSERVER_HUB_TOKEN_FILE"
+	EnvHostIP             = "OBSERVER_HOST_IP"
+	EnvBufferCapacity     = "OBSERVER_BUFFER_CAPACITY"
+
+	// Set by kubelet in every Pod, not by this project's manifests.
+	EnvKubeHost = "KUBERNETES_SERVICE_HOST"
+	EnvKubePort = "KUBERNETES_SERVICE_PORT"
 )
 
 // Defaults from the TASK-001 settings table.
@@ -55,6 +69,23 @@ const (
 	DefaultMaxAgents         = 16
 	DefaultBootTakeoverAfter = 15 * time.Second
 	DefaultAgentExpiry       = 60 * time.Second
+
+	// DefaultQueryListenAddr is the query port of ADR-009 D5, kept apart from
+	// the collection port so a NetworkPolicy can treat them differently.
+	DefaultQueryListenAddr = ":8090"
+	// DefaultDashboardTokenFile is where deploy/40 mounts the read-only
+	// dashboard token Secret.
+	DefaultDashboardTokenFile = "/etc/observer/dashboard/token"
+	// DefaultTargetNamespace mirrors targets.DefaultNamespace: config may not
+	// import it (internal/archtest), and the value is a setting rather than a
+	// code path because the Namespace has moved once already (baseline §2.1).
+	DefaultTargetNamespace = "online-boutique"
+	// DefaultBufferCapacity mirrors agent.DefaultBufferCapacity (ADR-001 승인
+	// 항목 3). MaxBufferCapacity bounds the setting: a ring of a thousand
+	// batches is a day of backlog, and a typo of a few more digits would only
+	// be memory.
+	DefaultBufferCapacity = 12
+	MaxBufferCapacity     = 1024
 )
 
 // ErrInvalid wraps every configuration failure. main maps it to exit code 2.
@@ -77,11 +108,35 @@ type Agent struct {
 	HubURL     string
 	Interval   time.Duration
 	HubTimeout time.Duration
+	// HubTokenFile is the projected Hub-audience token (ADR-008 D4). Empty
+	// sends no Authorization header; only the path is kept here, never the
+	// token.
+	HubTokenFile string
+	// HostIP is this node's address, from the downward API, used to reach the
+	// kubelet on this node (ADR-003 D1).
+	HostIP         string
+	BufferCapacity int
+	// MaxBodyBytes is the same OBSERVER_MAX_BODY_BYTES the Hub reads.
+	MaxBodyBytes int64
 }
 
 // Hub holds the Hub settings.
 type Hub struct {
 	Common
+	// QueryListenAddr is the query port: the dashboard, /api/v1/*, /diag and
+	// the health endpoints (ADR-009 D5). ListenAddr is the collection port.
+	QueryListenAddr string
+	// DashboardTokenFile is the mounted token Secret. Only the path is kept.
+	DashboardTokenFile string
+	// TargetNamespace is the observed Namespace.
+	TargetNamespace string
+	// KubeHost and KubePort are the API server's address, read from the
+	// KUBERNETES_SERVICE_HOST and KUBERNETES_SERVICE_PORT variables kubelet
+	// sets in every Pod (ADR-004 D1: an address, so a DNS failure cannot stop
+	// the Hub from reading the API). They are not flags and not in Summary.
+	// They may be empty here; the Hub refuses to start without them.
+	KubeHost          string
+	KubePort          string
 	MaxBodyBytes      int64
 	MaxClockSkew      time.Duration
 	MaxAgents         int
@@ -149,6 +204,10 @@ func LoadAgent(args []string, getenv func(string) string) (*Agent, error) {
 	fs.StringVar(&c.HubURL, "hub-url", l.str(EnvHubURL, ""), "Hub base URL, http or https (required)")
 	fs.DurationVar(&c.Interval, "interval", l.duration(EnvInterval, DefaultInterval), "heartbeat interval")
 	fs.DurationVar(&c.HubTimeout, "hub-timeout", l.duration(EnvHubTimeout, DefaultHubTimeout), "per-request timeout towards the Hub, must be below -interval")
+	fs.StringVar(&c.HubTokenFile, "hub-token-file", l.str(EnvHubTokenFile, ""), "projected Hub-audience token file; empty sends no Authorization header")
+	fs.StringVar(&c.HostIP, "host-ip", l.str(EnvHostIP, ""), "this node's address, used to reach its kubelet (required)")
+	fs.IntVar(&c.BufferCapacity, "buffer-capacity", l.intval(EnvBufferCapacity, DefaultBufferCapacity), "batches held while the Hub is unreachable")
+	fs.Int64Var(&c.MaxBodyBytes, "max-body-bytes", l.int64val(EnvMaxBodyBytes, DefaultMaxBodyBytes), "largest batch body, the same limit the Hub enforces")
 
 	if err := fs.Parse(args); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
@@ -173,6 +232,17 @@ func LoadAgent(args []string, getenv func(string) string) (*Agent, error) {
 	if c.HubTimeout > 0 && c.Interval > 0 && c.HubTimeout >= c.Interval {
 		errs = append(errs, "-hub-timeout must be below -interval")
 	}
+	if c.HostIP == "" {
+		errs = append(errs, EnvHostIP+" / -host-ip is required")
+	} else if net.ParseIP(c.HostIP) == nil {
+		errs = append(errs, "-host-ip must be an IP address")
+	}
+	if c.BufferCapacity < 1 || c.BufferCapacity > MaxBufferCapacity {
+		errs = append(errs, fmt.Sprintf("-buffer-capacity must be between 1 and %d", MaxBufferCapacity))
+	}
+	if c.MaxBodyBytes <= 0 {
+		errs = append(errs, "-max-body-bytes must be positive")
+	}
 	if len(errs) > 0 {
 		return nil, fmt.Errorf("%w: %s", ErrInvalid, strings.Join(errs, "; "))
 	}
@@ -189,6 +259,9 @@ func LoadHub(args []string, getenv func(string) string) (*Hub, error) {
 	fs.StringVar(&c.ListenAddr, "listen", l.str(EnvListenAddr, DefaultHubListenAddr), "address to serve the API on")
 	fs.StringVar(&c.LogLevel, "log-level", l.str(EnvLogLevel, DefaultLogLevel), "log level: debug, info, warn or error")
 	fs.DurationVar(&c.ShutdownTimeout, "shutdown-timeout", l.duration(EnvShutdownTimeout, DefaultShutdownTimeout), "how long graceful shutdown may take")
+	fs.StringVar(&c.QueryListenAddr, "query-listen", l.str(EnvQueryListenAddr, DefaultQueryListenAddr), "address to serve the dashboard, the query API and /diag on")
+	fs.StringVar(&c.DashboardTokenFile, "dashboard-token-file", l.str(EnvDashboardTokenFile, DefaultDashboardTokenFile), "mounted read-only dashboard token file")
+	fs.StringVar(&c.TargetNamespace, "target-namespace", l.str(EnvTargetNamespace, DefaultTargetNamespace), "Namespace whose Services are probed")
 	fs.Int64Var(&c.MaxBodyBytes, "max-body-bytes", l.int64val(EnvMaxBodyBytes, DefaultMaxBodyBytes), "largest accepted request body")
 	fs.DurationVar(&c.MaxClockSkew, "max-clock-skew", l.duration(EnvMaxClockSkew, DefaultMaxClockSkew), "how far into the future an Agent clock may be")
 	fs.IntVar(&c.MaxAgents, "max-agents", l.intval(EnvMaxAgents, DefaultMaxAgents), "largest number of agents held in memory")
@@ -201,8 +274,22 @@ func LoadHub(args []string, getenv func(string) string) (*Hub, error) {
 	if len(fs.Args()) > 0 {
 		return nil, fmt.Errorf("%w: unexpected arguments: %v", ErrInvalid, fs.Args())
 	}
+	c.KubeHost = strings.TrimSpace(getenv(EnvKubeHost))
+	c.KubePort = strings.TrimSpace(getenv(EnvKubePort))
 	errs := l.errs
 	errs = append(errs, c.Common.problems()...)
+	if _, port, err := net.SplitHostPort(c.QueryListenAddr); err != nil {
+		errs = append(errs, fmt.Sprintf("-query-listen must be host:port, got %q", c.QueryListenAddr))
+	} else if c.QueryListenAddr == c.ListenAddr && port != "0" {
+		// Port 0 asks for any free port, so two of them do not collide.
+		errs = append(errs, "-query-listen must differ from -listen: the two ports carry different trust (ADR-009 D5)")
+	}
+	if c.DashboardTokenFile == "" {
+		errs = append(errs, "-dashboard-token-file must not be empty")
+	}
+	if !validNamespace(c.TargetNamespace) {
+		errs = append(errs, "-target-namespace must be a Kubernetes Namespace name")
+	}
 	if c.MaxBodyBytes <= 0 {
 		errs = append(errs, "-max-body-bytes must be positive")
 	}
@@ -236,6 +323,24 @@ func (c *Common) problems() []string {
 		errs = append(errs, "-shutdown-timeout must be positive")
 	}
 	return errs
+}
+
+// validNamespace reports whether s is a DNS-1123 label, which is what a
+// Kubernetes Namespace name is.
+func validNamespace(s string) bool {
+	if s == "" || len(s) > 63 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= '0' && c <= '9':
+		case c == '-' && i > 0 && i < len(s)-1:
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func validLogLevel(s string) bool {
@@ -279,6 +384,11 @@ func (c *Agent) Summary() map[string]string {
 		"hub_url":          RedactURL(c.HubURL),
 		"interval":         c.Interval.String(),
 		"hub_timeout":      c.HubTimeout.String(),
+		// The token file's path is a setting; its content is never read here.
+		"hub_token_file":  c.HubTokenFile,
+		"host_ip":         c.HostIP,
+		"buffer_capacity": fmt.Sprint(c.BufferCapacity),
+		"max_body_bytes":  fmt.Sprint(c.MaxBodyBytes),
 	}
 }
 
@@ -286,14 +396,17 @@ func (c *Agent) Summary() map[string]string {
 // start-up log and GET /diag.
 func (c *Hub) Summary() map[string]string {
 	return map[string]string{
-		"listen_addr":         c.ListenAddr,
-		"log_level":           c.LogLevel,
-		"shutdown_timeout":    c.ShutdownTimeout.String(),
-		"max_body_bytes":      fmt.Sprint(c.MaxBodyBytes),
-		"max_clock_skew":      c.MaxClockSkew.String(),
-		"max_agents":          fmt.Sprint(c.MaxAgents),
-		"boot_takeover_after": c.BootTakeoverAfter.String(),
-		"agent_expiry":        c.AgentExpiry.String(),
+		"listen_addr":          c.ListenAddr,
+		"query_listen_addr":    c.QueryListenAddr,
+		"dashboard_token_file": c.DashboardTokenFile,
+		"target_namespace":     c.TargetNamespace,
+		"log_level":            c.LogLevel,
+		"shutdown_timeout":     c.ShutdownTimeout.String(),
+		"max_body_bytes":       fmt.Sprint(c.MaxBodyBytes),
+		"max_clock_skew":       c.MaxClockSkew.String(),
+		"max_agents":           fmt.Sprint(c.MaxAgents),
+		"boot_takeover_after":  c.BootTakeoverAfter.String(),
+		"agent_expiry":         c.AgentExpiry.String(),
 	}
 }
 

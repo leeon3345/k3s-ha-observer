@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +19,45 @@ import (
 	"github.com/leeon3345/k3s-ha-observer/internal/diag"
 	"github.com/leeon3345/k3s-ha-observer/internal/wire"
 )
+
+// dashboardToken has the shape scripts/create-secrets.sh writes. It is a
+// fixture, not a credential.
+const dashboardToken = "3f9a1c5e7b2d4f60a8c1e3b5d7f9021436587a9bcdef0123456789abcdeffedc"
+
+// tokenFile writes the fixture token where -dashboard-token-file can read it.
+func tokenFile(t *testing.T) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(p, []byte(dashboardToken), 0o600); err != nil {
+		t.Fatalf("write token file: %v", err)
+	}
+	return p
+}
+
+// getAuth is getStatus with the dashboard bearer token.
+func getAuth(t *testing.T, url string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		t.Fatalf("NewRequest(%s) = %v", url, err)
+	}
+	req.Header.Set("Authorization", "Bearer "+dashboardToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("Do(%s) = %v", url, err)
+	}
+	defer resp.Body.Close()
+	b := new(strings.Builder)
+	buf := make([]byte, 4096)
+	for {
+		n, readErr := resp.Body.Read(buf)
+		b.Write(buf[:n])
+		if readErr != nil {
+			break
+		}
+	}
+	return resp.StatusCode, b.String()
+}
 
 // syncBuffer collects the log output written by run from another goroutine.
 type syncBuffer struct {
@@ -53,12 +94,13 @@ func (b *syncBuffer) logLine(msg string) (map[string]any, bool) {
 	return nil, false
 }
 
-// process starts run in a goroutine and exposes the bound address.
+// process starts run in a goroutine and exposes the bound addresses.
 type process struct {
-	addr string
-	out  *syncBuffer
-	err  chan error
-	stop context.CancelFunc
+	addr      string // collection port
+	queryAddr string
+	out       *syncBuffer
+	err       chan error
+	stop      context.CancelFunc
 }
 
 // start runs the binary's run function with -listen on an ephemeral port and
@@ -69,16 +111,27 @@ func start(t *testing.T, args []string, vars map[string]string) *process {
 	ctx, cancel := context.WithCancel(context.Background())
 	p := &process{out: out, err: make(chan error, 1), stop: cancel}
 
-	args = append([]string{"-listen", "127.0.0.1:0"}, args...)
-	getenv := func(k string) string { return vars[k] }
+	args = append([]string{"-listen", "127.0.0.1:0", "-query-listen", "127.0.0.1:0"}, args...)
+	// The Hub refuses to start without the API server's address, so the
+	// fixture sets one that nothing listens on: every LIST and TokenReview
+	// fails, which is exactly the "cluster not reachable yet" state.
+	env := map[string]string{
+		config.EnvKubeHost: "127.0.0.1",
+		config.EnvKubePort: "1",
+	}
+	for k, v := range vars {
+		env[k] = v
+	}
+	getenv := func(k string) string { return env[k] }
 	go func() { p.err <- run(ctx, args, getenv, out) }()
 
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		if rec, ok := out.logLine("listening"); ok {
 			addr, _ := rec["addr"].(string)
-			if addr != "" {
-				p.addr = addr
+			query, _ := rec["query_addr"].(string)
+			if addr != "" && query != "" {
+				p.addr, p.queryAddr = addr, query
 				return p
 			}
 		}
@@ -109,7 +162,8 @@ func (p *process) shutdown(t *testing.T, within time.Duration) error {
 	}
 }
 
-func (p *process) url(path string) string { return "http://" + p.addr + path }
+func (p *process) url(path string) string      { return "http://" + p.addr + path }
+func (p *process) queryURL(path string) string { return "http://" + p.queryAddr + path }
 
 func getStatus(t *testing.T, url string) (int, string) {
 	t.Helper()
@@ -130,25 +184,30 @@ func getStatus(t *testing.T, url string) (int, string) {
 	return resp.StatusCode, sb.String()
 }
 
-// AC6: SIGTERM maps to context cancellation; run then finishes inside the
-// shutdown timeout and reports success, which main turns into exit code 0.
+// AC6 of TASK-001: SIGTERM maps to context cancellation; run then finishes
+// inside the shutdown timeout and reports success, which main turns into exit
+// code 0. Both ports answer the health endpoints, and both close.
 func TestRunServesThenShutsDownCleanly(t *testing.T) {
 	p := start(t, []string{"-shutdown-timeout", "5s"}, nil)
 
-	if status, body := getStatus(t, p.url(diag.PathReadyz)); status != http.StatusOK {
-		t.Fatalf("/readyz = %d %q, want 200", status, body)
-	}
-	if status, _ := getStatus(t, p.url(diag.PathHealthz)); status != http.StatusOK {
-		t.Fatalf("/healthz = %d, want 200", status)
+	for name, url := range map[string]func(string) string{"collection": p.url, "query": p.queryURL} {
+		if status, body := getStatus(t, url(diag.PathReadyz)); status != http.StatusOK {
+			t.Fatalf("%s /readyz = %d %q, want 200", name, status, body)
+		}
+		if status, _ := getStatus(t, url(diag.PathHealthz)); status != http.StatusOK {
+			t.Fatalf("%s /healthz = %d, want 200", name, status)
+		}
 	}
 
 	if err := p.shutdown(t, 10*time.Second); err != nil {
 		t.Fatalf("run = %v, want nil (exit code 0)", err)
 	}
 
-	// The listener is closed, so the port no longer serves.
-	if _, err := http.Get(p.url(diag.PathReadyz)); err == nil {
-		t.Error("the port still serves after shutdown")
+	// Both listeners are closed, so neither port serves.
+	for _, u := range []string{p.url(diag.PathReadyz), p.queryURL(diag.PathReadyz)} {
+		if _, err := http.Get(u); err == nil {
+			t.Errorf("%s still serves after shutdown", u)
+		}
 	}
 	if _, ok := p.out.logLine("stopped"); !ok {
 		t.Errorf("no stopped record: %s", p.out.String())
@@ -160,9 +219,10 @@ func TestRunServesThenShutsDownCleanly(t *testing.T) {
 	}
 }
 
-// AC3: the start-up log and /diag both carry the build identity.
+// AC3 of TASK-001: the start-up log and /diag both carry the build identity.
+// /diag sits behind the dashboard token since TASK-012.
 func TestStartupLogAndDiagCarryBuildIdentity(t *testing.T) {
-	p := start(t, nil, nil)
+	p := start(t, []string{"-dashboard-token-file", tokenFile(t)}, nil)
 	defer p.shutdown(t, 10*time.Second)
 
 	rec, ok := p.out.logLine("starting")
@@ -186,9 +246,9 @@ func TestStartupLogAndDiagCarryBuildIdentity(t *testing.T) {
 		t.Errorf("boot_id = %q, not 32 lowercase hex", bootID)
 	}
 
-	status, body := getStatus(t, p.url(diag.PathDiag))
+	status, body := getAuth(t, p.queryURL(diag.PathDiag))
 	if status != http.StatusOK {
-		t.Fatalf("/diag = %d", status)
+		t.Fatalf("/diag = %d %s", status, body)
 	}
 	var got map[string]any
 	if err := json.Unmarshal([]byte(body), &got); err != nil {
@@ -201,75 +261,35 @@ func TestStartupLogAndDiagCarryBuildIdentity(t *testing.T) {
 	if got["boot_id"] != bootID {
 		t.Errorf("/diag boot_id = %v, want the logged %q", got["boot_id"], bootID)
 	}
-	if _, ok := got["agents"]; !ok {
-		t.Error("/diag has no agents member")
+	for _, key := range []string{"agents", "counters", "auth", "engine", "feed", "storage", "k8s", "targets"} {
+		if _, ok := got[key]; !ok {
+			t.Errorf("/diag has no %s member", key)
+		}
 	}
-	if _, ok := got["counters"]; !ok {
-		t.Error("/diag has no counters member")
+	// AC1 of TASK-012: the receive path runs with the token check on.
+	if a, _ := got["auth"].(map[string]any); a["enabled"] != true {
+		t.Errorf("/diag auth.enabled = %v, want true", a["enabled"])
 	}
 }
 
-// AC5 and AC7 end to end through the real binary wiring.
-func TestHubAcceptsBatchOverHTTP(t *testing.T) {
+// The collection port takes batches only: the token is checked before the
+// body, so an unauthenticated POST never reaches the decoder. (The full
+// path, against a fake TokenReview, is in internal/hub.)
+func TestCollectionPortRefusesAnUnauthenticatedBatch(t *testing.T) {
 	p := start(t, nil, nil)
 	defer p.shutdown(t, 10*time.Second)
 
-	now := time.Now().UTC()
-	b := wire.Batch{
-		SchemaVersion: wire.SchemaVersion,
-		AgentID:       "master-1",
-		BootID:        "4f0c2a1b4f0c2a1b4f0c2a1b4f0c2a1b",
-		Seq:           1,
-		BootStartedAt: now.Add(-time.Minute),
-		AgentTime:     now,
-		AgentVersion:  "sha-02ce441",
-	}
-	body, err := json.Marshal(b)
-	if err != nil {
-		t.Fatalf("Marshal() = %v", err)
-	}
-	resp, err := http.Post(p.url(wire.Path), "application/json", bytes.NewReader(body))
+	resp, err := http.Post(p.url(wire.Path), "application/json", strings.NewReader(`{"schema_version":1}`))
 	if err != nil {
 		t.Fatalf("Post() = %v", err)
 	}
-	// The 200 body is the one response shape since TASK-004, so it is decoded
-	// as such here rather than as a map of strings.
-	var decoded wire.Response
-	err = json.NewDecoder(resp.Body).Decode(&decoded)
 	resp.Body.Close()
-	if err != nil {
-		t.Fatalf("Decode() = %v", err)
-	}
-	if resp.StatusCode != http.StatusOK || decoded.Result != wire.ResultApplied {
-		t.Fatalf("status = %d, body = %+v, want 200 applied", resp.StatusCode, decoded)
-	}
-	if decoded.TargetsVersion != "" || decoded.Targets != nil {
-		t.Errorf("response carries a target list before TASK-007: %+v", decoded)
-	}
-
-	_, diagBody := getStatus(t, p.url(diag.PathDiag))
-	if !strings.Contains(diagBody, "master-1") {
-		t.Errorf("/diag does not list the agent: %s", diagBody)
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", resp.StatusCode)
 	}
 }
 
-func TestHubRejectsBadBatchOverHTTP(t *testing.T) {
-	p := start(t, nil, nil)
-	defer p.shutdown(t, 10*time.Second)
-
-	resp, err := http.Post(p.url(wire.Path), "application/json", strings.NewReader(`{"schema_version":2}`))
-	if err != nil {
-		t.Fatalf("Post() = %v", err)
-	}
-	var decoded map[string]string
-	_ = json.NewDecoder(resp.Body).Decode(&decoded)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest || decoded["error"] != wire.ReasonUnsupportedSchemaVersion {
-		t.Fatalf("status = %d, body = %v, want 400 %s", resp.StatusCode, decoded, wire.ReasonUnsupportedSchemaVersion)
-	}
-}
-
-// AC4: the Hub start-up log prints only the allow-listed summary.
+// AC4 of TASK-001: the Hub start-up log prints only the allow-listed summary.
 func TestStartupLogPrintsAllowListedConfigOnly(t *testing.T) {
 	// Invented fixtures, not real credentials.
 	p := start(t, nil, map[string]string{
@@ -292,7 +312,7 @@ func TestStartupLogPrintsAllowListedConfigOnly(t *testing.T) {
 	if !ok {
 		t.Fatalf("config = %v", rec["config"])
 	}
-	for _, key := range []string{"listen_addr", "log_level", "shutdown_timeout", "max_body_bytes", "max_agents"} {
+	for _, key := range []string{"listen_addr", "query_listen_addr", "log_level", "shutdown_timeout", "max_body_bytes", "max_agents", "target_namespace"} {
 		if _, present := cfg[key]; !present {
 			t.Errorf("config summary is missing %q: %v", key, cfg)
 		}
@@ -309,6 +329,9 @@ func TestRunRejectsBadConfig(t *testing.T) {
 		{"max agents zero", []string{"-max-agents", "0"}},
 		{"bad log level", []string{"-log-level", "trace"}},
 		{"bad listen address", []string{"-listen", "localhost"}},
+		{"bad query listen address", []string{"-query-listen", "8090"}},
+		{"both ports the same", []string{"-listen", ":8080", "-query-listen", ":8080"}},
+		{"bad namespace", []string{"-target-namespace", "Not_A_Namespace"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -326,23 +349,60 @@ func TestRunRejectsBadConfig(t *testing.T) {
 	}
 }
 
-// A listen failure is not a configuration error, so it maps to exit code 1.
+// A Hub that cannot reach a verifier's address must not start: without the
+// API server there is no way to check a Pod token, and ADR-008 D5 forbids
+// accepting a batch unchecked (TASK-012 AC1). It is a deployment error, so
+// exit code 2.
+func TestRunRefusesToStartWithoutTheAPIServerAddress(t *testing.T) {
+	err := run(context.Background(), []string{"-listen", "127.0.0.1:0", "-query-listen", "127.0.0.1:0"},
+		func(string) string { return "" }, &syncBuffer{})
+	if err == nil {
+		t.Fatal("run = nil, want an error: no API server address, so no verifier")
+	}
+	if !errors.Is(err, config.ErrInvalid) {
+		t.Fatalf("error does not wrap config.ErrInvalid: %v", err)
+	}
+	if got := exitCode(err); got != 2 {
+		t.Fatalf("exitCode = %d, want 2", got)
+	}
+}
+
+func kubeEnv(k string) string {
+	switch k {
+	case config.EnvKubeHost:
+		return "127.0.0.1"
+	case config.EnvKubePort:
+		return "1"
+	}
+	return ""
+}
+
+// A listen failure is not a configuration error, so it maps to exit code 1,
+// on either port.
 func TestRunListenFailureIsExitCode1(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("Listen() = %v", err)
 	}
 	defer ln.Close()
+	busy := ln.Addr().String()
 
-	err = run(context.Background(), []string{"-listen", ln.Addr().String()}, func(string) string { return "" }, &syncBuffer{})
-	if err == nil {
-		t.Fatal("run = nil, want a listen error")
-	}
-	if errors.Is(err, config.ErrInvalid) {
-		t.Fatalf("a listen failure must not look like a config error: %v", err)
-	}
-	if got := exitCode(err); got != 1 {
-		t.Fatalf("exitCode = %d, want 1", got)
+	for name, args := range map[string][]string{
+		"collection port busy": {"-listen", busy, "-query-listen", "127.0.0.1:0"},
+		"query port busy":      {"-listen", "127.0.0.1:0", "-query-listen", busy},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := run(context.Background(), args, kubeEnv, &syncBuffer{})
+			if err == nil {
+				t.Fatal("run = nil, want a listen error")
+			}
+			if errors.Is(err, config.ErrInvalid) {
+				t.Fatalf("a listen failure must not look like a config error: %v", err)
+			}
+			if got := exitCode(err); got != 1 {
+				t.Fatalf("exitCode = %d, want 1", got)
+			}
+		})
 	}
 }
 
@@ -359,7 +419,7 @@ func TestExitCode(t *testing.T) {
 func TestRunWithCancelledContextReturnsNil(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	err := run(ctx, []string{"-listen", "127.0.0.1:0"}, func(string) string { return "" }, &syncBuffer{})
+	err := run(ctx, []string{"-listen", "127.0.0.1:0", "-query-listen", "127.0.0.1:0"}, kubeEnv, &syncBuffer{})
 	if err != nil {
 		t.Fatalf("run = %v, want nil", err)
 	}

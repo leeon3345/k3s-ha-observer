@@ -131,6 +131,31 @@ type Options struct {
 	// Agent reads the resulting "targets": null as "your version is current"
 	// and keeps probing what it has.
 	Targets func() (version string, list []wire.Target)
+
+	// OnBatch receives every batch that passed authentication and validation
+	// and was answered 200, whatever the result: applied, duplicate,
+	// stale_seq and stale_boot, late bursts included (TASK-012 Scope 3). The
+	// detection engine counts a duplicate or a late batch as a heartbeat too
+	// (ADR-005 D1), so a hook that saw only the stored ones would miss them.
+	//
+	// It is called outside every lock, once per batch and before the response
+	// is written, so it must not block: the caller of the Hub receive path
+	// waits for it. The usual implementation puts the event on a bounded
+	// channel and counts what does not fit (ADR-001 D1). The batch is shared
+	// with the handler and must be treated as read-only.
+	OnBatch func(BatchEvent)
+}
+
+// BatchEvent is one batch delivered to Options.OnBatch.
+type BatchEvent struct {
+	Batch *wire.Batch
+	// Result is what the receive path answered.
+	Result wire.Result
+	// RecvTime is the Hub clock at receipt (recv_time of ADR-001 D3).
+	RecvTime time.Time
+	// Current is true when the batch describes the present: applied, and not a
+	// late burst. It is the flag the store keeps next to each sample.
+	Current bool
 }
 
 // Counters are the Hub receive counters exposed on GET /diag.
@@ -484,6 +509,7 @@ func (c *Collector) serveBatches(w http.ResponseWriter, r *http.Request) {
 		// arrival is still proof the sender is alive, so the heartbeat moves
 		// (ADR-005 D1).
 		c.touch(&b, recvTime)
+		c.deliver(&b, wire.ResultDuplicate, recvTime, false)
 		c.respond(w, &b, wire.ResultDuplicate, wire.Excluded{})
 		return
 	}
@@ -506,7 +532,16 @@ func (c *Collector) serveBatches(w http.ResponseWriter, r *http.Request) {
 	current := result == wire.ResultApplied && !late
 	excluded := c.store.Add(&b, recvTime, current)
 
+	c.deliver(&b, result, recvTime, current)
 	c.respond(w, &b, result, excluded)
+}
+
+// deliver hands an accepted batch to the OnBatch hook, if there is one.
+func (c *Collector) deliver(b *wire.Batch, result wire.Result, recvTime time.Time, current bool) {
+	if c.opts.OnBatch == nil {
+		return
+	}
+	c.opts.OnBatch(BatchEvent{Batch: b, Result: result, RecvTime: recvTime, Current: current})
 }
 
 // authenticate runs ADR-008 D5 checks 1 and 2: the token must verify, and the

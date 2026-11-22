@@ -1,6 +1,6 @@
 # TASK-012: 통합 — Agent·Hub `main` 연결, 리스너 분리, 인증 켜기, 배포 이미지
 
-- Status: DRAFT
+- Status: APPROVED (2026-11-22, Human)
 - Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1·D2·D3 (Accepted), [ADR-002](../../decisions/ADR-002-probe-strategy.md) D4·D5 (Accepted), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D1·D4·U1 (Accepted), [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D4·D5 (Accepted), [ADR-009](../../decisions/ADR-009-dashboard.md) D3·D5 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) D3~D5 (Accepted)
 - Date: 2026-11-22
 - Branch: `task/012-integration`
@@ -104,3 +104,68 @@ DONE 조건은 AC1~AC7이다. 아래는 다른 Task·ADR이 이 Task 뒤로 미�
 | Q3 | Agent 쪽 배선도 패키지로 뺄까 | 아니다. 연결할 것이 셋뿐이라 `cmd/agent/main.go`에 둔다 |
 | Q4 | TASK-010 이월 표 중 이 Task에 넣을 범위 | 노드 Network I/O만(과제 §4 필수). 나머지는 실험이 끝나고 시간이 남으면 별도 Task로 |
 | Q5 | 이미지 빌드 주체 | 사람(Mac `buildx`). Claude 작업 공간에는 Docker Hub 자격 증명이 없고 두지 않는다 |
+
+## Evidence
+
+Status는 `APPROVED`(2026-11-22, Human) 그대로다. `DONE`은 사람이 정한다.
+
+- PR: (PR 생성 뒤 기입)
+- CI: (head 커밋의 check run 링크, PR 생성 뒤 기입)
+- 구현 커밋: 브랜치 `task/012-integration`
+
+### 로컬 실행 (go1.27.4, darwin/arm64)
+
+| 명령 | 결과 |
+|---|---|
+| `gofmt -l .` | 출력 없음 |
+| `go vet ./...`, `GOOS=linux GOARCH=arm64 go vet ./...` | 종료 코드 0 |
+| `staticcheck ./...` (2026.2.2) | 출력 없음 |
+| `go test -race -count=1 ./...` | 전 패키지 `ok`, 종료 코드 0 |
+| `go test -race -count=8 ./internal/hub` | `ok` (통합 테스트 8회 반복, 불안정 없음) |
+| `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build ./...` | 종료 코드 0 |
+
+판정은 CI(`ci.yml`)가 한다. 위는 푸시 전 로컬 확인이다.
+
+### AC별 판정
+
+| ID | 판정 | 근거 |
+|---|---|---|
+| AC1 | 충족 | `internal/hub` `TestAC1_AuthenticatedBatchesReachTheEngine`: 가짜 TokenReview·K8s API(TLS)와 가짜 Agent 3개로 실제 Hub를 띄워, 토큰 없음·모르는 토큰·다른 audience → 401, 다른 계정·다른 노드 → 403, 정상 → 200을 확인하고, 노드 3개 healthy·서비스 2개 up·frontend 프로브 실패 → DOWN과 열린 Incident(근거 포함)가 `/api/v1/services`·`/incidents`에 반영됨을 확인. `TestAC1_NoVerifierNoStart`: API 서버 주소가 없거나 잘못되면 `config.ErrInvalid`로 시작 실패(`AuthDisabled` 옵션은 삭제, 검증을 끄는 옵션 자체가 없음). `cmd/hub` `TestRunRefusesToStartWithoutTheAPIServerAddress`(종료 코드 2), `TestStartupLogAndDiagCarryBuildIdentity`(`/diag` `auth.enabled=true`) |
+| AC2 | 충족 | `TestAC2_SilentAgentBecomesUnreachableThenRecovers`: 가짜 시계로 master-2 배치를 멈추면 침묵 9초 healthy, 10초 suspected, 15초 unreachable(`/api/v1/nodes`), 노드 Incident 열림. 1회 수신은 회복 아님, 2회 수신 뒤 healthy, Incident가 닫힘 목록으로 이동(ID·근거·시각 유지) |
+| AC3 | 충족 | `TestAC3_ListenersAreSplit`: 수집 포트는 `/`·`/api/v1/*`·`/diag`·`/login` 404(대시보드 토큰이 있어도), `/healthz`·`/readyz` 200. 조회 포트 `/healthz`·`/readyz` 토큰 없이 200, `/diag`·`/`·`/api/v1/*` 토큰 없음·틀린 토큰 401, 맞는 토큰 200. `TestDashboardTokenIsNeverEchoed`: 토큰이 `/diag`·로그에 없음 |
+| AC4 | 충족 | `TestAC4_StalledEngineDoesNotSlowTheReceivePath`: 엔진을 멈추는 두 방법(틱이 다시 오지 않는 루프, `OnEvents`에 갇힌 루프)에서 60건 전송이 모두 200, 가장 느린 요청 1초 미만, 큐 길이가 상한(4) 이내, 버림 카운터 증가, `/diag`에 `dropped_total` 표시. `TestFeedNeverBlocksAndCountsWhatItDrops`(8 goroutine × 2000건, `-race`). `collector` `TestOnBatchSeesEveryAcceptedResult`·`TestOnBatchRunsOutsideTheLock` |
+| AC5 | 충족 | `internal/config` `TestAgentTask012Defaults`·`TestAgentMaxBodyBytesComesFromTheHubVariable`(Agent `MaxBodyBytes`가 `OBSERVER_MAX_BODY_BYTES`에서 옴)·`TestAgentTask012Overrides`·`TestAgentTask012Invalid`·`TestHubTask012Defaults`·`TestHubTask012Overrides`·`TestHubTask012Invalid`. `cmd/agent` `TestAgentRunRejectsBadConfig`(host ip·버퍼·본문 상한) |
+| AC6 | CI 대기 | `internal/archtest`에 `internal/hub` 행을 더했고 로컬 `go test ./internal/archtest` 통과. CI 링크는 PR 생성 뒤 |
+| AC7 | 사람 단계 | 이미지 빌드·push 뒤 `scripts/task-012-check.sh preflight`와 `scripts/verify.sh`(V4·V6)로 확인한다. 머지 전에는 실행하지 않았다 |
+
+### 테스트가 실제로 잡는지 (뮤테이션 확인)
+
+| 일부러 넣은 결함 | 결과 |
+|---|---|
+| `feed.offer`를 막는 전송으로 바꿈 | AC4 테스트가 끝나지 않음(수신 경로가 엔진을 기다림). 원복 |
+| 엔진에 배치를 넘기지 않음 | `TestAC1_Authenticated…`, `TestAC2_…` 실패. 원복 |
+| 조회 포트 `/diag`의 토큰 문지기 제거 | `TestAC3_ListenersAreSplit` 실패(`/diag` 200). 원복 |
+
+### 변경 요약
+
+- `cmd/hub/main.go`: 설정을 읽어 `hub.Run`만 부른다. `AuthDisabled` 삭제.
+- `cmd/agent/main.go`: `metrics.Run`·`probe.RunBusiness`·`Sender.Run`을 goroutine 셋으로 띄우고 `Round`·`Business`·`Metrics`·`TokenPath`·`BufferCapacity`·`MaxBodyBytes`를 넘긴다. 종료는 셋이 끝난 뒤 반환.
+- 새 `internal/hub`: `Run`·`RunWith`, 엔진 루프(1초), 엔진 입력 변환(표 기반 테스트), 배치 전달 큐, 메모리 Incident·이벤트 보관(닫힌 것 1,000건), 노드·서비스·옵저버 화면 데이터, 시계열, 메모리 범위 증거 번들. `OnEvents`·`Restore`·`StorageDegraded`는 nil일 때의 동작만 구현·테스트.
+- `internal/collector`: `Options.OnBatch` 훅(잠금 밖, 모든 200 응답 배치).
+- `internal/diag`: `RegisterHealth`·`DiagHandler`로 분리(동작 그대로).
+- `internal/config`: `OBSERVER_QUERY_LISTEN_ADDR`·`OBSERVER_DASHBOARD_TOKEN_FILE`·`OBSERVER_TARGET_NAMESPACE`·`OBSERVER_HUB_TOKEN_FILE`·`OBSERVER_HOST_IP`·`OBSERVER_BUFFER_CAPACITY`, Agent의 `OBSERVER_MAX_BODY_BYTES`, Hub의 `KUBERNETES_SERVICE_HOST/PORT`(요약에는 안 나옴).
+- `internal/api`: `Node.net_rx_bytes_per_s`·`net_tx_bytes_per_s`와 화면 노드 띠 표시.
+- `internal/archtest`: `internal/hub` 행. `cmd/hub` 행에 `internal/hub` 한 줄(`main.go`가 `hub.Run`을 부르려면 필요).
+- `scripts/build-push.sh`, `scripts/task-012-check.sh`.
+
+### 제한사항·남는 일
+
+- **이미지**: 사람이 Mac에서 `scripts/build-push.sh`로 커밋 `f7f4612487ed0d0a2b1f3af00a150c7f8d0ab930`을 빌드·push했고(2026-11-22), index digest `sha256:e31b6042024a0503275174b0bf02e091e422a42fd25ff49c08605b4702c2c9a1`로 `deploy/40`·`50`의 `image:`를 바꿨다. 이 커밋 뒤의 변경은 문서와 `deploy/` digest뿐이라 바이너리는 구현 커밋 `0062a27`과 같다. `deploy/40` 머리 주석은 아직 "TASK-001 이미지"라고 적혀 있다(범위가 "digest만"이라 손대지 않았다. 고칠지는 사람이 정한다).
+- Hub 재시작 직후 K8s 첫 LIST가 끝나기 전에 온 배치의 응답은 빈 대상 목록(`[]`)을 싣는다. 응답 계약상 "아직 모름"을 나타낼 방법이 없다(wire 변경은 별도 PR). 첫 LIST는 시작 즉시 하므로 보통 수 초 안이고 재시작 유예(15초)가 그동안의 판정을 보류한다.
+- `Node.clock_warning`·`Observer.clock_warnings`는 채우지 않는다. 엔진이 시계 차이를 내보내지 않는다.
+- 노드 Incident가 두 번째 수신으로 한 번에 닫히면 `recovered_at`을 닫힌 시각으로 둔다(이전 상태에 회복 시각이 아직 없다). 서비스 Incident는 엔진이 기록한 회복 시각을 쓴다.
+- 서비스 카드의 응답 시간(p95)·오류율은 저장소의 최근 결과를 같은 시리즈의 최신 시각 기준 15초·1분 창으로 요약한 표시용 값이다. 판정은 엔진이 한다.
+- 탐지 엔진 큐가 넘치면 그 배치는 판정에서 빠진다(하트비트 하나). `/diag` `feed.dropped_total`과 화면 관측자 알림으로 보인다. 정상 부하에서는 일어나지 않는 상한이다.
+- 토폴로지는 빈 목록(TASK-014), 증거 번들은 메모리 범위만이며 빠진 구간은 `gaps`로 표시한다(TASK-015).
+- 노드 값(CPU·메모리·디스크·Network I/O)은 마지막 Heartbeat가 30초보다 오래되면 비운다.
+- `scripts/task-012-check.sh`는 가짜 `kubectl`·`curl`로 파싱과 흐름만 로컬에서 확인했다. 실클러스터 실행은 사람 단계다(특히 `tokens`의 busybox `wget` 상태 코드 읽기와 `hub-restart`).

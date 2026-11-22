@@ -33,8 +33,8 @@ const modulePath = "github.com/leeon3345/k3s-ha-observer"
 // not have to touch this file and their branches do not collide here
 // (TASK-003 Scope 2, INDEX "병렬 진행 규칙" 4).
 //
-// TASK-012 (DB store) and TASK-014 (conntrack) add their own row in their own
-// Task.
+// TASK-012 adds internal/hub (and lets cmd/hub import it); TASK-014
+// (conntrack) and TASK-015 (database) add their own rows in their own Task.
 var allowed = map[string][]string{
 	// The transport contract and the two leaf packages depend on nothing
 	// inside the module.
@@ -60,6 +60,22 @@ var allowed = map[string][]string{
 	"internal/targets":   {"internal/k8s", "internal/wire"},
 	"internal/collector": {"internal/wire", "internal/store", "internal/auth"},
 
+	// TASK-012: the Hub wiring. It sees every Hub-side package and nothing on
+	// the Agent side, so the Agent binary still cannot link the receive path.
+	"internal/hub": {
+		"internal/collector",
+		"internal/store",
+		"internal/auth",
+		"internal/k8s",
+		"internal/targets",
+		"internal/engine",
+		"internal/api",
+		"internal/config",
+		"internal/diag",
+		"internal/wire",
+		"internal/buildinfo",
+	},
+
 	// The two binaries. Each one may see only its own side.
 	"cmd/agent": {
 		"internal/agent",
@@ -71,6 +87,7 @@ var allowed = map[string][]string{
 		"internal/wire",
 	},
 	"cmd/hub": {
+		"internal/hub",
 		"internal/collector",
 		"internal/store",
 		"internal/auth",

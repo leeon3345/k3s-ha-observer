@@ -55,6 +55,12 @@ type Node struct {
 	CPUPct          *float64  `json:"cpu_pct"`
 	MemPct          *float64  `json:"mem_pct"`
 	DiskPct         *float64  `json:"disk_pct"`
+	// NetRxBytesPerS and NetTxBytesPerS are the node's network receive and
+	// transmit rates, the difference of two cumulative counters over the time
+	// between them (ADR-003 D1, TASK-012 Scope 5). They are null until two
+	// samples exist and across a counter reset, never 0 for "unknown".
+	NetRxBytesPerS *float64 `json:"net_rx_bytes_per_s"`
+	NetTxBytesPerS *float64 `json:"net_tx_bytes_per_s"`
 	// ClockWarning is set when this node's clock disagrees with the Hub's
 	// beyond the ADR-005 D5 limit, so its chart x axis is offset.
 	ClockWarning bool `json:"clock_warning,omitempty"`
