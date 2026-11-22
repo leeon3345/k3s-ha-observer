@@ -212,11 +212,6 @@ Status는 `APPROVED`(2026-11-22, Human)에서 `DONE`(2026-11-22, Human)으로 �
 - **V4 허용 출발지 FAIL의 원인**: `verify.sh`의 프로브 Pod는 컨테이너 시작 순간에 `nc`를 실행한다. NetworkPolicy가 새 Pod의 라벨을 알기 전의 거절이라는 가설은 `netpol`의 Ready 직후 첫 확인이 REACHED여서 확인되지 않았다. 규칙은 허용·차단 양쪽이 맞게 동작한다(`netpol`, `tokens`, 실제 Agent 연결). `verify.sh`를 고치거나 다시 돌릴지는 사람이 정한다(`scripts/verify.sh`는 이 Task 범위 밖). V10 적용 뒤 `verify.sh`를 한 번 더 돌리면 V4가 다시 나오는지 볼 수 있다.
 - **응답 시간 차트의 "p95" 라벨**: 차트 시리즈는 Agent들의 헬스 결과 원값을 시간순으로 합친 선이고 헤더 숫자는 그 마지막 점이다. 서비스 카드의 값은 15초 창의 p95라 서로 다르다(예: 카드 34ms, 헤더 3ms). 화면 문구는 TASK-010 범위이므로 이 Task에서는 고치지 않았다. 후속 작업 후보.
 - **다른 문서 반영**: 했다(PR #67). TASK-005 AC5, TASK-007 AC4, TASK-002·006, ADR-001~004·008·009에 옮겼다. ADR-008 V10은 적용 전이라 ⏳로 남아 있다.
-- **`default` PSA 적용(V10)은 사람이 한다**(클러스터를 바꾸는 일이라 AI는 하지 않는다). master-1에서:
-  1. `cd ~/k3s-ha-observer && export KUBECTL="sudo k3s kubectl"`
-  2. `scripts/default-ns-psa.sh` — 인자 없이 실행하면 현재 라벨과 `default` 안의 리소스만 보여 준다(`kubernetes` Service만 있어야 한다)
-  3. `scripts/default-ns-psa.sh --apply` — 적용(해제는 `--remove`)
-  4. `scripts/verify.sh` — V10 PASS를 기대한다. 같은 실행에서 V4가 다시 FAIL인지도 본다
-  결과는 ADR-008 Verification V10에 적는다. 적용 뒤 `kubectl debug node/…`는 `default`에서 거부되므로 `-n observer-net`으로 실행한다(`observer-net`은 TASK-014가 만든다).
-- **`verify.sh` V4 원인 조사**: 허용 출발지 FAIL의 원인은 `task-012-check.sh netpol-timing`으로 본다(컨테이너가 뜬 순간부터 1초 간격으로 수집 포트를 확인해 처음 REACHED가 되는 시각을 찍는다). 처음 몇 초가 BLOCKED였다가 REACHED로 바뀌면 NetworkPolicy가 새 Pod의 라벨을 아는 데 걸리는 지연이고, `verify.sh`가 Pod가 뜨자마자 확인하는 것이 원인이다. 계속 BLOCKED이면 `verify.sh` 프로브 Pod의 정의를 다시 본다.
+- **`default` PSA 적용(V10)**: 사람이 master-1에서 적용하고 확인했다(2026-11-22). `scripts/default-ns-psa.sh --apply` 뒤 `scripts/verify.sh`가 PASS 21, FAIL 1(V4), SKIP 0이고 V10은 PASS(`baseline:latest`가 hostNetwork Pod을 거부)였다. 적용 전 `default`에는 `kubernetes` Service만 있었다. **확인 뒤 사람이 `--remove`로 라벨을 다시 뗐으므로 현재 `default`에는 PSA가 없다.** ADR-008 D3대로 유지하려면 다시 `scripts/default-ns-psa.sh --apply`를 실행한다(인자 없이는 현재 상태만 보여 준다). 적용하면 `kubectl debug node/…`는 `default`에서 거부되므로 `-n observer-net`으로 실행한다(`observer-net`은 TASK-014가 만든다).
+- **`verify.sh` V4 원인 조사**: 허용 출발지 FAIL은 PSA 적용 전후 여러 번 실행에서 매번 같은 결과로 재현됐다. 원인은 `task-012-check.sh netpol-timing`으로 본다(컨테이너가 뜬 순간부터 1초 간격으로 수집·조회 포트를 확인해 수집 포트가 처음 REACHED가 되는 시각을 찍는다). 처음 몇 초가 BLOCKED였다가 REACHED로 바뀌고 조회 포트는 처음부터 REACHED이면 NetworkPolicy가 새 Pod의 라벨을 아는 데 걸리는 지연이고, `verify.sh`가 Pod가 뜨자마자 확인하는 것이 원인이다. 계속 BLOCKED이면 `verify.sh` 프로브 Pod의 정의를 다시 본다. 아직 실행하지 않았다(이 스크립트는 `docs/task-012-done` PR이 머지되어야 `main`에 들어가며, 그 전에는 작업 트리에서 master-1로 보내 실행한다).
 - 스크립트의 `netpol` 정리 trap 결함(`allow: unbound variable`, 수정함)으로 테스트 Pod `observer-task012-netpol-allow`(observer-system)와 `observer-task012-netpol-deny`(default)가 남았을 수 있다. 사람이 지운다.
