@@ -16,6 +16,7 @@
 #   master-1   tokens          four tokens against the collection port   ADR-008 V3
 #                              (creates one short-lived test Pod)
 #   master-1   netpol          allow/deny pair, probed after a wait        ADR-008 V4, allowed source (see the netpol function)
+#   master-1   netpol-timing   when the allowed source first reaches 8080 ADR-008 V4, why verify.sh failed
 #   master-1   hub-restart     before | after: Hub Pod replacement        TASK-002, ADR-001, ADR-008 V7
 #   master-1   dashboard       no/wrong/right token, token not in log    ADR-009 V3, V5
 #   master-1   business        business call distribution from /diag     ADR-002 V2 again, TASK-006
@@ -41,6 +42,7 @@ TEST_POD=observer-task012-token-check
 NETPOL_ALLOW=observer-task012-netpol-allow
 NETPOL_DENY=observer-task012-netpol-deny
 NETPOL_DENY_NS=default
+NETPOL_TIMING=observer-task012-netpol-timing
 STATE_DIR=${STATE_DIR:-$HOME/.task012}
 
 pass_count=0
@@ -98,6 +100,7 @@ transfer() {
   scripts/task-012-check.sh metrics         # TASK-005 AC5, ADR-003 V5
   scripts/task-012-check.sh tokens          # ADR-008 V3
   scripts/task-012-check.sh netpol          # ADR-008 V4 allowed source, probed after a wait
+  scripts/task-012-check.sh netpol-timing   # ADR-008 V4: when the allowed source first gets through
   scripts/task-012-check.sh dashboard       # ADR-009 V5, V3 (V3 needs a browser, see its output)
   scripts/task-012-check.sh business        # ADR-002 V2 again
   scripts/task-012-check.sh hub-restart before   # then run the delete command it prints
@@ -681,6 +684,107 @@ netpol() {
 	summary
 }
 
+# timing_report FILE: reads the log of the timing Pod ("t=<n> ingest=<R|B>
+# query=<R|B>", one line per second since the container started) and says
+# when each port first answered. Prints PASS/FAIL lines and a RECORD line.
+timing_report() {
+	awk '
+	/^t=/ {
+		split($1, a, "="); t = a[2] + 0
+		split($2, b, "="); ing = b[2]
+		split($3, c, "="); qry = c[2]
+		n++
+		if (ing == "REACHED" && first_ing == "") first_ing = t
+		if (ing == "BLOCKED" && first_ing != "") flapped = 1
+		if (qry == "REACHED" && first_qry == "") first_qry = t
+		if (t == 0) { ing0 = ing; qry0 = qry }
+	}
+	END {
+		printf "samples=%d first_ingest=%s first_query=%s ingest_t0=%s query_t0=%s flapped=%d\n", n, (first_ing == "" ? "never" : first_ing), (first_qry == "" ? "never" : first_qry), ing0, qry0, flapped + 0
+	}' "$1"
+}
+
+# ADR-008 V4: why does the allowed source fail in scripts/verify.sh? verify.sh
+# starts probing the moment its Pod starts. The ingest rule admits a source by
+# its label, which the NetworkPolicy controller has to learn first; the query
+# rule has no source condition and does not wait for that. This Pod is labelled
+# like verify.sh's allowed source and probes both ports once a second from its
+# first second, so the moment the ingest port first answers is on record.
+netpol_timing() {
+	need_tools
+	work_dir
+	trap 'kube -n "$NS" delete pod "$NETPOL_TIMING" --ignore-not-found --now >/dev/null 2>&1; rm -rf "$WORK"' EXIT
+	head2 "when does the allowed source first reach the collection port? (ADR-008 V4)"
+	local qip
+	qip=$(kube -n "$NS" get service observer-hub-query -o jsonpath='{.spec.clusterIP}')
+	[ -n "$qip" ] || die "cannot read the query Service's clusterIP"
+	kube -n "$NS" delete pod "$NETPOL_TIMING" --ignore-not-found --now >/dev/null 2>&1
+	cat <<YAML | kube apply -f - >/dev/null || die "cannot create the timing Pod"
+apiVersion: v1
+kind: Pod
+metadata:
+  name: $NETPOL_TIMING
+  namespace: $NS
+  labels:
+    observer.k3s/hub-client: "true"
+    observer.k3s/probe: netpol
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: probe
+      image: $PROBE_IMAGE
+      command: ["sh", "-c"]
+      args:
+        - |
+          i=0
+          while [ \$i -lt 30 ]; do
+            if timeout 3 nc -w 2 10.43.0.50 8080 </dev/null >/dev/null 2>&1; then a=REACHED; else a=BLOCKED; fi
+            if timeout 3 nc -w 2 $qip 8090 </dev/null >/dev/null 2>&1; then b=REACHED; else b=BLOCKED; fi
+            echo "t=\$i ingest=\$a query=\$b"
+            i=\$((i + 1))
+            sleep 1
+          done
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {memory: 32Mi}
+YAML
+	kube -n "$NS" wait --for=jsonpath='{.status.phase}'=Succeeded "pod/$NETPOL_TIMING" --timeout=240s >/dev/null 2>&1 || note "the Pod did not finish in time; reading what it logged so far"
+	kube -n "$NS" logs "$NETPOL_TIMING" >"$WORK/timing.log" 2>&1
+	sed 's/^/        /' "$WORK/timing.log"
+	local r first_ing first_qry flapped ing0 qry0
+	r=$(timing_report "$WORK/timing.log")
+	note "$r"
+	first_ing=$(printf '%s' "$r" | sed -n 's/.*first_ingest=\([^ ]*\).*/\1/p')
+	first_qry=$(printf '%s' "$r" | sed -n 's/.*first_query=\([^ ]*\).*/\1/p')
+	flapped=$(printf '%s' "$r" | sed -n 's/.*flapped=\([0-9]*\).*/\1/p')
+	ing0=$(printf '%s' "$r" | sed -n 's/.*ingest_t0=\([^ ]*\).*/\1/p')
+	qry0=$(printf '%s' "$r" | sed -n 's/.*query_t0=\([^ ]*\).*/\1/p')
+	if [ "$first_ing" = never ] || [ -z "$first_ing" ]; then
+		bad "the allowed source never reached the collection port in the whole run: not a timing problem"
+	else
+		ok "the allowed source reached the collection port, first at t=${first_ing}s after the container started"
+		if [ "$flapped" != 0 ]; then bad "the collection port went BLOCKED again after it first answered"; fi
+		if [ "$first_ing" -gt 0 ] && [ "$ing0" = BLOCKED ]; then
+			note "RECORD: BLOCKED for the first ${first_ing}s while the query port answered from t=${first_qry}s: the ingest rule admits the Pod only after the policy controller has learned its label. verify.sh probes at once and reads that window as a failure."
+		else
+			note "RECORD: REACHED from t=0. The first-second refusal seen in verify.sh is not explained by label timing; look at the probe Pod in verify.sh next."
+		fi
+	fi
+	summary
+}
+
 hub_restart() {
 	need_tools
 	load_token
@@ -795,7 +899,7 @@ PY
 }
 
 usage() {
-	sed -n '2,25p' "$0"
+	sed -n '2,26p' "$0"
 	exit "${1:-0}"
 }
 
@@ -804,6 +908,7 @@ transfer) transfer ;;
 preflight) preflight ;;
 metrics) metrics ;;
 netpol) netpol ;;
+netpol-timing) netpol_timing ;;
 targets) targets ;;
 tokens) tokens ;;
 dashboard) dashboard ;;
