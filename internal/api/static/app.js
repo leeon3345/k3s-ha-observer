@@ -904,6 +904,12 @@
 
   if (mockName) {
     document.title += ' · 목업 ' + mockName;
+    // A bar on the page itself, not only in the tab title: a screenshot of mock
+    // data must never pass for real data (ADR-009 V1 evidence).
+    var bar = $('mockbar');
+    bar.textContent = '목업 데이터 — 실제 Hub 데이터가 아닙니다 ';
+    bar.append(h('small', { text: '(시나리오: ' + mockName + ')' }));
+    bar.hidden = false;
     loadScript('mock-data.js').then(function () { return loadScript('mock.js'); }).then(function () {
       backend = window.ObserverMock.create(mockName);
       start();

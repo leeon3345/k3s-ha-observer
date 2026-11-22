@@ -216,3 +216,39 @@ func TestMockScriptShape(t *testing.T) {
 		t.Error("mock-data.js must assign the data exactly once")
 	}
 }
+
+// TestMockBar: mock data is marked on the page itself, and only in mock mode.
+// The tab title alone is not enough: screenshots show the page, not the tab.
+func TestMockBar(t *testing.T) {
+	files := staticFiles(t)
+	if !regexp.MustCompile(`<div id="mockbar"[^>]*\bhidden\b`).MatchString(files["index.html"]) {
+		t.Error("index.html must have a #mockbar that is hidden until the script shows it")
+	}
+	app := files["app.js"]
+	if !strings.Contains(app, "목업 데이터 — 실제 Hub 데이터가 아닙니다") {
+		t.Error("app.js does not put the mock-data wording on the page")
+	}
+	// The bar is switched on inside the mock branch and nowhere else, so a real
+	// dashboard never shows it.
+	i := strings.Index(app, "if (mockName) {")
+	j := strings.Index(app, "bar.hidden = false")
+	k := strings.Index(app, "} else {\n    backend = realBackend;")
+	if i < 0 || j < i || k < j {
+		t.Errorf("bar.hidden = false must sit inside the mockName branch (positions %d %d %d)", i, j, k)
+	}
+	if strings.Count(app, "bar.hidden = false") != 1 {
+		t.Error("the mock bar is shown from more than one place")
+	}
+	// It shares no colour with a status.
+	css := files["style.css"]
+	m := regexp.MustCompile(`--mock:\s*(#[0-9a-fA-F]{6})`).FindStringSubmatch(css)
+	if m == nil {
+		t.Fatal("no --mock colour")
+	}
+	for _, status := range []string{"--up", "--warn", "--down", "--susp", "--obs", "--unk"} {
+		sm := regexp.MustCompile(status + `:\s*(#[0-9a-fA-F]{6})`).FindStringSubmatch(css)
+		if sm != nil && strings.EqualFold(sm[1], m[1]) {
+			t.Errorf("the mock bar colour %s is the colour of %s", m[1], status)
+		}
+	}
+}

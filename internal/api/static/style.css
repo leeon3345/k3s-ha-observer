@@ -114,6 +114,17 @@ code { font-family: var(--mono); font-size: 0.92em; }
 }
 .ic { font-style: normal; font-weight: 800; }
 
+/* ---------- mock-data bar ----------
+   Shown only when the page runs on bundled mock data. It uses a colour no
+   status uses, so a screenshot of mock data can never pass for real data. */
+.mockbar {
+  --mock: #d946ef;
+  display: flex; align-items: center; justify-content: center; gap: 0.6rem;
+  padding: 0.3rem 1rem; background: var(--mock); color: #14001a;
+  font-size: 0.85rem; font-weight: 800; letter-spacing: 0.02em; text-align: center;
+}
+.mockbar small { font-weight: 600; opacity: 0.85; }
+
 /* ---------- banners ---------- */
 .banners:empty { display: none; }
 .banner {
