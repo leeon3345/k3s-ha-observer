@@ -1,10 +1,10 @@
 # Hub Deployment (TASK-011 Scope 3, ADR-001 D2 and D4, ADR-010 D3~D5).
 #
-# IMAGE: the digest below is the TASK-001 image (commit 775323f, published
-# 2026-11-20, verified by an anonymous pull in TASK-001 H5). That binary opens
-# the ingest port only, so the readiness and liveness probes on the query port
-# below only pass from the TASK-012 image onwards. Update the digest in this
-# file and in 50-agent-daemonset.yaml together when that image is built.
+# IMAGE: the digest below is the TASK-012 image (commit f7f4612, built and
+# pushed 2026-11-22 with scripts/build-push.sh). That binary serves the query
+# port the readiness and liveness probes below use, and refuses to start without
+# a token verifier. Update the digest in this file and in
+# 50-agent-daemonset.yaml together when a new image is built.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -84,9 +84,9 @@ spec:
           env:
             - name: OBSERVER_LISTEN_ADDR
               value: ":8080"
-            # The remaining three names are the contract this Manifest offers
-            # TASK-012 (see deploy/README.md). Unknown OBSERVER_* variables are
-            # ignored by the TASK-001 binary, so they are harmless until then.
+            # Read by the TASK-012 Hub (internal/config). OBSERVER_DB_DSN_FILE is
+            # not read yet: the database is TASK-015, and until then the Hub
+            # keeps its state in memory and reports "storage degraded".
             - name: OBSERVER_QUERY_LISTEN_ADDR
               value: ":8090"
             - name: OBSERVER_DB_DSN_FILE

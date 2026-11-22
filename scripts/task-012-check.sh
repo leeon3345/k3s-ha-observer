@@ -15,6 +15,7 @@
 #   master-1   targets         /diag targets vs `kubectl get svc,pods`   TASK-007 AC4, ADR-002 V3, ADR-004 V5
 #   master-1   tokens          four tokens against the collection port   ADR-008 V3
 #                              (creates one short-lived test Pod)
+#   master-1   netpol          allow/deny pair, probed after a wait        ADR-008 V4, allowed source (see the netpol function)
 #   master-1   hub-restart     before | after: Hub Pod replacement        TASK-002, ADR-001, ADR-008 V7
 #   master-1   dashboard       no/wrong/right token, token not in log    ADR-009 V3, V5
 #   master-1   business        business call distribution from /diag     ADR-002 V2 again, TASK-006
@@ -37,6 +38,9 @@ HUB_QUERY_URL=${HUB_QUERY_URL:-http://$MASTER_HOST:30080}
 HUB_INGEST_URL=http://10.43.0.50:8080
 PROBE_IMAGE=${PROBE_IMAGE:-busybox:1.37.0}
 TEST_POD=observer-task012-token-check
+NETPOL_ALLOW=observer-task012-netpol-allow
+NETPOL_DENY=observer-task012-netpol-deny
+NETPOL_DENY_NS=default
 STATE_DIR=${STATE_DIR:-$HOME/.task012}
 
 pass_count=0
@@ -93,6 +97,7 @@ transfer() {
   scripts/task-012-check.sh targets         # TASK-007 AC4, ADR-002 V3, ADR-004 V5
   scripts/task-012-check.sh metrics         # TASK-005 AC5, ADR-003 V5
   scripts/task-012-check.sh tokens          # ADR-008 V3
+  scripts/task-012-check.sh netpol          # ADR-008 V4 allowed source, probed after a wait
   scripts/task-012-check.sh dashboard       # ADR-009 V5, V3 (V3 needs a browser, see its output)
   scripts/task-012-check.sh business        # ADR-002 V2 again
   scripts/task-012-check.sh hub-restart before   # then run the delete command it prints
@@ -499,12 +504,16 @@ for label, path in [("unauthenticated_total", ("counters", "unauthenticated_tota
                     ("tokenreview node_name_missing_total", ("auth", "verifier", "counters", "node_name_missing_total")),
                     ("tokenreview review_total", ("auth", "verifier", "counters", "review_total"))]:
     print("        %-40s %s -> %s" % (label, c(b, *path), c(a, *path)))
+skipped = c(a, "counters", "node_check_skipped_total") - c(b, "counters", "node_check_skipped_total")
 missing = c(a, "auth", "verifier", "counters", "node_name_missing_total") - c(b, "auth", "verifier", "counters", "node_name_missing_total")
 print()
-if missing:
-    print("        RECORD: TokenReview answers carried NO node name in this cluster (%d of them); the node check is skipped" % missing)
+if skipped:
+    print("        RECORD: %d verified request(s) carried NO node name, so the node check was skipped for them" % skipped)
 else:
-    print("        RECORD: TokenReview answers carried the node name (the 403 for the other node proves it)")
+    print("        RECORD: every verified request carried a node name (node_check_skipped_total did not move), so the node check ran")
+if missing:
+    print("        NOTE: %d TokenReview answer(s) had no node name; the test's account-of-another-service token is not bound to a Pod," % missing)
+    print("        and it is refused (403) on its account before the node is looked at. Pod-bound Agent tokens are what ADR-008 V3 is about.")
 PY
 	summary
 }
@@ -546,7 +555,9 @@ dashboard() {
 	fi
 
 	head2 "5 second refresh (ADR-009 V3) — needs a browser"
-	if hub_get /app.js | grep -Eq '(^|[^0-9])5000([^0-9]|$)'; then
+	# Read the file first: `curl | grep -q` makes curl fail on the closed pipe
+	# and pipefail then reports a miss that is not one.
+	if hub_get /app.js >"$WORK/app.js" 2>/dev/null && grep -Eq '(^|[^0-9])5000([^0-9]|$)' "$WORK/app.js"; then
 		ok "app.js carries a 5000 ms refresh interval"
 	else
 		bad "app.js has no 5000 ms interval"
@@ -588,6 +599,88 @@ PY
 	printf 'ADR-002 Verification V2 and the TASK-006 Evidence.\n'
 }
 
+# A short-lived Pod that sleeps, so a probe can be exec'd into it once the
+# NetworkPolicy has had time to learn about it. $1 name, $2 namespace,
+# $3 label lines (already indented by 4).
+sleeper_pod() {
+	cat <<YAML
+apiVersion: v1
+kind: Pod
+metadata:
+  name: $1
+  namespace: $2
+  labels:
+$3
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: probe
+      image: $PROBE_IMAGE
+      command: ["sh", "-c", "sleep 300"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {memory: 32Mi}
+YAML
+}
+
+# probe_port POD NAMESPACE IP PORT -> REACHED or BLOCKED
+probe_port() {
+	if kube -n "$2" exec "$1" -- sh -c "timeout 5 nc -w 3 $3 $4 </dev/null >/dev/null 2>&1" >/dev/null 2>&1; then
+		echo REACHED
+	else
+		echo BLOCKED
+	fi
+}
+
+# ADR-008 V4 again, for the allowed source. scripts/verify.sh probes from a Pod
+# that starts probing the moment it starts; the NetworkPolicy controller needs a
+# few seconds to learn a new Pod's labels, so that first probe can be refused
+# for a source the policy allows (seen 2026-11-22). Here the Pod is already
+# running and is probed twice, at once and after a wait, so the difference is on
+# record.
+netpol() {
+	need_tools
+	# Globals, not locals: the EXIT trap runs after this function has returned,
+	# when a local is gone (and `set -u` turns that into an error).
+	local allow=$NETPOL_ALLOW deny=$NETPOL_DENY deny_ns=$NETPOL_DENY_NS
+	trap 'kube -n "$NS" delete pod "$NETPOL_ALLOW" --ignore-not-found --now >/dev/null 2>&1; kube -n "$NETPOL_DENY_NS" delete pod "$NETPOL_DENY" --ignore-not-found --now >/dev/null 2>&1' EXIT
+	head2 "NetworkPolicy allow/deny pair on the collection port (ADR-008 V4)"
+	kube -n "$NS" delete pod "$allow" --ignore-not-found --now >/dev/null 2>&1
+	kube -n "$deny_ns" delete pod "$deny" --ignore-not-found --now >/dev/null 2>&1
+	sleeper_pod "$allow" "$NS" '    observer.k3s/hub-client: "true"' | kube apply -f - >/dev/null || die "cannot create the allowed-source Pod"
+	sleeper_pod "$deny" "$deny_ns" '    observer.k3s/probe: netpol' | kube apply -f - >/dev/null || die "cannot create the denied-source Pod"
+	kube -n "$NS" wait --for=condition=Ready "pod/$allow" --timeout=90s >/dev/null || die "the allowed-source Pod did not become Ready"
+	kube -n "$deny_ns" wait --for=condition=Ready "pod/$deny" --timeout=90s >/dev/null || die "the denied-source Pod did not become Ready"
+
+	local ip=10.43.0.50 qip first later
+	qip=$(kube -n "$NS" get service observer-hub-query -o jsonpath='{.spec.clusterIP}')
+	first=$(probe_port "$allow" "$NS" "$ip" 8080)
+	note "allowed source, ingest 8080, right after Ready: $first"
+	sleep 15
+	later=$(probe_port "$allow" "$NS" "$ip" 8080)
+	note "allowed source, ingest 8080, 15 s later: $later"
+	[ "$later" = REACHED ] && ok "allowed source (hub-client label, $NS) reaches the collection port" || bad "allowed source cannot reach the collection port after 15 s"
+	[ "$(probe_port "$allow" "$NS" "$qip" 8090)" = REACHED ] && ok "allowed source reaches the query port" || bad "allowed source cannot reach the query port"
+	[ "$(probe_port "$deny" "$deny_ns" "$ip" 8080)" = BLOCKED ] && ok "denied source ($deny_ns) is blocked on the collection port" || bad "denied source reaches the collection port"
+	[ "$(probe_port "$deny" "$deny_ns" "$qip" 8090)" = REACHED ] && ok "denied source reaches the query port (no source restriction there)" || bad "denied source cannot reach the query port"
+	if [ "$first" = BLOCKED ] && [ "$later" = REACHED ]; then
+		note "RECORD: the allowed source was refused right after the Pod started and allowed 15 s later: a policy-sync delay, not a rule problem."
+	fi
+	summary
+}
+
 hub_restart() {
 	need_tools
 	load_token
@@ -612,7 +705,7 @@ Now delete the Hub Pod yourself (this changes the cluster, so it is not run here
 
     $KUBECTL_BIN -n $NS delete pod -l app.kubernetes.io/component=hub
 
-Then, right away:
+Then, within a few seconds (the sooner, the more of the reconnect it sees):
 
     scripts/task-012-check.sh hub-restart after
 TXT
@@ -678,6 +771,12 @@ print("        auth: unauthenticated=%s forbidden=%s auth_unavailable(503)=%s" %
     c.get("unauthenticated_total"), c.get("forbidden_total"), c.get("auth_unavailable_total")))
 print("        tokenreview first_success_at=%s review_total=%s cache_entries=%s" % (
     a.get("first_success_at"), (a.get("counters") or {}).get("review_total"), a.get("cache_entries")))
+from datetime import datetime
+def t(x):
+    return datetime.fromisoformat(x.replace("Z", "+00:00")[:26] + "+00:00") if x else None
+st, fs = t(d.get("started_at")), t(a.get("first_success_at"))
+if st and fs:
+    print("        first TokenReview success %.1f s after the new Hub started (ADR-008 V7: time to the first accepted batch)" % (fs - st).total_seconds())
 for h in sorted(d.get("heartbeats") or [], key=lambda x: x["agent_id"]):
     print("        heartbeat %-10s last_seq=%-6s recv_time=%s" % (h["agent_id"], h["last_seq"], h["recv_time"]))
 print()
@@ -696,7 +795,7 @@ PY
 }
 
 usage() {
-	sed -n '2,24p' "$0"
+	sed -n '2,25p' "$0"
 	exit "${1:-0}"
 }
 
@@ -704,6 +803,7 @@ case ${1:-} in
 transfer) transfer ;;
 preflight) preflight ;;
 metrics) metrics ;;
+netpol) netpol ;;
 targets) targets ;;
 tokens) tokens ;;
 dashboard) dashboard ;;

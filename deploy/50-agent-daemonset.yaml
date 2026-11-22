@@ -66,9 +66,8 @@ spec:
             # Fixed Service clusterIP, no DNS (ADR-005 D1).
             - name: OBSERVER_HUB_URL
               value: http://10.43.0.50:8080
-            # Contract offered to TASK-012 (see deploy/README.md): the token
-            # file is re-read per request because kubelet rotates it
-            # (ADR-008 D5).
+            # Read by the TASK-012 Agent: the token file is re-read per request
+            # because kubelet rotates it (ADR-008 D5).
             - name: OBSERVER_HUB_TOKEN_FILE
               value: /var/run/secrets/observer/hub-token/token
           resources:
