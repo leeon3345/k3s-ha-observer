@@ -1,6 +1,6 @@
 # TASK-012: 통합 — Agent·Hub `main` 연결, 리스너 분리, 인증 켜기, 배포 이미지
 
-- Status: DRAFT
+- Status: APPROVED (2026-11-22, Human)
 - Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1·D2·D3 (Accepted), [ADR-002](../../decisions/ADR-002-probe-strategy.md) D4·D5 (Accepted), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D1·D4·U1 (Accepted), [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D4·D5 (Accepted), [ADR-009](../../decisions/ADR-009-dashboard.md) D3·D5 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) D3~D5 (Accepted)
 - Date: 2026-11-22
 - Branch: `task/012-integration`
