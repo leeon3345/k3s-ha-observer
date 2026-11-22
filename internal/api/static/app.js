@@ -12,6 +12,7 @@
   var FRESH_MS = 8000;         // how long a new incident stays highlighted
   var SINCE_INCIDENTS = '1h';  // closed incidents listed besides the open ones
   var WINDOW = '15m';          // chart window, ADR-007
+  var STALE_MS = 20000;        // a series silent this long is shown as stale
 
   var params = new URLSearchParams(location.search);
   // Opened from a file (the design mock-up, ADR-009 V2) there is no Hub, so the
@@ -274,6 +275,8 @@
           h('div', { class: 'node-name' }, h('span', { class: 'ellip', text: n.name })),
           h('div', { class: 'node-sub' }, badge(n.state),
             h('span', { class: 'num', text: n.last_heartbeat_at ? 'HB ' + ago(n.last_heartbeat_at) : 'HB 없음' }),
+            n.state !== 'healthy' && n.cpu_pct == null && n.mem_pct == null && n.disk_pct == null
+              ? h('span', { class: 'nodata-note', text: '측정값 없음' }) : null,
             n.clock_warning ? h('span', { class: 'clockwarn', text: '시계 경고' }) : null)),
         meter('CPU', n.cpu_pct), meter('메모리', n.mem_pct), meter('디스크', n.disk_pct));
       el.append(card);
@@ -301,8 +304,9 @@
         'aria-pressed': S.selSvc === s.name ? 'true' : 'false',
         onclick: function () { S.selSvc = s.name; S.pickedSvc = true; renderServices(); loadCharts(); }
       },
-        h('div', { class: 'svc-top' }, h('span', { class: 'svc-name ellip', text: s.name }), badge(s.state)),
-        h('div', { class: 'svc-cause ellip', title: causeText(s.cause), text: s.cause ? causeText(s.cause) : (bad ? '' : '정상') }),
+        h('div', { class: 'svc-name ellip', title: s.name, text: s.name }),
+        h('div', { class: 'svc-state' }, badge(s.state),
+          s.cause ? h('span', { class: 'svc-cause ellip', title: causeText(s.cause), text: causeText(s.cause) }) : null),
         h('div', { class: 'svc-kv' },
           h('div', null, h('span', { text: '응답' }), h('span', { class: 'v' + (bad && s.response_ms == null ? ' bad' : '') }, val(s.response_ms, 'ms', 0))),
           h('div', null, h('span', { text: '오류 1m' }), h('span', { class: 'v' + (s.error_rate_1m_pct > 0 && bad ? ' bad' : '') }, val(s.error_rate_1m_pct, '%', 1)))),
@@ -332,10 +336,11 @@
   function incRow(inc, child, onOpen) {
     var x = st(inc.severity);
     var isFresh = (S.fresh.get(inc.id) || 0) > Date.now();
+    var openedMs = ms(inc.opened_at);
     var endMs = inc.open ? Date.now() : ms(inc.closed_at);
-    var when = tHMS(ms(inc.opened_at));
-    var state = inc.open ? '지속 ' + dur(Date.now() - ms(inc.opened_at))
-      : (isNaN(endMs) ? '종료' : '복구 ' + tHMS(endMs));
+    var when = tHMS(openedMs);
+    var last = isNaN(endMs) ? '–' : dur(endMs - openedMs);
+    var recovered = inc.open ? '' : (inc.recovered_at ? tHMS(ms(inc.recovered_at)) : (inc.closed_at ? tHMS(ms(inc.closed_at)) : '–'));
     var row = h('button', {
       type: 'button', 'data-id': inc.id,
       class: 'inc-row ' + (child ? 'child ' : '') + (inc.open ? '' : 'closed ') + (isFresh ? 'fresh' : ''),
@@ -346,7 +351,8 @@
       h('span', { class: 'tgt ellip' }, inc.target, h('small', { text: kindText(inc.kind) })),
       h('span', { class: 'ellip', text: causeText(inc.class) }),
       h('span', { class: 'when num', text: when }),
-      h('span', { class: 'dur num', text: state }),
+      h('span', { class: 'dur num', text: last }),
+      h('span', { class: 'rec num', text: inc.open ? '진행 중' : recovered }),
       h('span', { class: 'why ellip', text: whyText(inc) }),
       h('span', { class: 'go', 'aria-hidden': 'true', text: '›' }));
     row.setAttribute('aria-label', x.t + ' ' + inc.target + ' ' + kindText(inc.kind));
@@ -394,13 +400,22 @@
     }
     body.append(h('div', { class: 'inc-head' },
       h('span', { text: '심각도' }), h('span', { text: '대상' }), h('span', { text: '원인 분류' }),
-      h('span', { text: '시작' }), h('span', { text: '상태' }), h('span', { text: '판정 근거' }), h('span')));
+      h('span', { text: '시작' }), h('span', { text: '지속' }), h('span', { text: '복구' }), h('span', { text: '판정 근거' }), h('span')));
     // Closed incidents alone would read as if something were still wrong.
     if (!open) body.append(h('div', { class: 'inc-ok', text: '✓ 열린 장애 없음' }));
-    var rows = groupIncidents(S.incidents).map(function (r) {
-      return incRow(r.inc, r.child, openIncident);
+    var grouped = groupIncidents(S.incidents);
+    var rows = [], sep = null, sepRow = -1;
+    grouped.forEach(function (r) {
+      // Open incidents lead; recently closed ones start under a divider.
+      if (!r.inc.open && !sep && open) {
+        sep = h('div', { class: 'inc-sep', text: '최근 종료 · 복구된 장애' });
+        body.append(sep);
+        sepRow = rows.length;
+      }
+      var row = incRow(r.inc, r.child, openIncident);
+      rows.push(row);
+      body.append(row);
     });
-    rows.forEach(function (r) { body.append(r); });
     el.append(body);
 
     // Show as many rows as the panel holds. The rest are one click away, so
@@ -416,6 +431,7 @@
         if (b > room) { rows[i].hidden = true; hidden++; }
       });
     }
+    if (sep && rows[sepRow].hidden) sep.hidden = true;
     if (hidden) {
       body.append(h('div', { class: 'inc-more' },
         h('button', { type: 'button', onclick: openAllIncidents, text: '외 ' + hidden + '건 더 보기 ›' })));
@@ -586,11 +602,24 @@
     var prev = S.charts[id];
     clear(el);
     var legend = h('div', { class: 'legend' });
+    var genMs = resp ? (ms(resp.generated_at) || Date.now()) : Date.now();
+    var silentFor = 0;
     legendKeys.forEach(function (k) {
       var m = SERIES_META[k];
-      legend.append(h('span', null, h('i', { style: null, class: 'sw-' + k }), m.label));
+      var sw = h('i');
+      sw.style.background = m.color;
+      var found = resp && resp.series ? resp.series.filter(function (x) { return x.name === k && x.points && x.points.length; })[0] : null;
+      var item = h('span', null, sw, m.label);
+      if (found) {
+        var lastPt = found.points[found.points.length - 1];
+        item.append(' ', h('b', { class: 'num' }, fix(lastPt[1], found.unit === '%' ? 1 : 0), h('small', { text: found.unit })));
+        silentFor = Math.max(silentFor, genMs - lastPt[0]);
+      }
+      legend.append(item);
     });
-    legend.querySelectorAll('i').forEach(function (i, idx) { i.style.background = SERIES_META[legendKeys[idx]].color; });
+    // A series that stopped reporting is labelled as such, once: its last
+    // value must not read as the current one.
+    if (silentFor > STALE_MS) legend.append(h('span', { class: 'stale-note', text: '수집 중단 ' + dur(silentFor) }));
     el.append(h('div', { class: 'panel-h' },
       h('h2', { text: title }), h('span', { class: 'meta', text: targetLabel }),
       resp && resp.clock_warning ? h('span', { class: 'meta clockwarn', text: '시계 경고: x축이 어긋날 수 있음' }) : null,
@@ -664,6 +693,24 @@
         svg.append(sv('text', { class: 'thr-label ' + lv, x: m.l + 5, y: Y(th.value) - 4 }, th.label));
       });
     });
+    // Stale stretches: where a series has no samples, inside the window or up
+    // to now, the chart is shaded and says so instead of drawing a flat line.
+    var staleDrawn = {};
+    series.forEach(function (s) {
+      var rs = runs(s.points);
+      var spans = [];
+      for (var k = 1; k < rs.length; k++) spans.push([rs[k - 1][rs[k - 1].length - 1][0], rs[k][0][0]]);
+      var lastT = rs[rs.length - 1][rs[rs.length - 1].length - 1][0];
+      if (x1 - lastT > STALE_MS) spans.push([lastT, x1]);
+      spans.forEach(function (sp) {
+        var key = sp[0] + ':' + sp[1];
+        if (staleDrawn[key]) return;
+        staleDrawn[key] = true;
+        var xa = X(Math.max(sp[0], x0)), xb = X(sp[1]);
+        svg.append(sv('rect', { class: 'stale', x: xa, y: m.t, width: Math.max(0, xb - xa), height: ih }));
+        if (xb - xa > 70) svg.append(sv('text', { class: 'stale-label', x: (xa + xb) / 2, y: m.t + 14, 'text-anchor': 'middle' }, '수집 중단'));
+      });
+    });
     series.forEach(function (s, idx) {
       var meta = SERIES_META[s.name] || { cls: 's-cpu' };
       runs(s.points).forEach(function (run) {
@@ -672,6 +719,17 @@
           svg.append(sv('path', { class: 's-area', d: d + 'L' + X(run[run.length - 1][0]).toFixed(1) + ' ' + (m.t + ih) + 'L' + X(run[0][0]).toFixed(1) + ' ' + (m.t + ih) + 'Z' }));
         }
         svg.append(sv('path', { class: 's-line ' + meta.cls, d: d }));
+        // Stretches at or above a configured threshold are redrawn in that
+        // threshold's colour, the higher threshold on top. Only thresholds the
+        // Hub sent are used; none are invented here.
+        (s.thresholds || []).slice().sort(function (a, b) { return a.value - b.value; }).forEach(function (th) {
+          var lv = th.level === 'down' ? 'down' : 'warn';
+          for (var q = 1; q < run.length; q++) {
+            if (run[q - 1][1] >= th.value || run[q][1] >= th.value) {
+              svg.append(sv('path', { class: 'over ' + lv, d: 'M' + X(run[q - 1][0]).toFixed(1) + ' ' + Y(run[q - 1][1]).toFixed(1) + 'L' + X(run[q][0]).toFixed(1) + ' ' + Y(run[q][1]).toFixed(1) }));
+            }
+          }
+        });
         if (run.length === 1) svg.append(sv('circle', { class: 'hover-dot ' + meta.cls, cx: X(run[0][0]), cy: Y(run[0][1]), r: 2.5 }));
       });
     });
