@@ -1,6 +1,6 @@
 # TASK-010: Dashboard — 조회 API, 읽기 전용 토큰, 직접 그린 SVG 화면
 
-- Status: APPROVED (2026-11-21, Human)
+- Status: DONE (2026-11-22, Human)
 - Related ADR: [ADR-009](../../decisions/ADR-009-dashboard.md) D1~D8 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D4 (Accepted), [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/010-dashboard`
@@ -68,3 +68,26 @@ ADR-009의 기본 한 화면과 조회 API를 만든다. 라이브러리 없이 
 | 토폴로지 L1~L3: 방향성 Edge, Edge별 RTT·Timeout·실패 표시, 실제 통신 기반 자동 발견·동적 갱신, 검색·필터·경로 강조 | conntrack 수집, wire 변경(별도 PR), 경계 테스트 행 추가가 필요하다(ADR-011, ADR-009 D6) | TASK-014 (문서 초안 작성 필요) |
 
 이 Task가 남긴 연결점: `/api/v1/topology`와 `Topology`·`TopologyEdge` 응답 타입(`source`는 `observed`/`probe`), 화면의 토폴로지 탭 자리.
+
+## Evidence
+
+구현 PR: [#62](https://github.com/leeon3345/k3s-ha-observer/pull/62) (머지 `ce8b97a`). head 커밋 `e3e7b10`의 CI check run `verify`는 `success`였다.
+
+### AC별 판정
+
+| AC | 판정 | 근거 (`internal/api`) |
+|---|---|---|
+| AC1 | 사람 결정으로 갈음 | 2026-11-22 사람이 시안을 본 뒤 수정 1건(목업 화면에 "목업 데이터" 띠)을 요청했고 그 수정(`e3e7b10`)을 반영한 뒤 머지·DONE을 지시했다. 별도 승인 문구는 없으며 이 결정을 AC1의 사람 확인으로 본다 |
+| AC2 | AI 환경 충족, 사람 스크린샷 없음 | 헤드리스 Chrome 캡처와 DOM 측정으로 정상·장애 목업의 1440×900·1920×1080 스크롤 0을 확인했다. 사람 Mac 스크린샷(`Claude outputs/task-010-screenshots.sh`)은 이 Task에 첨부되지 않았고, 보고서용 스크린샷은 실제 데이터 연결(TASK-012) 뒤 다시 찍는다 |
+| AC3 | 충족 | `TestTokenRequired`(없음·틀림 401, 맞음 200), `TestLoginCookie`(HMAC 값, HttpOnly, SameSite=Strict, Secure 없음), `TestCookieSurvivesHubRecreation`, `TestFailClosed`(파일 없음·빈 파일·16자 미만 등), `TestTokenFileReload`, `TestNoTokenInLogsOrResponses`, `TestTokenNotAcceptedInURL`, `TestFailureLogIsRateLimited` |
+| AC4 | 충족 | `TestNoExternalReferences`, `TestHTMLUsesOnlyThisOrigin`, `TestStaticFileSet`, `TestScriptsDoNotBuildMarkup`, 응답 헤더 CSP `TestResponseHeaders` |
+| AC5 | 충족 | 응답 스키마 `TestSummary`·`TestNodesAndServices`·`TestIncidents`·`TestMetrics`·`TestTopology`·`TestExport*`, 목업↔타입 `TestMockMatchesAPITypes`, 목업 띠 `TestMockBar`, PR #62 CI `verify` success |
+
+경계 테스트(`internal/archtest`)는 수정하지 않았고 `internal/api`는 `internal/wire`만 허용된 채 통과했다. `cmd/*`·wire·`go.mod`는 바꾸지 않았다.
+
+### 남는 일 (2026-11-22, Human)
+
+- 실제 Hub·저장소·엔진 연결, 리스너 분리, `/diag` 토큰 연결은 TASK-012다. ADR-009 V3~V8(자동 갱신 실측, E5-H 화면, 토큰 curl, 번들, 토폴로지, 실패 Edge)은 그 뒤 사람 검증이다.
+- 이 Task에서 범위 밖이라 넘긴 개선(노드 Network I/O·마지막 메트릭 수신 시각, p95·오류율·Timeout 시계열, 차트의 장애 시작 시점, Collector·Agent 상태 개수)은 위 "다음 Task로 넘기는 개선" 표대로 TASK-012가 데이터와 함께 맡는다. 토폴로지 L1~L3는 TASK-014다.
+- 기본값으로 정한 것: 쿠키는 세션 쿠키(Max-Age 없음), 토큰은 16자 미만이면 거부(스크립트가 만드는 64자 hex는 통과).
+- 목업(`mock.js`·`mock-data.js`)은 배포된 Hub에서도 `?mock=…`로 열린다. 구분은 화면 최상단 "목업 데이터" 띠이며, 보고서용 스크린샷에는 이 띠가 없는 실제 데이터 화면만 쓴다.
