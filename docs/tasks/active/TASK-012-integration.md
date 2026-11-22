@@ -160,7 +160,7 @@ Status는 `APPROVED`(2026-11-22, Human) 그대로다. `DONE`은 사람이 정한
 
 ### 제한사항·남는 일
 
-- **이미지 digest 교체**: `deploy/40`·`50`은 아직 TASK-001 이미지다. 사람이 `scripts/build-push.sh`로 빌드·push한 뒤 알려 주는 index digest로 같은 브랜치에 별도 커밋을 더한다.
+- **이미지**: 사람이 Mac에서 `scripts/build-push.sh`로 커밋 `f7f4612487ed0d0a2b1f3af00a150c7f8d0ab930`을 빌드·push했고(2026-11-22), index digest `sha256:e31b6042024a0503275174b0bf02e091e422a42fd25ff49c08605b4702c2c9a1`로 `deploy/40`·`50`의 `image:`를 바꿨다. 이 커밋 뒤의 변경은 문서와 `deploy/` digest뿐이라 바이너리는 구현 커밋 `0062a27`과 같다. `deploy/40` 머리 주석은 아직 "TASK-001 이미지"라고 적혀 있다(범위가 "digest만"이라 손대지 않았다. 고칠지는 사람이 정한다).
 - Hub 재시작 직후 K8s 첫 LIST가 끝나기 전에 온 배치의 응답은 빈 대상 목록(`[]`)을 싣는다. 응답 계약상 "아직 모름"을 나타낼 방법이 없다(wire 변경은 별도 PR). 첫 LIST는 시작 즉시 하므로 보통 수 초 안이고 재시작 유예(15초)가 그동안의 판정을 보류한다.
 - `Node.clock_warning`·`Observer.clock_warnings`는 채우지 않는다. 엔진이 시계 차이를 내보내지 않는다.
 - 노드 Incident가 두 번째 수신으로 한 번에 닫히면 `recovered_at`을 닫힌 시각으로 둔다(이전 상태에 회복 시각이 아직 없다). 서비스 Incident는 엔진이 기록한 회복 시각을 쓴다.
