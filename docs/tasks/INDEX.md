@@ -16,11 +16,12 @@
 | TASK-009 | 탐지 엔진 — Heartbeat·노드, 서비스·자원 판정, Incident | DONE (2026-11-22, Human) | ADR-005, ADR-006, ADR-007 | [completed/TASK-009-detection-engine.md](completed/TASK-009-detection-engine.md) |
 | TASK-010 | Dashboard — 조회 API, 읽기 전용 토큰, 직접 그린 SVG 화면 | DONE (2026-11-22, Human) | ADR-009, ADR-007, ADR-001 | [completed/TASK-010-dashboard.md](completed/TASK-010-dashboard.md) |
 | TASK-011 | 배포 매니페스트와 적용·검증 스크립트 | DONE (2026-11-21, Human) | ADR-008, ADR-001, ADR-005, ADR-009, ADR-010 | [completed/TASK-011-deploy-manifests.md](completed/TASK-011-deploy-manifests.md) |
-| TASK-012 | 통합 — `main` 연결, 리스너 분리(헬스 무인증·`/diag` 토큰), Incident·K4 DB 저장·재시작 복구. **Agent의 `MaxBodyBytes`는 Hub와 같은 `OBSERVER_MAX_BODY_BYTES`에서 읽는다**(어긋나면 Agent는 줄여 보냈다고 보는데 Hub가 `413`으로 버린다). **`cmd/hub/main.go`의 `AuthDisabled`를 끄고 `auth.Verifier`·K8s 캐시·`targets.Build`를 Collector에 연결한다**(TASK-008이 `AuthDisabled: true`로 두었다. 빠뜨리면 E1~E5가 인증 없는 Hub로 돌아 ADR-008 D5를 어긴다). 메트릭 DB 저장은 3단계 (예약, 문서 미작성) | — | ADR-001, ADR-007 | — |
-| TASK-013 | E1~E5·E5-H 실험 절차서와 기록 스크립트 (예약, 문서 미작성) | — | ADR-005, ADR-006 | — |
+| TASK-012 | 통합 — Agent·Hub `main` 연결, 리스너 분리(헬스 무인증·`/diag` 토큰), 인증 켜기, 노드 Network I/O, 배포 이미지. **Agent의 `MaxBodyBytes`는 Hub와 같은 `OBSERVER_MAX_BODY_BYTES`에서 읽는다**(어긋나면 Agent는 줄여 보냈다고 보는데 Hub가 `413`으로 버린다). **`cmd/hub/main.go`의 `AuthDisabled`를 끄고 `auth.Verifier`·K8s 캐시·`targets.Build`를 Collector에 연결한다**(TASK-008이 `AuthDisabled: true`로 두었다. 빠뜨리면 E1~E5가 인증 없는 Hub로 돌아 ADR-008 D5를 어긴다). DB 저장·재시작 복구는 TASK-015로 뗐다(2026-11-22, Human) | DRAFT | ADR-001, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009, ADR-010 | [active/TASK-012-integration.md](active/TASK-012-integration.md) |
+| TASK-013 | E1~E5·E5-H 실험 절차서와 기록 스크립트 | DRAFT | ADR-005, ADR-006, ADR-007, ADR-011 | [active/TASK-013-experiment-procedures.md](active/TASK-013-experiment-procedures.md) |
 | TASK-014 | conntrack 수집기와 토폴로지 탭 (보너스, 예약, 문서 미작성) | — | ADR-011, ADR-009 | — |
+| TASK-015 | Incident·상태 전이·관측자 이벤트 DB 저장과 Hub 재시작 복구 (TASK-012에서 분할, 2026-11-22, Human). 메트릭 DB 저장은 3단계 | DRAFT | ADR-007, ADR-005, ADR-010 | [active/TASK-015-incident-persistence.md](active/TASK-015-incident-persistence.md) |
 
-## 묶음과 병렬 진행 (2026-11-20)
+## 묶음과 병렬 진행 (2026-11-20, 묶음 3·4는 2026-11-22 갱신)
 
 구현 순서는 [requirements-analysis.md](../architecture/requirements-analysis.md) §5.1을 따른다. 같은 묶음 안의 Task는 동시에 진행할 수 있다.
 
@@ -29,8 +30,8 @@
 | 0 | TASK-001 마무리(H1~H5), TASK-003 | 지금 |
 | 1 | TASK-004 | TASK-003 머지 |
 | 2 | TASK-002·005·006·007·008·009·010·011 | TASK-004 머지(011은 불필요) |
-| 3 | TASK-012, TASK-013 | 묶음 2의 코드 Task 머지(013은 문서라 묶음 2와 겹쳐도 됨) |
-| 4 | 실험 실행(사람), TASK-014 | TASK-012 머지 |
+| 3 | TASK-012, TASK-013, TASK-015 | 묶음 2의 코드 Task 머지. 013은 문서라 언제든. 015는 012와 겹쳐 시작하되 `internal/hub` 연결은 012 머지 뒤 |
+| 4 | 실험 E1~E5 실행(사람), TASK-014 | TASK-012 머지. E5-H는 TASK-015 머지 뒤 |
 
 ADR 의존: 009 ← ADR-005·006, 008(인증)·011·002(인증 헤더) ← ADR-008, 010 ← ADR-009, 014 ← ADR-011. **2026-11-20 모두 승인됨**(ADR-008 D8 보류, ADR-011 조건부).
 
