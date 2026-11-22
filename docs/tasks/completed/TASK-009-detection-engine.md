@@ -1,6 +1,6 @@
 # TASK-009: 탐지 엔진 — Heartbeat·노드 판정, 서비스·자원 판정, Incident
 
-- Status: APPROVED (2026-11-21, Human)
+- Status: DONE (2026-11-22, Human)
 - Related ADR: [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1~D6 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1~D8 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D5 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/009-detection-engine`
@@ -64,3 +64,24 @@ ADR-005·006의 규칙을 **순수 함수**로 구현한다: `Step(현재 상태
 ## Expected Evidence
 
 - 규칙 ↔ 테스트 대응표, 속성 테스트 로그, CI 링크, 변경 파일과 Diff
+
+## Evidence
+
+구현 PR: [#60](https://github.com/leeon3345/k3s-ha-observer/pull/60) (머지 `8ce2f46`). head 커밋 `620d89f`의 CI check run `verify`는 `success`였다.
+
+### AC별 판정
+
+| AC | 판정 | 근거 테스트 (`internal/engine`) |
+|---|---|---|
+| AC1 | 충족 | ADR-005: `TestHeartbeatPhaseTable`, `TestNodeClassificationTable`, `TestRecoveryNeedsTwoReceipts`, `TestGraceHoldsJudgment`, `TestUnverifiableGuard` · ADR-006 D2·D3: `TestAvailabilityTable`, `TestCauseTable`, `TestShortRestartRule` · D4·D4-1: `TestLatencyTable`, `TestLatencyHysteresis`, `TestErrorRateOpensTheWarnStep` · D5: `TestResourceTable`, `TestResourceHysteresis` · D6: `TestPromotionAndDemotion`, `TestOneIncidentPerKeyThroughALongOutage`, `TestRecurrenceIsMarked` |
+| AC2 | 충족 | (a) `TestPropertyDownNeedsTwoPoints` (b) `TestPropertyUnreachablePassesThroughSuspected` (c) `TestPropertyRecoveryNeedsTwoReceipts` (d) `TestPropertyOneOpenIncidentPerKey` (e) `TestPropertyDeterministic` |
+| AC3 | 충족 | `TestDetectionLatencyService`(연결 거부·timeout), `TestDetectionLatencyNode` |
+| AC4 | 충족 | `TestScenarioE2PodDeleteShortRestart`, `TestScenarioE3Latency`, `TestScenarioE4DependencyFailure`, `TestScenarioE5NodeStopped` (추가: `TestScenarioE1CPUOverload`) |
+| AC5 | 충족 | `internal/archtest` 경계 표의 `internal/engine` → `internal/wire`만 허용 |
+| AC6 | 충족 | PR #60 CI `verify` success |
+
+### 남는 일 (2026-11-22, Human)
+
+- 기준선은 설정 초기값(연결·헬스 10ms, 업무 호출 25ms)만 쓴다. 학습·DB 저장은 3단계다.
+- 업무 호출 지연 판정선 75ms가 ADR-002 V2 실측 p95 66ms에 가깝다([adr-006-review-log.md](../../architecture/adr-006-review-log.md) DR-13). E1~E5 실험(TASK-013)에서 정상 상태 지연 WARN이 뜨면 `BaselineBusiness`부터 조정한다.
+- 실제 탐지 지연·오탐은 Test Plan의 사람 검증(E1~E5)으로 확인한다.

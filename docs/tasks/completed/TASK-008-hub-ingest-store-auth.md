@@ -1,6 +1,6 @@
 # TASK-008: Hub 수신 확장 — 메모리 저장소, Heartbeat 표, Pod 토큰 인증
 
-- Status: APPROVED (2026-11-21, Human)
+- Status: DONE (2026-11-22, Human)
 - Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1·D3 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D1·D2·D3-1 (Accepted), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 (Accepted), [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D4·D5 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/008-hub-ingest-store-auth`
@@ -71,3 +71,25 @@ Hub가 v1 배치를 받아 1차 메모리 저장소(최근 15분)에 넣고, 엔
 ## Expected Evidence
 
 - 테스트·CI 링크, `/diag` 예시, 변경 파일과 Diff
+
+## Evidence
+
+구현 PR: [#59](https://github.com/leeon3345/k3s-ha-observer/pull/59) (머지 `50ee426`). head 커밋 `0105a3a`의 CI check run `verify`는 `success`였다.
+
+### AC별 판정
+
+| AC | 판정 | 근거 테스트 |
+|---|---|---|
+| AC1 | 충족 | `collector`: `TestConcurrentSameKeyAppliedOnce`(`-race`), `TestShuffledSeqAppliedOnce`, `TestDuplicateBatchStoredOnce`, `TestStaleSeqIsHistoryOnly`, `TestLateBatchIsHistoryOnly`, `TestStaleBootIsHistoryOnly` · `store`: `TestClaimConcurrentSameKey` |
+| AC2 | 충족 | `store`: `TestRetentionDropsOldSamples`, `TestSeriesLimitExcludesNewSeriesOnly` · `collector`: `TestRetentionThroughReceivePath`, `TestExcludedReachesTheResponse` |
+| AC3 | 충족 | `auth`: `TestVerifyAcceptsAgentToken`, `TestVerifyRefusesOtherAudience`, `TestVerifyFallsBackToCacheThenFails`, `TestVerifyAPIErrorIsUnavailable` · `collector`: `TestTokenRefusals`, `TestTokenReviewEndToEnd` |
+| AC4 | 충족 | `collector`: `TestUnavailableStateOnlyFromTokenReview` |
+| AC5 | 충족 | `auth`: `TestTokenNeverLeaves` · `collector`: `TestTokenIsNotInLogsOrDiag` |
+| AC6 | 충족 | PR #59 CI `verify` success |
+| AC7 | 충족 | `store`: `TestSameObservedAtStoredOnce` · `collector`: `TestSameSampleOnTwoBatchesStoredOnce` |
+| AC8 | 충족 | `collector`: `TestTargetsOnlyWhenVersionDiffers` |
+
+### 남는 일 (2026-11-22, Human)
+
+- `cmd/hub/main.go`는 `AuthDisabled: true`로 둔다(병렬 진행 규칙 3). Hub는 시작 로그 `WARN "pod token verification is disabled"`와 `/diag`의 `auth.enabled: false`로 이를 드러낸다. 인증을 켜고 검증기를 연결하는 일은 TASK-012 범위에 적었다(INDEX).
+- ADR-008 V3(토큰 4종)·V7(Hub 재배치 직후)은 Test Plan의 사람 검증이다. 실제 검증기가 연결된 Hub가 필요하므로 TASK-012 뒤에 한다.
