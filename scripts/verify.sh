@@ -17,11 +17,20 @@
 # default) and deletes them again. PROBE_IMAGE overrides the image; the
 # default is pulled anonymously from Docker Hub and is not digest-pinned
 # because it is a test tool, not part of the deployed system (ADR-010 D5).
+#
+# The probe Pods wait PROBE_SETTLE seconds (default 5) before they probe. The
+# ingest rule admits a source by its Pod label, and the NetworkPolicy
+# controller needs about a second to learn a new Pod's label; a probe that runs
+# at container start is refused in that window and reads as a failure for the
+# allowed source (measured 2026-11-22 with task-012-check.sh netpol-timing:
+# BLOCKED at t=0, REACHED from t=1). The query rule has no source condition and
+# does not wait. Set PROBE_SETTLE=0 to see the unsettled result.
 set -uo pipefail
 
 NS=observer-system
 FIXED_CLUSTER_IP=10.43.0.50
 PROBE_IMAGE=${PROBE_IMAGE:-busybox:1.37.0}
+PROBE_SETTLE=${PROBE_SETTLE:-5}
 PROBE_POD_ALLOW=observer-netpol-probe-allow
 PROBE_POD_DENY=observer-netpol-probe-deny
 DENY_NS=default
@@ -144,7 +153,7 @@ spec:
     - name: probe
       image: $PROBE_IMAGE
       command: ["sh", "-c"]
-      args: ['for spec in "CONTROL 10.43.0.1 443" "INGEST $FIXED_CLUSTER_IP 8080" "QUERY $4 8090"; do set -- \$spec; if timeout 5 nc -w 3 \$2 \$3 </dev/null >/dev/null 2>&1; then echo "\$1 REACHED"; else echo "\$1 BLOCKED"; fi; done']
+      args: ['sleep $PROBE_SETTLE; for spec in "CONTROL 10.43.0.1 443" "INGEST $FIXED_CLUSTER_IP 8080" "QUERY $4 8090"; do set -- \$spec; if timeout 5 nc -w 3 \$2 \$3 </dev/null >/dev/null 2>&1; then echo "\$1 REACHED"; else echo "\$1 BLOCKED"; fi; done']
       securityContext:
         allowPrivilegeEscalation: false
         readOnlyRootFilesystem: true

@@ -1,6 +1,6 @@
 # TASK-005: Agent 메트릭 수집 — kubelet Summary, `/proc`, 디스크
 
-- Status: APPROVED (2026-11-21, Human)
+- Status: DONE (2026-11-22, Human)
 - Related ADR: [ADR-003](../../decisions/ADR-003-metrics-collection-path.md) D1~D6 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) TLS 메모 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/005-agent-metrics`
@@ -66,7 +66,7 @@ ADR-003의 혼합 경로로 노드·Pod·컨테이너 지표를 모아 `[]wire.M
 
 ## Evidence
 
-Status는 `APPROVED` 그대로다. `DONE`은 사람이 정한다(결정 기록 참고).
+Status는 `APPROVED`(2026-11-21, Human)에서 `DONE`(2026-11-22, Human)으로 사람이 정했다. TASK-012가 Agent를 배선했고 AC5의 실클러스터 대조를 기록했다. ADR-003 V5의 허용 범위는 사람이 따로 정한다.
 
 ### AC5 — 실클러스터 대조 (사람 실행, 2026-11-22, master-1)
 
@@ -80,4 +80,4 @@ TASK-012가 Agent를 배선한 뒤 `scripts/task-012-check.sh metrics`로 같은
 - 서비스 값은 컨테이너 limit 대비 비율(서비스의 컨테이너 중 최댓값)로 양쪽 정의가 같다. 11개 서비스 모두 CPU 2.5%p, 메모리 0.7%p 이내였다.
 - 노드 메모리는 정의가 다르다(top은 allocatable 대비, Agent는 `(MemTotal−MemAvailable)/MemTotal`).
 - master-1 노드 CPU는 부호가 바뀌었다(top 24% 대 Agent 11.5%, 다음 측정에서 top 4% 대 Agent 8.9%). metrics-server의 평균 창과 Agent의 5초 읽기 시차로 보이나 원인은 확인하지 않았다.
-- AC5는 기록으로 충족한다. 허용 범위와 `DONE`은 사람이 정한다.
+- AC5는 기록으로 충족한다. 허용 범위는 사람이 정한다(ADR-003 V5).

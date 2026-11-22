@@ -1,6 +1,6 @@
 # TASK-012: 통합 — Agent·Hub `main` 연결, 리스너 분리, 인증 켜기, 배포 이미지
 
-- Status: APPROVED (2026-11-22, Human)
+- Status: DONE (2026-11-22, Human)
 - Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1·D2·D3 (Accepted), [ADR-002](../../decisions/ADR-002-probe-strategy.md) D4·D5 (Accepted), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D1·D4·U1 (Accepted), [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D4·D5 (Accepted), [ADR-009](../../decisions/ADR-009-dashboard.md) D3·D5 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) D3~D5 (Accepted)
 - Date: 2026-11-22
 - Branch: `task/012-integration`
@@ -107,11 +107,11 @@ DONE 조건은 AC1~AC7이다. 아래는 다른 Task·ADR이 이 Task 뒤로 미�
 
 ## Evidence
 
-Status는 `APPROVED`(2026-11-22, Human) 그대로다. `DONE`은 사람이 정한다.
+Status는 `APPROVED`(2026-11-22, Human)에서 `DONE`(2026-11-22, Human)으로 사람이 정했다. 사람은 아래 "남는 일"(V10 적용 결과, `verify.sh` V4 원인)을 남긴 채 DONE으로 정했다.
 
-- PR: (PR 생성 뒤 기입)
-- CI: (head 커밋의 check run 링크, PR 생성 뒤 기입)
-- 구현 커밋: 브랜치 `task/012-integration`
+- 구현 PR: [#65](https://github.com/leeon3345/k3s-ha-observer/pull/65), 머지 커밋 `a4aefc744305a81fa32ba18d7b9331cf83615fad`. head `264375a9f908163b0a7f7fd4e969d1bae1ee1b77`의 check run `verify` success — [CI](https://github.com/leeon3345/k3s-ha-observer/actions/runs/44978867816/job/137074743335) (AC6)
+- 후속 PR: [#66](https://github.com/leeon3345/k3s-ha-observer/pull/66)(검증 스크립트 수정, 머지 `c37d038e0f0907c0e505575c087c33fbda485562`, head `18c4825406cbc9f1f04d6c2fe2f609733813734b` `verify` success — [CI](https://github.com/leeon3345/k3s-ha-observer/actions/runs/44982751497/job/137086635051)), [#67](https://github.com/leeon3345/k3s-ha-observer/pull/67)(검증 결과를 ADR·Task에 옮김, 머지 `5956ef36c5f2d1014fcec0d6047f14146b85d8de`, head `69392008e2b0c3551f393031134b79c630ccfdcb` `verify` success — [CI](https://github.com/leeon3345/k3s-ha-observer/actions/runs/44988946442/job/137105570424))
+- 이미지: 커밋 `f7f4612487ed0d0a2b1f3af00a150c7f8d0ab930`, index digest `sha256:e31b6042024a0503275174b0bf02e091e422a42fd25ff49c08605b4702c2c9a1`
 
 ### 로컬 실행 (go1.27.4, darwin/arm64)
 
@@ -135,8 +135,8 @@ Status는 `APPROVED`(2026-11-22, Human) 그대로다. `DONE`은 사람이 정한
 | AC3 | 충족 | `TestAC3_ListenersAreSplit`: 수집 포트는 `/`·`/api/v1/*`·`/diag`·`/login` 404(대시보드 토큰이 있어도), `/healthz`·`/readyz` 200. 조회 포트 `/healthz`·`/readyz` 토큰 없이 200, `/diag`·`/`·`/api/v1/*` 토큰 없음·틀린 토큰 401, 맞는 토큰 200. `TestDashboardTokenIsNeverEchoed`: 토큰이 `/diag`·로그에 없음 |
 | AC4 | 충족 | `TestAC4_StalledEngineDoesNotSlowTheReceivePath`: 엔진을 멈추는 두 방법(틱이 다시 오지 않는 루프, `OnEvents`에 갇힌 루프)에서 60건 전송이 모두 200, 가장 느린 요청 1초 미만, 큐 길이가 상한(4) 이내, 버림 카운터 증가, `/diag`에 `dropped_total` 표시. `TestFeedNeverBlocksAndCountsWhatItDrops`(8 goroutine × 2000건, `-race`). `collector` `TestOnBatchSeesEveryAcceptedResult`·`TestOnBatchRunsOutsideTheLock` |
 | AC5 | 충족 | `internal/config` `TestAgentTask012Defaults`·`TestAgentMaxBodyBytesComesFromTheHubVariable`(Agent `MaxBodyBytes`가 `OBSERVER_MAX_BODY_BYTES`에서 옴)·`TestAgentTask012Overrides`·`TestAgentTask012Invalid`·`TestHubTask012Defaults`·`TestHubTask012Overrides`·`TestHubTask012Invalid`. `cmd/agent` `TestAgentRunRejectsBadConfig`(host ip·버퍼·본문 상한) |
-| AC6 | CI 대기 | `internal/archtest`에 `internal/hub` 행을 더했고 로컬 `go test ./internal/archtest` 통과. CI 링크는 PR 생성 뒤 |
-| AC7 | 사람 단계, 결과는 아래 "사람 검증 결과" | Agent 3/3·Hub 1/1 Ready와 `verify.sh` V6은 통과했다. V4는 `verify.sh`에서 허용 출발지의 수집 포트가 BLOCKED로 FAIL이었고, 같은 판정을 `task-012-check.sh netpol`로 다시 재서 통과했다. 인정 여부는 사람이 정한다 |
+| AC6 | 충족 | `internal/archtest`에 `internal/hub` 행을 더했고 PR #65 head의 CI `verify` success(위 링크) |
+| AC7 | 충족 | Agent 3/3·Hub 1/1 Ready, 고친 `verify.sh`가 PASS 22, FAIL 0, SKIP 0(V4 허용·차단 쌍과 V6, V10 포함, 2026-11-22 사람 실행). 고치기 전 `verify.sh`는 V4의 허용 출발지가 FAIL이었고 원인(NetworkPolicy가 새 Pod의 라벨을 아는 데 걸리는 약 1초)을 `netpol-timing`으로 확인해 `verify.sh`를 고쳤다 |
 
 ### 테스트가 실제로 잡는지 (뮤테이션 확인)
 
@@ -211,5 +211,7 @@ Status는 `APPROVED`(2026-11-22, Human) 그대로다. `DONE`은 사람이 정한
 
 - **V4 허용 출발지 FAIL의 원인**: `verify.sh`의 프로브 Pod는 컨테이너 시작 순간에 `nc`를 실행한다. NetworkPolicy가 새 Pod의 라벨을 알기 전의 거절이라는 가설은 `netpol`의 Ready 직후 첫 확인이 REACHED여서 확인되지 않았다. 규칙은 허용·차단 양쪽이 맞게 동작한다(`netpol`, `tokens`, 실제 Agent 연결). `verify.sh`를 고치거나 다시 돌릴지는 사람이 정한다(`scripts/verify.sh`는 이 Task 범위 밖). V10 적용 뒤 `verify.sh`를 한 번 더 돌리면 V4가 다시 나오는지 볼 수 있다.
 - **응답 시간 차트의 "p95" 라벨**: 차트 시리즈는 Agent들의 헬스 결과 원값을 시간순으로 합친 선이고 헤더 숫자는 그 마지막 점이다. 서비스 카드의 값은 15초 창의 p95라 서로 다르다(예: 카드 34ms, 헤더 3ms). 화면 문구는 TASK-010 범위이므로 이 Task에서는 고치지 않았다. 후속 작업 후보.
-- **다른 문서 반영**: TASK-005 AC5, TASK-006, TASK-007 AC4, ADR-001~004·008·009의 Verification·Evidence 칸에 위 결과를 옮기는 일은 아직 하지 않았다.
+- **다른 문서 반영**: 했다(PR #67). TASK-005 AC5, TASK-007 AC4, TASK-002·006, ADR-001~004·008·009에 옮겼다. ADR-008 V10은 적용 전이라 ⏳로 남아 있다.
+- **`default` PSA 적용(V10)**: 적용·확인했다(2026-11-22). `--remove`로 한 번 뗐다가 `--apply`를 다시 실행해 현재 `default`에 PSA `baseline`이 적용되어 있고, 고친 `verify.sh`의 V10이 PASS(hostNetwork Pod이 `baseline:latest`로 거부)다. 적용하면 `kubectl debug node/…`는 `default`에서 거부되므로 `-n observer-net`으로 실행한다(`observer-net`은 TASK-014가 만든다).
+- **`verify.sh` V4**: 원인을 확인하고 고쳤고(2026-11-22) 재실행이 통과했다(PASS 22, FAIL 0, SKIP 0). 원인은 허용 라벨 Pod의 컨테이너가 뜬 직후 `t=0`에 수집 포트 BLOCKED, `t=1`부터 REACHED인 NetworkPolicy의 라벨 인식 지연이고, `verify.sh`가 Pod 시작 즉시 확인한 것이었다. 규칙은 올바르다. 수정은 프로브 Pod가 `PROBE_SETTLE`초(기본 5) 기다린 뒤 확인하는 것이다.
 - 스크립트의 `netpol` 정리 trap 결함(`allow: unbound variable`, 수정함)으로 테스트 Pod `observer-task012-netpol-allow`(observer-system)와 `observer-task012-netpol-deny`(default)가 남았을 수 있다. 사람이 지운다.

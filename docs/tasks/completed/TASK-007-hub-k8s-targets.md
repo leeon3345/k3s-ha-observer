@@ -1,6 +1,6 @@
 # TASK-007: Hub K8s 조회와 Probe 대상 목록
 
-- Status: APPROVED (2026-11-21, Human)
+- Status: DONE (2026-11-22, Human)
 - Related ADR: [ADR-004](../../decisions/ADR-004-k8s-api-access.md) D1~D5 (Accepted), [ADR-002](../../decisions/ADR-002-probe-strategy.md) D2·D5 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/007-hub-k8s-targets`
@@ -64,7 +64,7 @@ Hub가 5초마다 Kubernetes API를 읽어 스냅샷을 만들고, 그 스냅샷
 
 ## Evidence
 
-Status는 `APPROVED` 그대로다. `DONE`은 사람이 정한다.
+Status는 `APPROVED`(2026-11-21, Human)에서 `DONE`(2026-11-22, Human)으로 사람이 정했다.
 
 ### AC4 — 대상 목록과 클러스터 대조 (사람 실행, 2026-11-22, master-1)
 
