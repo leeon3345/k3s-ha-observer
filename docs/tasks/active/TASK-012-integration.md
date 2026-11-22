@@ -1,0 +1,106 @@
+# TASK-012: 통합 — Agent·Hub `main` 연결, 리스너 분리, 인증 켜기, 배포 이미지
+
+- Status: DRAFT
+- Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1·D2·D3 (Accepted), [ADR-002](../../decisions/ADR-002-probe-strategy.md) D4·D5 (Accepted), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D1·D4·U1 (Accepted), [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D4·D5 (Accepted), [ADR-009](../../decisions/ADR-009-dashboard.md) D3·D5 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) D3~D5 (Accepted)
+- Date: 2026-11-22
+- Branch: `task/012-integration`
+- 선행: 묶음 2(TASK-002·005~010) 머지. 2026-11-22 모두 머지됨
+- 후행: TASK-015(DB 저장·재시작 복구)는 이 Task가 만든 Hub 배선 위에 붙는다. E1~E4 실험(TASK-013 절차)은 이 Task 머지 뒤 시작할 수 있다
+- 패키지: `cmd/agent`, `cmd/hub`, `internal/config`, 새 `internal/hub`(Q1), `internal/collector`(배치 전달 훅만, Q2), `internal/api`(노드 Network I/O 필드만, Scope 5), `internal/archtest`(경계 표 한 줄), `deploy/40`·`50`(이미지 digest만)
+- 분할 (사람 결정 2026-11-22): 원래 예약한 TASK-012의 "Incident·K4 DB 저장·재시작 복구"는 TASK-015로 뗐다. 이 Task에서 Hub는 메모리 저장소만 쓰고 `storage degraded`로 보고한다(ADR-007 U1, "제공자를 고르지 못할 때"와 같은 동작)
+
+> `APPROVED` 전에는 구현하지 않는다(Playbook §4).
+
+## Objective
+
+묶음 2에서 패키지별로 만든 부품을 두 바이너리에 연결해 클러스터에서 실제로 돌게 한다. 이 Task가 끝나면 Agent 3개가 Probe·메트릭을 Hub로 보내고, Hub가 인증·대상 목록·탐지·대시보드를 메모리만으로 제공한다. 그 상태에서 E1~E4 실험과 묶음 2가 미뤄 둔 사람 검증을 시작할 수 있다.
+
+## Scope / Out of Scope
+
+### Scope
+
+1. **Agent 연결** (`cmd/agent/main.go`)
+   - `metrics.New` → `Run(ctx)`, `probe.New` → `RunBusiness(ctx)`를 goroutine으로 띄우고, `agent.Options`에 `Round: prober.Round`, `Business: prober.TakeBusiness`, `Metrics: collector.Latest`를 넘긴다. 업무 호출 실행기의 대상은 `sender.Targets`로 준다(TASK-006 함수 계약).
+   - 환경변수(`internal/config`에 추가): `OBSERVER_HUB_TOKEN_FILE`(→ `TokenPath`), `OBSERVER_HOST_IP`(kubelet 주소, TASK-005), `OBSERVER_BUFFER_CAPACITY`(기본 12). **`MaxBodyBytes`는 Hub와 같은 `OBSERVER_MAX_BODY_BYTES`에서 읽는다**(TASK-002 넘긴 조건). 이름은 deploy `50`에 이미 있는 것을 그대로 쓰고, 없는 것만 deploy에 더한다.
+   - 종료: SIGTERM이면 ctx 취소 → 세 goroutine과 Sender가 끝난 뒤 반환.
+2. **Hub 연결** (`cmd/hub/main.go` → `internal/hub`, Q1)
+   - **인증 켜기**: `AuthDisabled`를 지우고 `auth.New`로 만든 검증기를 Collector에 넘긴다. 검증기가 만들어지지 않으면(설정 오류) 시작하지 않는다. `/diag`의 `auth.enabled`가 `true`가 된다(TASK-008 남는 일, ADR-008 D5).
+   - **대상 목록**: `k8s.New` → `Run(ctx)`, Collector `Targets`에 `targets.Build(cache.Snapshot(), namespace)`를 넘긴다. 대상 namespace는 `OBSERVER_TARGET_NAMESPACE`(기본 `online-boutique`). 같은 Snapshot에 대해 `Build`를 매 요청 다시 하지 않도록 캐시 갱신 때만 다시 만든다.
+   - **탐지 엔진 루프**: 1초 주기 goroutine 하나가 `engine.Step(state, input, now)`를 부른다(ADR-006 D1). 입력은 (a) 직전 Step 뒤 Collector가 넘긴 배치(Scope 3), (b) 인증 실패 수·검증 불가 상태(Collector `DiagExtra`가 이미 가진 값), (c) Hub 가동 시각·TokenReview 첫 성공 시각, (d) K8s Snapshot → `engine.K8sSnapshot`, (e) 대상 목록 → `engine.TargetInfo`. Step은 순수 함수이므로 변환 함수를 표 기반으로 테스트한다.
+   - **이벤트 보관(메모리)**: Step이 낸 이벤트로 Incident 목록을 메모리에 유지한다. 열린 Incident 전부 + 닫힌 것 최근 1,000건(ADR-007 K3 상한). 구조화 로그로도 한 줄씩 남긴다(ADR-007 D4). DB 기록은 TASK-015가 같은 이벤트를 받아 한다 — 이 Task는 이벤트를 넘길 함수 자리(`OnEvents`)만 둔다.
+   - **대시보드 데이터**: `api.New(api.Options{...})`의 함수들(Observer·Nodes·Services·Incidents·Metrics·Topology·Export)을 저장소·엔진 상태·K8s Snapshot에서 채운다. `Topology`는 빈 목록(TASK-014 전), `Export`는 메모리 15분 범위만(DB 구간은 TASK-015). `Observer`에 `storage: degraded`를 싣는다(ADR-007 U1).
+3. **Collector 배치 전달 훅** (Q2): `collector.Options`에 배치 전달 함수를 하나 더한다. 인증·검증을 통과한 모든 배치(`applied`·`duplicate`·`stale_seq`·`stale_boot`, 늦은 배치 포함)를 결과·`recv_time`·`current` 표시와 함께 넘긴다. 엔진이 중복·늦은 배치도 Heartbeat로 센다(TASK-009 `TestDuplicateAndLateBatchesStillCountAsHeartbeats`). 잠금 밖에서 부르고, 받는 쪽은 상한 있는 채널에 넣고 넘치면 버리며 카운터를 올린다(수신 경로가 엔진에 막히지 않게, ADR-001 D1).
+4. **리스너 분리** (ADR-009 D5, TASK-010 Scope 6)
+   - 수집 포트 `OBSERVER_LISTEN_ADDR`(8080): `POST` 배치 경로와 `/healthz`·`/readyz`만.
+   - 조회 포트 `OBSERVER_QUERY_LISTEN_ADDR`(8090): `api` Handler(화면·`/api/v1/*`), `/diag`(api 토큰 미들웨어로 감쌈), `/healthz`·`/readyz`(무인증). 대시보드 토큰은 `OBSERVER_DASHBOARD_TOKEN_FILE`.
+   - `diag.Register`가 셋을 한꺼번에 등록하므로, 헬스와 `/diag`를 나눠 등록할 수 있게 고친다(`internal/diag`, 동작은 그대로).
+   - 종료 순서: readiness false → Collector `SetShuttingDown` → 두 서버 `Shutdown` → 엔진 루프·K8s 캐시 종료.
+5. **노드 Network I/O 표시** (과제 문서 §4 "네트워크 I/O", TASK-010 이월 표의 첫 행): `api.Node`에 수신·송신 바이트율 필드를 더하고, Hub가 `net_rx_bytes_total`·`net_tx_bytes_total` 누적값의 차분으로 채운다. 화면 노드 띠에 두 값을 표시한다. 감소(카운터 리셋)는 그 구간을 비운다. 이월 표의 나머지(p95·오류율·Timeout 시계열, 관측자 개수, 메트릭 수신 시각, 상세 보기)는 범위 밖이다(Q4).
+6. **배포 이미지**: 사람이 TASK-001 "이미지 빌드" 절차(Mac `buildx`, `linux/arm64`)로 이미지를 만들어 Docker Hub에 올리고, 그 index digest로 deploy `40`·`50`의 `image:`를 바꾼다. Claude는 빌드·push·digest 교체를 한 번에 하는 스크립트(`scripts/build-push.sh`)를 주고, digest 교체 커밋을 이 Task 브랜치에 더한다.
+7. **머지 뒤 사람 검증 묶음 스크립트** (`scripts/task-012-check.sh`): 아래 "머지 뒤 사람 검증" 표의 항목을 하위 명령으로 나눠 한 파일에 둔다. 각 하위 명령은 실행 위치(Mac / master-1)와 기대값을 출력하고, 클러스터를 바꾸는 단계(Pod 삭제 등)는 명령을 보여 주기만 한다(Playbook §7.4).
+
+### Out of Scope
+
+| 항목 | 담당 |
+|---|---|
+| Incident·상태 전이·K4 DB 저장, 재시작 복구, 번들의 DB 구간 | TASK-015 |
+| 메트릭·Probe DB 비동기 저장(K1·K2), `PERSIST_GAP` | 3단계(requirements-analysis §5.1) |
+| p95·오류율·Timeout 시계열, 관측자 개수, 메트릭 수신 시각, 서비스 카드 상세 | 실험 뒤 여유가 있으면(Q4) |
+| 토폴로지 수집·그리기 | TASK-014 |
+| 실험 절차 | TASK-013 |
+| 기준선 학습 | 3단계 |
+
+## 함수 계약
+
+- `internal/hub`: `hub.Run(ctx, cfg config.Hub, logger) error` 하나를 내보내고, `cmd/hub/main.go`는 설정을 읽어 이것만 부른다. 변환 함수(`toEngineInput`, `toAPINodes` 등)는 패키지 안에 두고 표 기반으로 테스트한다.
+- TASK-015가 붙을 자리: `hub.Options.OnEvents func([]engine.Event)`(기본 nil), `hub.Options.Restore func(ctx) (engine.State, []Incident, error)`(기본 nil = 빈 상태로 시작), `api.Options.Export`의 DB 구간. 이 Task는 nil일 때의 동작만 구현하고 테스트한다.
+
+## Acceptance Criteria
+
+| ID | 기준 | 판정 |
+|---|---|---|
+| AC1 | `httptest`로 Hub를 띄우고 가짜 Agent 3개가 배치를 보내면, 수집 포트는 인증된 배치만 받고(토큰 없음 401), 조회 포트 `/api/v1/services`·`/incidents`가 엔진 판정을 반영한다. 검증기 없이 시작하면 실패한다 | 테스트 로그 |
+| AC2 | 가짜 시계로 한 Agent의 배치를 멈추면 15초 안에 `/api/v1/nodes`에서 Unreachable, 다시 2회 받으면 Healthy가 된다(ADR-005 D1, 통합 경로) | 테스트 로그 |
+| AC3 | 리스너 분리: 수집 포트에 `/api/v1/*`·`/diag`가 없고, 조회 포트 `/healthz`는 토큰 없이 200, `/diag`·`/`·`/api/v1/*`는 토큰 없이 401 | 테스트 로그 |
+| AC4 | 배치 전달 훅이 막혀도 수신 응답 지연이 늘지 않고 버림 카운터가 오른다(`-race`) | 테스트 로그 |
+| AC5 | 환경변수 표 테스트: Agent·Hub의 새 변수 기본값·범위 검사, Agent `MaxBodyBytes`가 `OBSERVER_MAX_BODY_BYTES`에서 온다 | 테스트 로그 |
+| AC6 | 경계 테스트 표에 `internal/hub` 한 줄 추가, CI 통과 | CI 링크 |
+| AC7 | (사람) 새 이미지 배포 뒤 `verify.sh` V4·V6 통과, Agent 3/3·Hub 1/1 Ready(TASK-011 AC2·AC5) | 실행 출력 |
+
+## 머지 뒤 사람 검증 (`scripts/task-012-check.sh`)
+
+DONE 조건은 AC1~AC7이다. 아래는 다른 Task·ADR이 이 Task 뒤로 미뤄 둔 검증으로, 결과는 각 문서의 Evidence·Verification에 적는다. 실험(TASK-013)보다 먼저 한다.
+
+| 하위 명령 | 출처 | 내용 |
+|---|---|---|
+| `metrics` | TASK-005 AC5, ADR-003 V5 | Agent 값과 `kubectl top`을 같은 시각에 비교 |
+| `targets` | TASK-007 AC4, ADR-002 V3, ADR-004 V5 | `/diag`의 대상 목록과 `kubectl get svc,pods -n online-boutique -o wide` 대조 |
+| `tokens` | ADR-008 V3 | 토큰 4종(정상·다른 audience·다른 계정·노드 불일치) curl 결과 |
+| `hub-restart` | TASK-002 Test Plan, ADR-001 Verification, ADR-008 V7 | Hub Pod 삭제 → 재배치 직후 Agent 재전송·버퍼 길이·인증 회복 |
+| `dashboard` | ADR-009 V3·V5 | 5초 자동 갱신 실측, 토큰 curl |
+| `business` | ADR-002 V2 재측정, TASK-006 남은 일 | Agent 출발 업무 호출 응답 시간 분포 |
+
+## Test Plan
+
+- AI: 통합 테스트(httptest Hub + 가짜 Agent·TokenReview·K8s API), 변환 함수 표 테스트, 환경변수 표 테스트, `go test -race`, CI.
+- 사람: 이미지 빌드·push(Scope 6), 배포, AC7, 위 검증 묶음.
+
+## Expected Evidence
+
+- CI 링크, 통합 테스트 로그, 이미지 digest, `verify.sh` 출력, 검증 묶음 출력(정제 후)
+
+## Security Considerations
+
+- 인증이 켜진 이미지만 `observer-system`에 배포한다. AC1의 "검증기 없이 시작 실패"가 이 조건을 코드로 막는다.
+- 토큰 파일 경로만 환경변수로 받고 토큰 값은 환경변수·로그·`/diag`에 두지 않는다(ADR-008 D5, ADR-009 D5).
+- 이미지와 build-arg에 자격 증명을 넣지 않는다(ADR-010 D3~D5). 스크립트는 Docker Hub 로그인을 사람이 미리 해 둔 상태를 전제로 하고 자격 증명을 읽지 않는다.
+
+## 승인 전 확인할 질문
+
+| ID | 질문 | 제안 |
+|---|---|---|
+| Q1 | Hub 배선 코드를 어디에 두는가 | 새 `internal/hub`. `cmd/hub/main.go`에 두면 `package main` 테스트밖에 안 되고 변환 함수가 수백 줄이 된다. 경계 표에 `internal/hub` → collector·store·auth·k8s·targets·engine·api·config·diag·wire·buildinfo를 더한다(새 패키지는 자기 Task에서 한 줄 추가, TASK-003 규칙) |
+| Q2 | 엔진에 배치를 넘기는 방법 | Collector에 전달 함수 훅(Scope 3). 저장소를 1초마다 훑는 방식은 저장소에 "직전 Step 뒤 새 배치" 조회를 새로 만들어야 하고, 중복·늦은 배치(저장소에 안 남는 것)를 놓친다 |
+| Q3 | Agent 쪽 배선도 패키지로 뺄까 | 아니다. 연결할 것이 셋뿐이라 `cmd/agent/main.go`에 둔다 |
+| Q4 | TASK-010 이월 표 중 이 Task에 넣을 범위 | 노드 Network I/O만(과제 §4 필수). 나머지는 실험이 끝나고 시간이 남으면 별도 Task로 |
+| Q5 | 이미지 빌드 주체 | 사람(Mac `buildx`). Claude 작업 공간에는 Docker Hub 자격 증명이 없고 두지 않는다 |
