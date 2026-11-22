@@ -136,7 +136,7 @@ Status는 `APPROVED`(2026-11-22, Human) 그대로다. `DONE`은 사람이 정한
 | AC4 | 충족 | `TestAC4_StalledEngineDoesNotSlowTheReceivePath`: 엔진을 멈추는 두 방법(틱이 다시 오지 않는 루프, `OnEvents`에 갇힌 루프)에서 60건 전송이 모두 200, 가장 느린 요청 1초 미만, 큐 길이가 상한(4) 이내, 버림 카운터 증가, `/diag`에 `dropped_total` 표시. `TestFeedNeverBlocksAndCountsWhatItDrops`(8 goroutine × 2000건, `-race`). `collector` `TestOnBatchSeesEveryAcceptedResult`·`TestOnBatchRunsOutsideTheLock` |
 | AC5 | 충족 | `internal/config` `TestAgentTask012Defaults`·`TestAgentMaxBodyBytesComesFromTheHubVariable`(Agent `MaxBodyBytes`가 `OBSERVER_MAX_BODY_BYTES`에서 옴)·`TestAgentTask012Overrides`·`TestAgentTask012Invalid`·`TestHubTask012Defaults`·`TestHubTask012Overrides`·`TestHubTask012Invalid`. `cmd/agent` `TestAgentRunRejectsBadConfig`(host ip·버퍼·본문 상한) |
 | AC6 | CI 대기 | `internal/archtest`에 `internal/hub` 행을 더했고 로컬 `go test ./internal/archtest` 통과. CI 링크는 PR 생성 뒤 |
-| AC7 | 사람 단계 | 이미지 빌드·push 뒤 `scripts/task-012-check.sh preflight`와 `scripts/verify.sh`(V4·V6)로 확인한다. 머지 전에는 실행하지 않았다 |
+| AC7 | 사람 단계, 결과는 아래 "사람 검증 결과" | Agent 3/3·Hub 1/1 Ready와 `verify.sh` V6은 통과했다. V4는 `verify.sh`에서 허용 출발지의 수집 포트가 BLOCKED로 FAIL이었고, 같은 판정을 `task-012-check.sh netpol`로 다시 재서 통과했다. 인정 여부는 사람이 정한다 |
 
 ### 테스트가 실제로 잡는지 (뮤테이션 확인)
 
@@ -169,3 +169,36 @@ Status는 `APPROVED`(2026-11-22, Human) 그대로다. `DONE`은 사람이 정한
 - 토폴로지는 빈 목록(TASK-014), 증거 번들은 메모리 범위만이며 빠진 구간은 `gaps`로 표시한다(TASK-015).
 - 노드 값(CPU·메모리·디스크·Network I/O)은 마지막 Heartbeat가 30초보다 오래되면 비운다.
 - `scripts/task-012-check.sh`는 가짜 `kubectl`·`curl`로 파싱과 흐름만 로컬에서 확인했다. 실클러스터 실행은 사람 단계다(특히 `tokens`의 busybox `wget` 상태 코드 읽기와 `hub-restart`).
+
+### 사람 검증 결과 (2026-11-22, master-1, 사람 실행)
+
+이미지 `sha256:e31b6042024a0503275174b0bf02e091e422a42fd25ff49c08605b4702c2c9a1`(커밋 `f7f4612`)를 `scripts/apply.sh`로 적용한 뒤. 출력은 사람이 전달했다.
+
+| 하위 명령 | 결과 | 핵심 값 |
+|---|---|---|
+| `preflight` | PASS 7, FAIL 0 | Hub 1/1, Agent 3/3, Hub와 Agent가 같은 이미지, `/healthz` 200, 토큰 없는 `/diag` 401, `/diag` `auth.enabled=true`, `storage.degraded=true`, Heartbeat 3개(last_seq 13~14) |
+| `verify.sh` (AC7) | PASS 20, **FAIL 1**, SKIP 1 | V1(PSA)·V2(RBAC)·V6(Hub Ready 1/1, 재시작 없음) 통과. **V4: 허용 출발지(`observer.k3s/hub-client` 라벨, observer-system)의 수집 포트 8080 = BLOCKED(기대 REACHED)**, 조회 포트와 차단 출발지(`default`: 8080 BLOCKED, 8090 REACHED)는 통과. V10은 `default`에 PSA 라벨이 없어 SKIP(적용 여부는 사람이 정한다) |
+| `netpol` | PASS 4, FAIL 0 | 허용 출발지가 수집 포트에 닿음(Ready 직후 REACHED, 15초 뒤 REACHED), 조회 포트 REACHED, 차단 출발지(`default`)는 수집 포트 BLOCKED·조회 포트 REACHED |
+| `targets` | PASS 6, FAIL 0 | `/diag` 대상 11개(앱 10 + redis-cart)가 `kubectl get svc,pods -n online-boutique`와 일치. Service 12개 중 `frontend-external`은 `frontend`에 묶임. Pod 목록 11개 일치. ClusterIP·포트 일치 |
+| `tokens` | PASS 5, FAIL 0 | 토큰 없음 401, 정상 200, API 서버 audience 401, 다른 계정(hub) 403, 다른 노드 403. 카운터 `unauthenticated` 0→2, `forbidden` 0→2, `stale_boot` 0→1, **`node_check_skipped` 0→0**(Pod에 묶인 Agent 토큰은 노드 이름을 실었다. 다른 노드 전송이 403) |
+| `dashboard` | PASS 5, FAIL 0(재실행) | `/`·`/api/v1/summary`·`/api/v1/export`가 토큰 없음 401, 틀린 토큰 401, 맞는 토큰 200. Hub 로그에 토큰 값 없음, 인증 실패 로그 1줄(횟수만). `app.js`에 `POLL_MS = 5000`. 첫 실행의 FAIL은 스크립트 결함(`curl \| grep -q`와 `pipefail`)이었고 고쳤다 |
+| `business` | 기록 | Agent 출발 업무 호출 117건 전부 성공. p50 / p95 / max: master-1 29.5 / 142.9 / 325.8 ms, master-2 30.3 / 129.1 / 159.7 ms, master-3 41.5 / 244.4 / 1394.7 ms. `kubectl top`의 frontend는 9m |
+| `hub-restart` | 기록 | Hub Pod 삭제 뒤 새 Hub가 03:33:24.6Z에 시작, TokenReview 첫 성공 03:33:29.9Z(5.3초 뒤), `auth_unavailable`(503) 0건, `late=3 resent=3`(Agent마다 한 건 재전송), 관측 시점에 Agent 3개 connected·`buffer_len` 0, 3개 Heartbeat 수신. `after`를 삭제 몇 초 뒤에 실행해 재연결 시간은 직접 재지 못했다 |
+
+`metrics` (ADR-003 V5, 허용 범위는 측정 후 정함이라 판정 없이 차이만 기록. 두 번 측정):
+
+| 측정 (UTC) | 노드 CPU 차이 (Agent − top, %p) | 노드 메모리 차이 | 서비스 CPU 차이 | 서비스 메모리 차이 |
+|---|---|---|---|---|
+| 03:32:16 | master-1 −12.5, master-2 −1.8, master-3 −0.4 | −2.8, −6.1, −3.7 | −2.5 ~ +0.9 | 0.0 ~ +0.7 |
+| 03:45:14 | master-1 +4.9, master-2 −1.1, master-3 +1.2 | −3.4, −6.1, −2.9 | −1.3 ~ 0.0 | 0.0 ~ +0.7 |
+
+- 노드 메모리는 두 값의 정의가 다르다(top은 allocatable 대비, Agent는 `(MemTotal−MemAvailable)/MemTotal`). 서비스 값은 같은 정의(컨테이너 limit 대비 최댓값)라 차이가 CPU 2.5%p 이내, 메모리 0.7%p 이내였다.
+- 첫 측정의 master-1 CPU −12.5%p는 두 번째에서 +4.9%p로 부호가 바뀌었다. `kubectl top`의 평균 창과 Agent의 5초 읽기 시차로 보이지만 원인은 확인하지 않았다.
+
+미완·사람이 정할 일:
+
+- **ADR-009 V3(5초 갱신)**: 브라우저로 직접 봐야 한다. 결과는 아직 없다. 자동으로는 `app.js`의 `POLL_MS = 5000`만 확인했다.
+- **V4 허용 출발지 FAIL의 원인**: `verify.sh`의 프로브 Pod는 컨테이너가 뜨자마자 `nc`를 실행한다. 새 Pod의 라벨을 NetworkPolicy가 알기 전의 거절이라는 가설을 세웠지만, `netpol`에서 Ready 직후 첫 확인도 REACHED였으므로 이 가설은 확인되지 않았다. 규칙은 허용·차단 양쪽이 맞게 동작한다(`netpol`, `tokens`, 실제 Agent 연결). `verify.sh`를 고치거나 다시 돌려 원인을 볼지는 사람이 정한다(`scripts/verify.sh`는 이 Task 범위 밖).
+- **V10**: `default` Namespace에 PSA를 거는 일은 사람이 정한다.
+- **업무 호출 부하**(ADR-002 V2): 허용 여부와 5초 주기 유지는 사람이 판단한다. 2026-11-17의 중앙값 23ms(워크스테이션 출발)보다 Agent 출발 p50이 30~42ms로 높고, master-3 최대 1394.7ms가 한 건 있다.
+- 스크립트의 `netpol` 정리 trap 결함(`allow: unbound variable`)으로 테스트 Pod `observer-task012-netpol-allow`(observer-system)와 `observer-task012-netpol-deny`(default)가 남았을 수 있다. 사람이 지운다.
