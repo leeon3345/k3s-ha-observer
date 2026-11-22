@@ -98,3 +98,4 @@ TASK-012로 넘기는 조건(2026-11-21 사람 확인)
 - 한 바퀴 상한은 ctx 신호다. `Round`가 ctx를 지키는지는 TASK-006 AC7로 확인한다. goroutine으로 감싸 버리는 방식은 쓰지 않는다.
 - 버퍼 용량·크기 상한·토큰 경로의 환경변수 배선은 TASK-012가 한다. Agent의 `MaxBodyBytes`는 Hub와 같은 `OBSERVER_MAX_BODY_BYTES`에서 읽는다.
 - Hub Pod 삭제 실험(Test Plan의 사람 검증)은 AC가 아니므로 TASK-012 통합 뒤 실험에서 확인한다.
+- **(2026-11-22 추가) Hub Pod 삭제 실험**: TASK-012 배선 뒤 사람이 `scripts/task-012-check.sh hub-restart`로 확인했다. Hub Pod 삭제 뒤 새 Hub가 03:33:24.6Z에 시작하고 첫 TokenReview 성공이 5.3초 뒤였으며 그동안 `503`은 0건이었다. Agent는 한 건씩 재전송(`late=3 resent=3`)했고 관측 시점에 3개 모두 connected, `buffer_len` 0, Heartbeat 3개 수신. 복귀 구간을 직접 재지 못했고 seq 공백은 확인하지 못했다(ADR-001 Verification "Hub 재시작").

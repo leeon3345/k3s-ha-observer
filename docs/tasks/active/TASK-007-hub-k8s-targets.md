@@ -61,3 +61,16 @@ Hub가 5초마다 Kubernetes API를 읽어 스냅샷을 만들고, 그 스냅샷
 ## Expected Evidence
 
 - 테스트·CI 링크, 대상 목록 예시, 변경 파일과 Diff
+
+## Evidence
+
+Status는 `APPROVED` 그대로다. `DONE`은 사람이 정한다.
+
+### AC4 — 대상 목록과 클러스터 대조 (사람 실행, 2026-11-22, master-1)
+
+`scripts/task-012-check.sh targets`(이미지 `sha256:e31b6042…c9a1`): PASS 6, FAIL 0.
+
+- Hub `/diag`의 대상 11개(앱 10 + redis-cart)가 `kubectl get svc,pods -n online-boutique -o wide`와 일치했다. gRPC 9, HTTP 1(frontend, 업무 호출 대상), TCP 1(redis-cart).
+- Service 12개 중 `frontend-external`은 `frontend`에 묶여 따로 나오지 않았다. selector와 ClusterIP가 있는 Service 12개가 모두 대상 또는 묶인 이름으로 설명된다. selector 없는 Service는 없다.
+- 대상별 ClusterIP·포트가 Service와 같고, 대상별 Pod 목록이 selector가 고르는 Pod와 같다. Hub의 Pod 캐시가 관측 Namespace의 Pod 11개를 모두 갖고 있다.
+- ADR-002 V3, ADR-004 V5(관측 Namespace 기준)의 근거다.

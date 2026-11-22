@@ -114,6 +114,7 @@ Hub가 준 대상 목록으로 ADR-002의 Probe를 한 바퀴 보내고 `[]wire.
 - `wire.ProbeResult.ObservedAt`의 주석("when this probe finished")과 이 Task Scope 4("Probe 시작 시각")가 어긋난다. 구현은 Task를 따라 한 바퀴의 시작 시각을 쓰고 한 바퀴의 모든 결과가 같은 값을 갖는다. `internal/wire` 수정은 별도 PR이다(INDEX "병렬 진행 규칙" 2).
 - gRPC 결과의 `http_status`는 비-200일 때만 기록한다. gRPC 호출의 200은 `grpc-status` 외에 정보가 없다. HTTP 헬스·업무 호출은 항상 기록한다.
 - 업무 호출 보관 상한은 64개이고 넘으면 오래된 것부터 버리며 `DroppedBusiness()`로 센다. TASK-002가 5초마다 가져가므로 정상 동작에서는 닿지 않는다.
+- **(2026-11-22 추가) 업무 호출 실측**: TASK-012 배선 뒤 사람이 `scripts/task-012-check.sh business`로 Agent 출발 업무 호출을 쟀다. 117건 전부 성공, p50 / p95 / max는 master-1 29.5 / 142.9 / 325.8 ms, master-2 30.3 / 129.1 / 159.7 ms, master-3 41.5 / 244.4 / 1394.7 ms(1건, 원인 미확인). `kubectl top`의 frontend는 9m. ADR-002 V2 재측정으로 기록했고 허용·5초 유지로 정리했다(ADR-002 Verification V2).
 - 업무 호출(frontend `GET /`)의 클러스터 실측은 이 Task의 AC가 아니다. ADR-002 V2의 "Agent 출발 재측정"과 함께 TASK-012 통합 뒤에 한다.
 - `Round`·`TakeBusiness`를 배치에 싣는 배선은 TASK-012가 한다. `cmd/agent/main.go`는 이 Task에서 바꾸지 않았다.
 
