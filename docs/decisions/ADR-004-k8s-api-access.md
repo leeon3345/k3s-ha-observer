@@ -132,7 +132,7 @@ D2·D3·D4는 A로 바꿔도 그대로 둔다(동사에 `watch`가 추가될 뿐
 | V2 | 권한 | Hub ServiceAccount로 `kubectl auth can-i --list --as=system:serviceaccount:<ns>:<sa>` | `pods`·`services`·`nodes`의 `list`와 `tokenreviews` `create`(ADR-008 D4)만 있음 | ⏳ |
 | V3 | 토큰 교체 | Hub를 1시간 넘게 실행 | 조회 `401` 0건 | ⏳ |
 | V4 | API 서버 1대 중단 | E5-a에서 Hub가 없는 노드를 정지(사람) | 조회 실패 구간과 회복 시각을 기록. "K8s 조회 지연" 이벤트가 남고, 회복 후 사라짐 | ⏳ |
-| V5 | 매핑 완전성 | Hub 진단 API의 Service·Pod 목록을 `kubectl get pods,svc -A -o wide`와 대조 | 불일치 0. selector 없는 Service 목록 기록 | ⏳ |
+| V5 | 매핑 완전성 | Hub 진단 API의 Service·Pod 목록을 `kubectl get pods,svc -A -o wide`와 대조 | 불일치 0. selector 없는 Service 목록 기록 | ✅ 관측 Namespace 기준 2026-11-22(TASK-012 `targets`, 사람 실행): Hub `/diag`의 Service·Pod 목록이 `kubectl get svc,pods -n online-boutique`와 일치(Service 12개, Pod 11개, 불일치 0). selector 없는 Service는 없음. `-A` 전체 대조는 하지 않았다(`/diag`가 관측 Namespace만 싣는다) |
 | V6 | E2 반영 지연 | Pod 삭제(사람) 후 Hub 캐시에 새 Pod가 보일 때까지의 시간 | 주기 + 요청 시간 이내. D5 조건 1 판단 자료 | ⏳ |
 | V7 | 재시작 유예 | Hub Pod 삭제(사람) | 첫 LIST 전에는 매핑·보조 신호를 쓰지 않고 유예 표시. 수집 API는 그 전에 200 | ⏳ |
 | V8 | 자원 | 부하 상태에서 Hub 메모리 | ADR-001 Hub 예산 이내 | ⏳ |

@@ -105,7 +105,7 @@ E1에서 kubelet 갱신 간격 때문에 CPU 과부하 탐지 지연 목표(30�
 | V2 | `/proc` 전제 | 스크립트: 메모리 limit 64Mi인 일반 Pod에서 `/proc/meminfo` MemTotal·`/proc/stat` CPU 수를 읽어 노드 값과 비교 | 노드 전체 값과 같음(limit 값이 아님) | ✅ master-2·master-3에서 확인(master-1은 시험하지 않음) |
 | V3 | 토큰·권한·TLS | 스크립트: 임시 ServiceAccount에 `nodes/stats`만 주고 단기 토큰으로 3노드 kubelet 호출. CA는 `kube-root-ca.crt` | 3노드 `200`, 인증서 검증 성공. 권한 없는 토큰은 `403` | ✅ 3노드. 호출은 master-1 호스트에서 했다(Pod 안에서의 호출은 구현 Task에서 확인) |
 | V4 | 갱신 간격 | Agent 로그에서 Summary 측정 시각의 간격 분포 | 간격을 기록. D3 중복 제거가 동작 | ⏳ |
-| V5 | 값 대조 | 같은 시각의 Agent 값과 `kubectl top pods`·`kubectl top nodes` | 차이를 기록(허용 범위는 측정 후 정함) | ⏳ |
+| V5 | 값 대조 | 같은 시각의 Agent 값과 `kubectl top pods`·`kubectl top nodes` | 차이를 기록(허용 범위는 측정 후 정함) | ✅ 측정 2026-11-22(TASK-012 `metrics`, 사람 실행, 2회: 03:32:16Z, 03:45:14Z). 서비스(컨테이너 limit 대비 최댓값, 같은 정의): CPU 차이 −2.5~+0.9%p, 메모리 차이 0.0~+0.7%p. 노드(정의가 다름: top은 allocatable 대비, Agent는 (MemTotal−MemAvailable)/MemTotal): CPU 차이 master-1 −12.5 → +4.9, master-2 −1.8 → −1.1, master-3 −0.4 → +1.2%p, 메모리 −2.8~−6.1%p. master-1 CPU는 두 측정에서 부호가 바뀌었고(metrics-server 평균 창과 5초 읽기의 시차로 보이나 원인은 확인하지 않음) **허용 범위는 사람이 정한다** |
 | V6 | E1 탐지 지연 | CPU 부하 주입(사람) | 30초 이내. D6 판단 자료 | ⏳ |
 | V7 | 수집 실패 구분 | 테스트에서 kubelet 주소를 틀리게 설정 | Heartbeat 유지, 관측자 오류로 기록 | ⏳ |
 | V8 | 자원 | 부하 상태에서 Agent 메모리 | 64Mi 이내(ADR-001 예산) | ⏳ |

@@ -63,3 +63,21 @@ ADR-003의 혼합 경로로 노드·Pod·컨테이너 지표를 모아 `[]wire.M
 ## Expected Evidence
 
 - fixture 파일과 출처(날짜·노드), 테스트·CI 링크, 변경 파일과 Diff
+
+## Evidence
+
+Status는 `APPROVED` 그대로다. `DONE`은 사람이 정한다(결정 기록 참고).
+
+### AC5 — 실클러스터 대조 (사람 실행, 2026-11-22, master-1)
+
+TASK-012가 Agent를 배선한 뒤 `scripts/task-012-check.sh metrics`로 같은 시각의 `kubectl top`과 Hub가 보여 주는 Agent 값을 비교했다(이미지 `sha256:e31b6042…c9a1`, 2회 측정). 허용 범위는 측정 후 정한다는 ADR-003 V5에 따라 판정 없이 차이를 기록한다.
+
+| 측정 (UTC) | 서비스 CPU 차이 | 서비스 메모리 차이 | 노드 CPU 차이 (Agent − top) | 노드 메모리 차이 |
+|---|---|---|---|---|
+| 03:32:16 | −2.5 ~ +0.9 %p | 0.0 ~ +0.7 %p | master-1 −12.5, master-2 −1.8, master-3 −0.4 | −2.8, −6.1, −3.7 %p |
+| 03:45:14 | −1.3 ~ 0.0 %p | 0.0 ~ +0.7 %p | master-1 +4.9, master-2 −1.1, master-3 +1.2 | −3.4, −6.1, −2.9 %p |
+
+- 서비스 값은 컨테이너 limit 대비 비율(서비스의 컨테이너 중 최댓값)로 양쪽 정의가 같다. 11개 서비스 모두 CPU 2.5%p, 메모리 0.7%p 이내였다.
+- 노드 메모리는 정의가 다르다(top은 allocatable 대비, Agent는 `(MemTotal−MemAvailable)/MemTotal`).
+- master-1 노드 CPU는 부호가 바뀌었다(top 24% 대 Agent 11.5%, 다음 측정에서 top 4% 대 Agent 8.9%). metrics-server의 평균 창과 Agent의 5초 읽기 시차로 보이나 원인은 확인하지 않았다.
+- AC5는 기록으로 충족한다. 허용 범위와 `DONE`은 사람이 정한다.
