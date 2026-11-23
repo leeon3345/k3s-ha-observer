@@ -104,7 +104,7 @@ Hub가 재시작·재배치돼도 Incident와 관측자 이벤트 이력이 이�
 
 작성: 구현 세션(2026-11-24). Status는 `APPROVED`다. `DONE`은 사람이 정한다.
 
-- PR·CI: (PR 생성 뒤 채움)
+- PR·CI: [PR #74](https://github.com/leeon3345/k3s-ha-observer/pull/74). CI `verify` success: [run 45207999656](https://github.com/leeon3345/k3s-ha-observer/actions/runs/45207999656) (head `39bf270`, `services: postgres`가 healthy, `internal/persist` 테스트 3.7초로 DB 테스트가 건너뛰어지지 않고 실행됨). 이 문서만 바꾸는 마지막 Commit 뒤의 CI 결과는 머지 전에 다시 확인한다.
 - 로컬 실행(Mac, go1.27.4, PostgreSQL 16.15): `gofmt -l .` 출력 없음, `go vet ./...`(linux/arm64 포함)·`staticcheck ./...`·`CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build ./...` 통과, `OBSERVER_TEST_DSN=… go test -race -count=1 ./...` 종료 코드 0. `internal/persist`는 `-count=5 -race`로 5회 연속 통과. 판정은 CI(`ci.yml`, `services: postgres`)가 한다.
 
 ### 사람 결정과 변경 범위
@@ -126,7 +126,7 @@ Hub가 재시작·재배치돼도 Incident와 관측자 이벤트 이력이 이�
 | AC4 | 충족 | `engine`: `TestIncidentIDPrefix`, `TestRestoreIsDeterministic`, 기존 TASK-009 AC2 (e) 테스트 무변경 통과. `persist`: `TestIncidentIDsDoNotMeet` |
 | AC5 | 충족 | `persist`: `TestNoSecretAnywhere`, `TestDSNRefusesWhatDoesNotVerify`. `hub`: `TestDatabaseAwayKeepsTheHubGoing`(`/diag`·summary·incidents·번들·로그에 비밀번호·사용자·DSN 없음, 호스트만), `TestInsecureDatabaseStringStopsTheHub` |
 | AC6 | 충족 | `persist`: `TestRetention`(오래된 닫힌 Incident부터 삭제, 열린 것·최근 이벤트 유지, 삭제한 행 수 카운터) |
-| AC7 | CI 확인 대기 | 경계 표 `internal/persist`·`internal/hub` 행, `go.sum` 커밋. CI 링크는 PR 생성 뒤 |
+| AC7 | 충족 | 경계 표 `internal/persist`·`internal/hub` 행, `go.sum` 커밋, CI `verify` success(위 링크) |
 | AC8 | 사람 대기 | `scripts/task-015-db-check.sh tls` 출력(P9), Hub Pod 삭제 뒤 같은 ID 이어 감(새 이미지 필요) |
 
 ### 남는 일
