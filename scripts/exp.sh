@@ -41,7 +41,9 @@
 #                       local NodePort does not answer.
 #   EXP_ROOT            default <repo>/docs/experiments
 #   OB_NS               default online-boutique
-#   EXP_BEFORE_MIN      history in bundle-before, minutes (default 15)
+#   EXP_BEFORE_MIN      history in bundle-before, minutes (default 10). Keep it
+#                       under the Hub's memory retention (15 minutes while the
+#                       Hub has no database), or the bundle reports a gap at its edge.
 #   EXP_PAD_MIN         normal minutes before the start in the run bundle
 #                       (default 5, TASK-013 Q1)
 #   EXP_SKIP_QUIET=1    start although an incident is open or closed < 60 s ago
@@ -54,7 +56,7 @@ EXP_ROOT=${EXP_ROOT:-$ROOT/docs/experiments}
 KUBECTL_BIN=${KUBECTL:-kubectl}
 QUERY_URL=${OBSERVER_QUERY_URL:-http://127.0.0.1:30080}
 OB_NS=${OB_NS:-online-boutique}
-BEFORE_MIN=${EXP_BEFORE_MIN:-15}
+BEFORE_MIN=${EXP_BEFORE_MIN:-10}
 PAD_MIN=${EXP_PAD_MIN:-5}
 RECURRENCE_WINDOW_S=60 # ADR-006 D6
 MAX_EXPORT_H=24        # internal/api DefaultMaxExportRange
