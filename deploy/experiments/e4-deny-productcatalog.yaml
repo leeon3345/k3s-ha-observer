@@ -1,0 +1,51 @@
+# E4 (network failure) fault: block ingress to productcatalogservice from the
+# Online Boutique Pods, but keep it open to the observer Agents.
+# TASK-013 Scope 2, docs/experiments/PROCEDURES.md "E4".
+#
+# THE HUMAN APPLIES AND DELETES THIS FILE (Playbook §7.4, §7.5). No script in
+# this repository applies it. It is not part of deploy/ and apply.sh does not
+# read it.
+#
+# Why ingress, and why the Agents stay allowed
+# - ADR-011 Consequences: a block on the caller's egress leaves no SYN_SENT
+#   entry in the caller node's conntrack. A block on the target's ingress does.
+# - The Agents probe every target from observer-system (ADR-002 D3). Blocking
+#   them too would turn the probe into a connect timeout and the verdict into
+#   "availability DOWN, path blocked" instead of the E4 shape the experiment
+#   is for: health probes succeed from the Agents, the business call
+#   (frontend GET /) fails, and the dependency rule (ADR-006 D3) points at the
+#   services behind frontend.
+# - Every other Pod of online-boutique, frontend and checkoutservice and
+#   recommendationservice included, is blocked. That is the point.
+#
+# Before applying, check by eye (the procedure does too):
+#   kubectl -n online-boutique get pods --show-labels | grep productcatalogservice
+# The selector below assumes the upstream label `app: productcatalogservice`.
+# If the Pod carries another label, change the selector first; a selector that
+# matches nothing blocks nothing and the experiment records a false miss.
+#
+# Rollback: kubectl -n online-boutique delete -f deploy/experiments/e4-deny-productcatalog.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: e4-deny-productcatalog-ingress
+  namespace: online-boutique
+  labels:
+    app.kubernetes.io/part-of: k3s-ha-observer
+    observer.k3s/experiment: e4
+spec:
+  podSelector:
+    matchLabels:
+      app: productcatalogservice
+  policyTypes: ["Ingress"]
+  ingress:
+    # Only the observer Agents. A namespaceSelector and a podSelector in the
+    # same `from` entry are ANDed: an Agent Pod in observer-system.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observer-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: observer
+              app.kubernetes.io/component: agent
