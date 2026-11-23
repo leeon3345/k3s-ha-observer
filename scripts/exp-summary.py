@@ -20,8 +20,15 @@ How the numbers are taken (Playbook §9, ADR-006 Context, ADR-005 D4):
                       such event, opened_at is used and the row says so (*).
   recovery time       `restored` mark - recovery start. Recovery start is the
                       `recover` mark, or the injection time when nobody acted.
-  recovery detection  closed_at of the incident - the real recovery time
-                      (`restored`, else `recover`, else injection).
+  first normal delay  the engine's first normal result - the real recovery time
+                      (`restored`, else `recover`, else injection). The time
+                      comes from the "recovered at ..." text of the
+                      incident_closed event, because the bundle's recovered_at
+                      can be the close time (see recovered_time()).
+  recovery confirmed  closed_at of the incident - the real recovery time. The
+                      close waits for the one-minute error rate to drain
+                      (ADR-006 D4-1, D6), so it can be up to about a minute
+                      after the first normal result.
   false positive      an incident opened between the start and the injection
                       (or, for NORMAL, between start and end), and incidents
                       during the run whose target is not the experiment's
@@ -199,6 +206,27 @@ def confirm_time(inc, events):
     return parse_ts(inc.get("opened_at")), "opened_at"
 
 
+RECOVERED_RE = re.compile(r"recovered at (\S+?),")
+
+
+def recovered_time(raw, events):
+    """(time, source). The Hub fills an incident's recovered_at from the state
+    just before the closing evaluation, and falls back to the close time when
+    that state has no recovery time yet (internal/hub/incidents.go
+    closedFromState). A real run (2026-11-23, E2-a) then showed recovered_at ==
+    closed_at while the engine's own incident_closed event said "recovered at
+    <first normal result>". The event is the engine's value, so it wins. Its
+    resolution is one second."""
+    for e in events:
+        if e.get("incident_id") == raw.get("id") and e.get("type") == "incident_closed":
+            m = RECOVERED_RE.search(str(e.get("detail", "")))
+            if m:
+                t = parse_ts(m.group(1))
+                if t is not None:
+                    return t, "event"
+    return parse_ts(raw.get("recovered_at")), "bundle"
+
+
 def analyze(run, clock_correction=True, slack=SLACK_S):
     exp = run["exp"]
     tl = run["timeline"]
@@ -254,6 +282,7 @@ def analyze(run, clock_correction=True, slack=SLACK_S):
     incs = []
     for raw in bundle.get("incidents") or []:
         ct, src = confirm_time(raw, events)
+        rt, rsrc = recovered_time(raw, events)
         incs.append(
             {
                 "id": raw.get("id"),
@@ -264,7 +293,8 @@ def analyze(run, clock_correction=True, slack=SLACK_S):
                 "open": bool(raw.get("open")),
                 "opened": hub(parse_ts(raw.get("opened_at"))),
                 "first_signal": hub(parse_ts(raw.get("first_signal_at"))),
-                "recovered": hub(parse_ts(raw.get("recovered_at"))),
+                "recovered": hub(rt),
+                "recovered_src": rsrc,
                 "closed": hub(parse_ts(raw.get("closed_at"))),
                 "confirm": hub(ct),
                 "confirm_src": src,
@@ -327,6 +357,7 @@ def analyze(run, clock_correction=True, slack=SLACK_S):
     real = restored["at"] if restored else (recover["at"] if recover else inj)
     res["recover_ref"] = "restored" if restored else ("recover" if recover else "inject")
     res["recovery_time_s"] = secs(rec_start, restored["at"]) if restored else None
+    res["first_normal_s"] = secs(real, primary["recovered"]) if primary is not None else None
     if primary is None:
         res["recovery_detect_s"] = None
         res["closed_state"] = "-"
@@ -394,8 +425,8 @@ def render(results):
 
     if other:
         out.append("### 실험별 결과\n")
-        out.append("| 실험 | 런 | 대상 | 첫 신호 지연(s) | 탐지 지연(s) | 상한(s) | 판정 | 복구 시간(s) | 복구 감지 지연(s) | Incident | 주입 전 열림 | 대상 불일치 | 분류 |")
-        out.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+        out.append("| 실험 | 런 | 대상 | 첫 신호 지연(s) | 탐지 지연(s) | 상한(s) | 판정 | 복구 시간(s) | 첫 정상 지연(s) | 복구 확정 지연(s) | Incident | 주입 전 열림 | 대상 불일치 | 분류 |")
+        out.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
         for r in other:
             p = r.get("primary")
             star = "*" if p and p["confirm_src"] == "opened_at" else ""
@@ -404,7 +435,7 @@ def render(results):
             if r.get("closed_state") == "열림":
                 rd = "열림"
             out.append(
-                "| %s | %s | %s | %s | %s%s | %s | %s | %s | %s | %d | %d | %d | %s |"
+                "| %s | %s | %s | %s | %s%s | %s | %s | %s | %s | %s | %d | %d | %d | %s |"
                 % (
                     r["exp"],
                     r["name"],
@@ -415,6 +446,7 @@ def render(results):
                     r["limit"] if r["limit"] is not None else "측정",
                     r["verdict"],
                     fmt(r.get("recovery_time_s")),
+                    fmt(r.get("first_normal_s")),
                     rd,
                     r.get("n_during", 0),
                     r.get("n_pre", 0),
@@ -423,7 +455,7 @@ def render(results):
                 )
             )
         out.append("")
-        out.append("`*` = 확정 시각을 이벤트에서 찾지 못해 opened_at을 썼다. 복구 감지 기준: 실제 복구 시각 = restored 표시, 없으면 recover, 그것도 없으면 주입 시각.")
+        out.append("`*` = 확정 시각을 이벤트에서 찾지 못해 opened_at을 썼다. 복구 지연의 기준: 실제 복구 시각 = restored 표시, 없으면 recover, 그것도 없으면 주입 시각. 첫 정상 = 엔진이 처음 정상 결과를 본 시각, 확정 = Incident가 닫힌 시각(오류율 창이 비는 시간 때문에 첫 정상보다 최대 약 1분 늦다, ADR-006 D4-1).")
         out.append("")
 
         groups = {}
@@ -571,7 +603,7 @@ class SummaryTest(unittest.TestCase):
                 "hub_instance_id": "hub-A",
                 "incidents": [
                     inc("inc-000001", "availability", "emailservice", "down", "2026-11-24T10:00:07Z", "2026-11-24T10:00:05Z",
-                        closed="2026-11-24T10:00:45Z", recovered="2026-11-24T10:00:32Z", **{"class": "process_stopped_or_no_backend"}),
+                        closed="2026-11-24T10:00:45Z", recovered="2026-11-24T10:00:45Z", **{"class": "process_stopped_or_no_backend"}),
                     inc("inc-000000", "latency", "redis-cart", "warn", "2026-11-24T09:59:00Z", "2026-11-24T09:58:50Z",
                         closed="2026-11-24T09:59:40Z"),
                     inc("inc-000002", "latency", "cartservice", "warn", "2026-11-24T10:00:20Z", "2026-11-24T10:00:15Z",
@@ -580,6 +612,8 @@ class SummaryTest(unittest.TestCase):
                 "events": [
                     ev("2026-11-24T10:00:07Z", "incident_opened", "inc-000001", "suspected"),
                     ev("2026-11-24T10:00:10Z", "incident_updated", "inc-000001", "down"),
+                    {"at": "2026-11-24T10:00:45Z", "type": "incident_closed", "incident_id": "inc-000001", "to": "closed",
+                     "detail": "recovered at 2026-11-24T10:00:31Z, confirmed at 2026-11-24T10:00:45Z"},
                 ],
             },
         )
@@ -670,6 +704,9 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(r["verdict"], "상한 내")
         self.assertEqual(r["recovery_time_s"], 30.0)  # nobody acted: start = injection
         self.assertEqual(r["recovery_detect_s"], 15.0)  # closed +45 - restored +30
+        # recovered_at in the bundle is the close time (+45); the event says +31.
+        self.assertEqual(r["first_normal_s"], 1.0)
+        self.assertEqual(r["primary"]["recovered_src"], "event")
         self.assertEqual(r["recover_ref"], "restored")
         self.assertEqual(r["primary"]["class"], "process_stopped_or_no_backend")
 
@@ -686,6 +723,8 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(r["primary"]["kind"], "node")
         self.assertEqual([i["target"] for i in r["linked"]], ["cartservice"])
         self.assertEqual(r["recovery_time_s"], 40.0)  # restored +160 - recover +120
+        self.assertEqual(r["first_normal_s"], 2.0)  # recovered_at 11:04:44 Hub - 2 s = 11:04:42, minus restored 11:04:40
+        self.assertEqual(r["primary"]["recovered_src"], "bundle")
         self.assertEqual(r["recovery_detect_s"], 18.0)  # closed 11:05:00 Hub - 2 s offset = 11:04:58, minus restored 11:04:40
         raw = self.run_of("E5", clock_correction=False)
         self.assertEqual(raw["detect_s"], 17.0)
@@ -702,6 +741,7 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(r["verdict"], "초과")
         self.assertEqual(r["recover_ref"], "recover")
         self.assertEqual(r["recovery_detect_s"], 20.0)  # closed +130 - recover +110
+        self.assertEqual(r["first_normal_s"], 5.0)  # recovered 13:01:55 - recover 13:01:50
 
     def test_normal_hour(self):
         r = self.run_of("NORMAL")
@@ -739,6 +779,39 @@ class SummaryTest(unittest.TestCase):
         got = [(lb, i, n["open"]) for lb, i, n in r["carry"]]
         self.assertEqual(got, [("hub-ready", "inc-000050", False), ("run", "inc-000050", False)])
 
+    def test_real_e2a_run_2026_11_23(self):
+        # The shape of the first real bundle (master-1, 2026-11-23): first failing
+        # point 14.2 s after the injection mark, DOWN one second later, back to
+        # suspected and up while the incident stays open as short_restart, closed
+        # 71.2 s after the mark. recovered_at equals closed_at in the bundle; the
+        # close event holds the engine's first normal result.
+        t = "2026-11-23T13:45:15Z"
+        raw = inc("inc-000024", "availability", "emailservice", "down", "2026-11-23T13:45:29.173916603Z", "2026-11-23T13:45:29.173916603Z",
+                  closed="2026-11-23T13:46:26.173346754Z", recovered="2026-11-23T13:46:26.173346754Z", **{"class": "short_restart"})
+        events = [
+            ev("2026-11-23T13:45:29.173916603Z", "incident_opened", "inc-000024", "suspected"),
+            ev("2026-11-23T13:45:30.172894136Z", "incident_updated", "inc-000024", "down"),
+            ev("2026-11-23T13:45:36.173938991Z", "incident_updated", "inc-000024", "suspected"),
+            ev("2026-11-23T13:45:39.173491891Z", "incident_updated", "inc-000024", "down"),
+            {"at": "2026-11-23T13:46:26.173346754Z", "type": "incident_closed", "incident_id": "inc-000024", "to": "closed",
+             "detail": "recovered at 2026-11-23T13:45:35Z, confirmed at 2026-11-23T13:46:26Z"},
+        ]
+        with tempfile.TemporaryDirectory() as root:
+            d = make_run(
+                root, "E2-a", "2026-11-23-r1",
+                {"target": "emailservice", "begin_at": "2026-11-23T13:43:49Z", "hub_clock_offset_ms": "36"},
+                [("2026-11-23T13:43:49Z", "begin", ""), (t, "inject", ""), ("2026-11-23T13:45:34Z", "restored", "new pod Ready"),
+                 ("2026-11-23T13:46:37Z", "end", "")],
+                {"incidents": [raw], "events": events},
+            )
+            r = analyze(load_run(d))
+        self.assertEqual(round(r["first_signal_s"], 1), 14.1)
+        self.assertEqual(round(r["detect_s"], 1), 15.1)  # the first update to down, not the second
+        self.assertEqual(r["verdict"], "초과")
+        self.assertEqual(round(r["recovery_time_s"], 1), 19.0)
+        self.assertEqual(round(r["first_normal_s"], 1), 1.0)  # 13:45:35 - 13:45:34 (Pod Ready)
+        self.assertEqual(round(r["recovery_detect_s"], 1), 52.1)
+
     def test_parse_variants(self):
         self.assertEqual(parse_ts("2026-11-24T10:00:00.123456789Z").microsecond, 123456)
         self.assertEqual(parse_ts("2026-11-24T11:00:00+01:00"), parse_ts("2026-11-24T10:00:00Z"))
@@ -748,7 +821,7 @@ class SummaryTest(unittest.TestCase):
         runs = find_runs([self.tmp.name])
         self.assertEqual(len(runs), 6)
         text = render([analyze(load_run(p)) for p in runs])
-        self.assertIn("| E2-a | 2026-11-24-r1 | emailservice | 5.0 | 10.0 | 11 | 상한 내 | 30.0 | 15.0 | 2 | 1 | 1 | process_stopped_or_no_backend |", text)
+        self.assertIn("| E2-a | 2026-11-24-r1 | emailservice | 5.0 | 10.0 | 11 | 상한 내 | 30.0 | 1.0 | 15.0 | 2 | 1 | 1 | process_stopped_or_no_backend |", text)
         self.assertIn("| E1 | 2026-11-24-r1 | emailservice | - | - | 30 | 미탐 |", text)
         self.assertIn("| E5 | 2026-11-24-r1 | master-1 | 6.0 | 15.0 | 16 | 상한 내 | 40.0 |", text)
         self.assertIn("노드 inc-000010 아래", text)

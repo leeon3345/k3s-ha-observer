@@ -111,9 +111,25 @@ Status는 `APPROVED`(2026-11-23, Human) 그대로다. DONE은 사람이 정한�
 | AC1 | 구현 완료, **사람 검토 대기** | `PROCEDURES.md` 2~10절이 E1·E1-b·E2-a·E2-b·E2-c·E3·E4·E5·E5-H 각각 목적·사전 확인·주입·기대 판정·복구·기록·롤백을 갖는다. 13절의 표가 INDEX "절차서에 넣을 조건"과 Q1~Q5를 절 번호에 대응시킨다. 검토는 사람이 한다 |
 | AC2 | 충족 (로컬 실행 로그) | 위 `bash -n`·`shellcheck`·금지 명령 검사. **CI(`ci.yml`)에는 shell 검사 단계가 없어 CI 판정은 없다** (`ci.yml`은 이 Task의 파일이 아니다) |
 | AC3 | 충족 | `exp-summary.py --self-test`: 합성 기록 폴더(E2-a·E5·E1·E2-c·NORMAL·E5-H)에서 탐지 지연 10.0초(Suspected 7초가 아니라 DOWN 10초), 첫 신호 5.0초, 복구 시간 30.0초, 복구 감지 15.0초, Hub 시계 오프셋 보정(E5 17초→15초, 보정 끔이면 "초과"), 노드 Incident 아래 묶인 서비스, 미탐·초과·정상 1시간 오탐, E5-H 열린 Incident 이어짐·`hub_instance_id`·`PERSIST_GAP` 이벤트를 표 행 문자열까지 검사 |
-| AC4 | **미실행** (사람) | TASK-012 배포 뒤 E2-a 한 번을 절차서대로. 아래 "사람이 실행할 것" |
+| AC4 | 충족 (사람 실행 2026-11-23) | master-1에서 E2-a 1회를 절차서대로 실행. 기록 폴더와 요약 표가 만들어졌고, 요약 스크립트가 실제 `/api/v1/export` 번들을 오류 없이 읽었다. 아래 "AC4 드라이런 결과" |
 
-### 사람이 실행할 것 (AC4와 그 전 확인)
+### AC4 드라이런 결과 (사람 실행, 2026-11-23, master-1)
+
+`exp.sh begin E2-a emailservice` → 트래픽 켠 채 `emailservice` Pod 삭제 → 새 Pod Ready를 `restored`로 기록 → `exp.sh end E2-a` → `exp-summary.py`. 기록 폴더는 master-1의 `docs/experiments/E2-a/2026-11-23-r1/`(14개 파일). 요약 표의 값:
+
+| 첫 신호 | 탐지 확정 | 상한 | 판정 | 복구 시간 | 첫 정상 | 복구 확정 | 분류 | Incident / 주입 전 / 불일치 |
+|---|---|---|---|---|---|---|---|---|
+| 14.1초 | 15.1초 | 11초 | 초과 | 19.0초 | 복구 후 1초 | 52.1초 | `short_restart` | 1 / 0 / 0 |
+
+이 결과는 E2-a 1회의 측정이다. 규칙·임계값 조정과 "초과"의 해석은 실험 뒤 사람이 정한다(ADR-006 D8). 해석 후보(종료 유예, 오류율 창, ADR-006 D2와 D6의 어긋남)는 `PROCEDURES.md` E2-a 절에 있다.
+
+드라이런이 드러낸 것과 이 PR이 고친 것:
+
+- 번들의 `recovered_at`이 `closed_at`과 같게 나온다. Hub의 `closedFromState`가 닫히기 직전 상태에 복구 시각이 없으면 닫힌 시각으로 대신하기 때문이다. 엔진의 첫 정상 시각은 `incident_closed` 이벤트의 `detail`에 있다. `exp-summary.py`가 그 값을 쓰고, 표에 "첫 정상 지연"과 "복구 확정 지연"을 나눠 보인다. **Hub 쪽 수정은 이 Task의 범위 밖이다(별도 Task 후보).**
+- DB 연결 전 Hub는 메트릭을 메모리 15분만 갖는다. 시작 전 번들 기본값을 15분에서 10분으로 줄였고(`EXP_BEFORE_MIN`), 1시간 NORMAL에는 10분마다 중간 번들을 저장하라고 절차에 적었다(`PROCEDURES.md` 1.8).
+- 삭제 직후 약 14초 동안 Probe가 실패하지 않았다. 원인은 미확인이다.
+
+### 드라이런 절차 (참고, 완료)
 
 1. 쉘 노드에 저장소를 최신으로 받는다. `python3`·`curl`이 있는지 `command -v`로 본다.
 2. `KUBECTL="sudo k3s kubectl" scripts/exp.sh begin E2-a emailservice`를 실행해 `docs/experiments/E2-a/<날짜>-r1/`가 만들어지는지 본다(대시보드 토큰은 묻는 대로 입력).
@@ -122,7 +138,7 @@ Status는 `APPROVED`(2026-11-23, Human) 그대로다. DONE은 사람이 정한�
 
 ### 남는 일·한계
 
-- 요약 스크립트는 번들 JSON 스키마를 `internal/api/types.go`와 `internal/engine`의 이벤트·Incident 필드로 맞췄다. 실제 TASK-012 이미지의 `/api/v1/export` 응답으로는 아직 읽어 본 적이 없다. AC4 드라이런이 처음이다. 필드가 다르면 `exp-summary.py`를 고친다.
+- 요약 스크립트는 실제 `/api/v1/export` 응답을 AC4 드라이런에서 처음 읽었고 필드는 맞았다(`*` 없이 이벤트에서 확정 시각을 찾음). 다른 Incident 종류(노드·지연·의존 구간)와 E5-H 번들은 아직 실제 응답으로 읽어 보지 않았다.
 - 오탐 후보는 후보다. 대상이 아닌 Incident가 실험의 연쇄인지 오탐인지는 사람이 판정한다.
 - E1·E3·E2-c의 "실제 복구"는 엔진과 독립된 신호가 없어 복구 시작과 같다고 본다(`PROCEDURES.md` 12절).
 - E4 정책의 Pod 선택자 `app: productcatalogservice`는 upstream 라벨 가정이다. 실험 직전 `--show-labels`로 확인하는 단계가 절차에 있다.
