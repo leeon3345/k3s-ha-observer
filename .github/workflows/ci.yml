@@ -23,6 +23,25 @@ env:
 jobs:
   verify:
     runs-on: ubuntu-latest
+
+    # A PostgreSQL for internal/persist's tests (TASK-015 Q2). The official
+    # image, pinned by the digest of the postgres:16.15 index. It lives for
+    # this job only and listens on the runner's localhost, so it has no
+    # password (trust) and no credential is stored here. The tests skip when
+    # OBSERVER_TEST_DSN is unset; the test step below always sets it.
+    services:
+      postgres:
+        image: postgres:16.15@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -67,6 +86,8 @@ jobs:
           staticcheck ./...
 
       - name: go test -race
+        env:
+          OBSERVER_TEST_DSN: postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable
         run: go test -race -count=1 ./...
 
       - name: Cross build (linux/arm64)
