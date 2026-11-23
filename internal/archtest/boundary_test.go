@@ -78,6 +78,7 @@ var allowed = map[string][]string{
 		"internal/diag",
 		"internal/wire",
 		"internal/buildinfo",
+		"internal/persist", // TASK-015: the database behind the history
 	},
 
 	// The two binaries. Each one may see only its own side.
