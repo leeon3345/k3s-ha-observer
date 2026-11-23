@@ -1,6 +1,6 @@
 # TASK-015: Incident·상태 전이·관측자 이벤트 DB 저장과 Hub 재시작 복구
 
-- Status: DRAFT
+- Status: APPROVED (2026-11-23, Human)
 - Related ADR: [ADR-007](../../decisions/ADR-007-storage-durability.md) D1(K3·K4)·D2·D3-3·D3-4·D4·D5·U1·U6·Security (Accepted), [adr-007-review-log.md](../../architecture/adr-007-review-log.md) §12.1(Supabase 선정), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1 재시작 유예·D3 E5-H (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) 라이브러리 정책·TLS 메모 (Accepted)
 - Date: 2026-11-22
 - Branch: `task/015-incident-persistence`
