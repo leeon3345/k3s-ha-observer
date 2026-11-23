@@ -1,6 +1,6 @@
 # 실험 절차서 (E1~E5, E1-b, E2-a~c, E5-H)
 
-- 근거: [TASK-013](../tasks/active/TASK-013-experiment-procedures.md), [experiments/INDEX.md](INDEX.md) "절차서에 넣을 조건", [ADR-005](../decisions/ADR-005-heartbeat-node-failure.md) D3, [ADR-006](../decisions/ADR-006-detection-engine.md) D1~D8, [ADR-003](../decisions/ADR-003-metrics-collection-path.md) V6, [ADR-007](../decisions/ADR-007-storage-durability.md) D5, [ADR-011](../decisions/ADR-011-observed-communication.md) D6, [Playbook §9](../../ENGINEERING_PLAYBOOK.md#9-검증과-증거)
+- 근거: [TASK-013](../tasks/completed/TASK-013-experiment-procedures.md), [experiments/INDEX.md](INDEX.md) "절차서에 넣을 조건", [ADR-005](../decisions/ADR-005-heartbeat-node-failure.md) D3, [ADR-006](../decisions/ADR-006-detection-engine.md) D1~D8, [ADR-003](../decisions/ADR-003-metrics-collection-path.md) V6, [ADR-007](../decisions/ADR-007-storage-durability.md) D5, [ADR-011](../decisions/ADR-011-observed-communication.md) D6, [Playbook §9](../../ENGINEERING_PLAYBOOK.md#9-검증과-증거)
 - 장애 주입과 복구 조치는 **사람이 실행**한다(Playbook §7 Level 3, §7.4, §7.5). 이 문서의 스크립트는 클러스터를 바꾸지 않는다. 명령을 보여 주고, 사람이 친 시각을 기록하고, Hub에서 증거 번들을 내려받는다.
 - 실험 실행은 TASK-012 머지·배포 뒤, E5-H 실행은 TASK-015 머지 뒤다(TASK-013 선행 항목).
 
@@ -70,8 +70,9 @@ Playbook §9의 5개 시각을 한 시계(UTC)로 남긴다. 탐지 지연은 **
 2. 트래픽을 끄고(Ctrl-C) 출력된 끈 시각을 `mark note --at <시각> "traffic off"`로 남긴다. `end` 뒤에는 `mark`가 거부되므로 `end` 전에 한다.
 3. `scripts/exp.sh end <E#>`: 열린 Incident를 출력하고, 실험 구간 번들(`bundle-run.json`, 시작 5분 전부터 지금까지 — 앞뒤 정상 구간 포함, Q1)과 배치 사후 기록을 저장한다.
 4. **6시간 안에** 번들을 저장해야 한다(ADR-007 D5). 상세 원본은 6시간 뒤 만료된다. 단 **Hub에 DB가 연결되기 전(TASK-015 전)에는 메모리 15분뿐이다**(1.8). 그동안에는 `end`를 마지막 사건 뒤 바로 한다. Incident가 `end` 뒤에 닫혔다면 `exp.sh bundle <E#> after`로 다시 받는다(`end` 뒤에도 쓸 수 있다. 가장 최근 런의 기록 폴더에 `bundle-after.json`으로 저장하고 `timeline`에 메모를 더한다).
-5. Mac에서 `python3 -I scripts/exp-summary.py docs/experiments/<E#>/<폴더>`로 표를 만든다.
-6. 기록 폴더를 검토하고 커밋한다. 토큰·자격 증명이 파일에 없는지 확인한다. `kubectl` 출력은 정제한다(Playbook §9 "원본 출력(정제 후)").
+5. 기록 폴더를 실험한 노드에서 Mac 저장소로 가져온다. Mac에서 `scp -r <사용자>@<노드 IP>:<노드의 저장소 경로>/docs/experiments/<E#>/<폴더> docs/experiments/<E#>/` (노드 IP는 baseline §2.1: master-1 `192.168.64.11`, master-2 `.12`, master-3 `.13`). E5·E5-H는 정지하지 않은 노드, E2-c·E3는 대상 Pod가 있던 노드에 폴더가 있다.
+6. Mac에서 `python3 -I scripts/exp-summary.py docs/experiments/<E#>/<폴더>`로 표를 만든다.
+7. 기록 폴더를 검토하고 커밋한다. 토큰·자격 증명이 파일에 없는지 확인한다. `kubectl` 출력은 정제한다(Playbook §9 "원본 출력(정제 후)").
 
 ### 1.5 오탐·미탐 측정
 

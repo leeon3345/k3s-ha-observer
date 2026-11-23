@@ -1,6 +1,6 @@
 # TASK-013: E1~E5·E5-H 실험 절차서와 기록 스크립트
 
-- Status: APPROVED (2026-11-23, Human)
+- Status: DONE (2026-11-23, Human)
 - Related ADR: [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D3·V1~V8 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1~D6·V1~V11 (Accepted), [ADR-003](../../decisions/ADR-003-metrics-collection-path.md) V6 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D5 증거 절차 (Accepted), [ADR-011](../../decisions/ADR-011-observed-communication.md) D6 트래픽 스크립트 (Accepted), [experiments/INDEX.md](../../experiments/INDEX.md) "절차서에 넣을 조건"(사람 결정 2026-11-20), [adr-review-2026-11-20.md](../../architecture/adr-review-2026-11-20.md) [6]·[7]·[8]
 - Date: 2026-11-22
 - Branch: `docs/task-013-experiment-procedures`
@@ -156,3 +156,13 @@ Status는 `APPROVED`(2026-11-23, Human) 그대로다. DONE은 사람이 정한�
 | 테스트 fixture | "테스트 fixture" | 별도 파일 없이 `exp-summary.py --self-test`가 합성 폴더를 임시 디렉터리에 만든다 | 파일 목록에 없는 fixture 파일을 추가하지 않으려고 |
 | E4 정책 | "productcatalogservice Ingress 차단" | Agent(`observer-system`의 `component: agent`)는 허용 | 막으면 Probe가 연결 시간 초과가 되어 E4가 아니라 가용성 DOWN이 된다(ADR-006 D3 E4 모양: 헬스 정상 + 업무 호출 실패) |
 | E2-c 정지 시간 | 1분 | 1분. 30초쯤에 분류가 "연결 거부"로 바뀔 수 있음을 절차에 적음 | ADR-002 V4: readiness `failureThreshold 3 × periodSeconds 10`이 지나면 endpoint에서 빠진다 |
+
+### DONE 판정 (2026-11-23, Human)
+
+- AC1: 사람 검토 완료. 위 "Task 표와 다르게 한 곳" 7건(실행 노드, `restored`·`--at`, `bundle`·`commands`, `begin` 대상 인자와 `NORMAL`, 내장 self-test, E4 정책의 Agent 허용, E2-c 분류 변화 메모)을 모두 받아들인다.
+- AC2·AC3: 로컬 실행 로그와 `--self-test`. AC4: master-1 드라이런([#70](https://github.com/leeon3345/k3s-ha-observer/pull/70), 머지 `15e8f5b`, CI `verify` success).
+- 1.4절에 기록 폴더를 노드에서 Mac으로 가져오는 단계를 더했다(이 DONE 커밋과 같은 PR).
+- 이 Task 밖으로 넘긴 것:
+  - 드라이런 기록 폴더 `docs/experiments/E2-a/2026-11-23-r1/`의 저장소 반영(사람, 1.4절 5~7번).
+  - Hub 번들의 `recovered_at`이 `closed_at`으로 대신 채워지는 문제(`internal/hub/incidents.go` `closedFromState`). 주석의 "두 번 수신 이상 늦지 않다" 전제가 오류율 창(ADR-006 D4-1·D6) 때문에 깨진다. 별도 수정 PR 후보.
+  - ADR-006 D2("UP이 되면 바로 닫힌다")와 D6(구현)의 어긋남. 사람이 정한다.
