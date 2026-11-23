@@ -1,0 +1,4 @@
+this shell runs on:   master-1
+Hub node:             master-3
+CoreDNS node(s):      master-2
+target argument:      emailservice

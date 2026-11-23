@@ -1,0 +1,9 @@
+exp=E2-a
+run=2026-11-23-r1
+target=emailservice
+begin_at=2026-11-23T13:43:49Z
+recorded_on=master-1
+hub_node=master-3
+hub_clock_offset_ms=36
+query_url=http://192.168.64.11:30080
+pad_min=5

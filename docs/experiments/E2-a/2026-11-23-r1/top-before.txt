@@ -1,0 +1,27 @@
+NAME       CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+master-1   94m          3%       1052Mi          35%         
+master-2   102m         3%       1184Mi          40%         
+master-3   117m         3%       1616Mi          54%         
+NAMESPACE         NAME                                      CPU(cores)   MEMORY(bytes)   
+kube-system       coredns-54996dc9b4-nvvgs                  6m           16Mi            
+kube-system       local-path-provisioner-77b9867795-2ld5b   1m           44Mi            
+kube-system       metrics-server-6dc596dfb8-rt9zt           6m           25Mi            
+kube-system       svclb-traefik-2632f66f-gv2tz              0m           1Mi             
+kube-system       svclb-traefik-2632f66f-n65qq              0m           2Mi             
+kube-system       svclb-traefik-2632f66f-xxd4f              0m           0Mi             
+kube-system       traefik-59b7647586-6dzvb                  2m           22Mi            
+observer-system   observer-agent-74kgr                      4m           7Mi             
+observer-system   observer-agent-g2gp9                      5m           7Mi             
+observer-system   observer-agent-xcsvw                      3m           7Mi             
+observer-system   observer-hub-59ddf685fb-j9n2v             8m           15Mi            
+online-boutique   adservice-7d9cd64b69-djzzt                5m           130Mi           
+online-boutique   cartservice-77ff979b64-hml84              5m           60Mi            
+online-boutique   checkoutservice-d5799b6c5-zkj2p           2m           8Mi             
+online-boutique   currencyservice-8c86f946c-xhlb6           8m           35Mi            
+online-boutique   emailservice-55fffb58b5-djnsx             4m           31Mi            
+online-boutique   frontend-64779c878-6zgrw                  12m          9Mi             
+online-boutique   paymentservice-bbb976749-8pz2c            2m           34Mi            
+online-boutique   productcatalogservice-68666c695-k2m42     4m           19Mi            
+online-boutique   recommendationservice-59569bdbd5-wdw7w    7m           31Mi            
+online-boutique   redis-cart-7986bc78df-8gpj4               3m           5Mi             
+online-boutique   shippingservice-8fb854b79-r4pjq           2m           12Mi            

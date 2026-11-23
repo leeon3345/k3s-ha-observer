@@ -1,0 +1,4 @@
+NAME       STATUS   ROLES                AGE   VERSION        INTERNAL-IP     EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION              CONTAINER-RUNTIME
+master-1   Ready    control-plane,etcd   80d   v1.36.4+k3s1   192.168.64.11   <none>        Ubuntu 24.04.4 LTS   6.8.0-147-generic (arm64)   containerd://2.3.4-k3s1.36
+master-2   Ready    control-plane,etcd   80d   v1.36.4+k3s1   192.168.64.12   <none>        Ubuntu 24.04.4 LTS   6.8.0-138-generic (arm64)   containerd://2.3.4-k3s1.36
+master-3   Ready    control-plane,etcd   80d   v1.36.4+k3s1   192.168.64.13   <none>        Ubuntu 24.04.4 LTS   6.8.0-147-generic (arm64)   containerd://2.3.4-k3s1.36

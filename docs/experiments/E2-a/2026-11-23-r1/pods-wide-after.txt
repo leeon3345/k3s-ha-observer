@@ -1,0 +1,26 @@
+NAMESPACE         NAME                                      READY   STATUS    RESTARTS         AGE     IP           NODE       NOMINATED NODE   READINESS GATES
+kube-system       coredns-54996dc9b4-nvvgs                  1/1     Running   6 (6d9h ago)     80d     10.42.1.42   master-2   <none>           <none>
+kube-system       local-path-provisioner-77b9867795-2ld5b   1/1     Running   3 (6d9h ago)     27d     10.42.0.46   master-1   <none>           <none>
+kube-system       metrics-server-6dc596dfb8-rt9zt           1/1     Running   12 (6d9h ago)    80d     10.42.1.43   master-2   <none>           <none>
+kube-system       svclb-frontend-external-db61d37c-q8758    0/1     Pending   0                5d22h   <none>       <none>     <none>           <none>
+kube-system       svclb-frontend-external-db61d37c-r5jv4    0/1     Pending   0                5d22h   <none>       <none>     <none>           <none>
+kube-system       svclb-frontend-external-db61d37c-wmfs6    0/1     Pending   0                5d22h   <none>       <none>     <none>           <none>
+kube-system       svclb-traefik-2632f66f-gv2tz              2/2     Running   15 (5d22h ago)   80d     10.42.2.32   master-3   <none>           <none>
+kube-system       svclb-traefik-2632f66f-n65qq              2/2     Running   12 (6d9h ago)    80d     10.42.0.48   master-1   <none>           <none>
+kube-system       svclb-traefik-2632f66f-xxd4f              2/2     Running   14 (6d9h ago)    80d     10.42.1.46   master-2   <none>           <none>
+kube-system       traefik-59b7647586-6dzvb                  1/1     Running   7 (6d9h ago)     80d     10.42.1.44   master-2   <none>           <none>
+observer-system   observer-agent-74kgr                      1/1     Running   0                34h     10.42.2.39   master-3   <none>           <none>
+observer-system   observer-agent-g2gp9                      1/1     Running   0                34h     10.42.0.58   master-1   <none>           <none>
+observer-system   observer-agent-xcsvw                      1/1     Running   0                34h     10.42.1.51   master-2   <none>           <none>
+observer-system   observer-hub-59ddf685fb-j9n2v             1/1     Running   0                34h     10.42.2.40   master-3   <none>           <none>
+online-boutique   adservice-7d9cd64b69-djzzt                1/1     Running   0                5d22h   10.42.2.35   master-3   <none>           <none>
+online-boutique   cartservice-77ff979b64-hml84              1/1     Running   0                5d22h   10.42.2.33   master-3   <none>           <none>
+online-boutique   checkoutservice-d5799b6c5-zkj2p           1/1     Running   0                5d22h   10.42.0.49   master-1   <none>           <none>
+online-boutique   currencyservice-8c86f946c-xhlb6           1/1     Running   0                5d22h   10.42.2.34   master-3   <none>           <none>
+online-boutique   emailservice-55fffb58b5-f54sx             1/1     Running   0                81s     10.42.1.57   master-2   <none>           <none>
+online-boutique   frontend-64779c878-6zgrw                  1/1     Running   0                5d22h   10.42.0.51   master-1   <none>           <none>
+online-boutique   paymentservice-bbb976749-8pz2c            1/1     Running   0                5d22h   10.42.1.47   master-2   <none>           <none>
+online-boutique   productcatalogservice-68666c695-k2m42     1/1     Running   0                5d22h   10.42.2.36   master-3   <none>           <none>
+online-boutique   recommendationservice-59569bdbd5-wdw7w    1/1     Running   0                5d22h   10.42.0.52   master-1   <none>           <none>
+online-boutique   redis-cart-7986bc78df-8gpj4               1/1     Running   0                5d22h   10.42.1.48   master-2   <none>           <none>
+online-boutique   shippingservice-8fb854b79-r4pjq           1/1     Running   0                5d22h   10.42.2.37   master-3   <none>           <none>

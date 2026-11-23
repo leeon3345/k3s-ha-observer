@@ -1,0 +1,22 @@
+Mon Nov 23 01:43:50 PM UTC 2026
+               Local time: Mon 2026-11-23 13:43:50 UTC
+           Universal time: Mon 2026-11-23 13:43:50 UTC
+                 RTC time: Mon 2026-11-23 13:43:50
+                Time zone: Etc/UTC (UTC, +0000)
+System clock synchronized: yes
+              NTP service: active
+          RTC in local TZ: no
+       Server: 185.125.190.56 (ntp.ubuntu.com)
+Poll interval: 34min 8s (min: 32s; max 34min 8s)
+         Leap: normal
+      Version: 4
+      Stratum: 2
+    Reference: 1D586304
+    Precision: 1us (-25)
+Root distance: 3.661ms (max: 5s)
+       Offset: +3.722ms
+        Delay: 250.230ms
+       Jitter: 42min 18.895022s
+ Packet count: 120
+    Frequency: +3.223ppm
+scripts/exp.sh: line 415: chronyc: command not found
