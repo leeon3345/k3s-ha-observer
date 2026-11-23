@@ -235,7 +235,14 @@ func rowFromSnapshot(inc engine.Incident, ev engine.Event) incidentRow {
 		// event is the close.
 		row.Open = false
 		row.ClosedAt = ev.At.UTC()
-		if row.RecoveredAt.IsZero() {
+		// The recovery time can be set in the closing Step itself (a short
+		// restart, a node's second receipt), after the snapshot was taken,
+		// so the event's value comes first. The close time is a last resort:
+		// it was up to the whole close window late (TASK-013 E2-a dry run).
+		switch {
+		case !ev.RecoveredAt.IsZero():
+			row.RecoveredAt = ev.RecoveredAt.UTC()
+		case row.RecoveredAt.IsZero():
 			row.RecoveredAt = ev.At.UTC()
 		}
 		if ev.Evidence != nil {
@@ -409,17 +416,19 @@ func updateIncidentFromEvent(ctx context.Context, tx pgx.Tx, ev engine.Event) er
 	return err
 }
 
-// closeIncidentFromEvent applies a "closed" event with no snapshot.
+// closeIncidentFromEvent applies a "closed" event with no snapshot. The
+// event's recovery time wins over the row's, and the close time is used only
+// when neither has one (see rowFromSnapshot).
 func closeIncidentFromEvent(ctx context.Context, tx pgx.Tx, ev engine.Event) error {
 	evJSON, truncated, observed := eventEvidence(ev)
 	_, err := tx.Exec(ctx, `UPDATE incidents SET
 			open = false, closed_at = $2::timestamptz,
-			recovered_at = COALESCE(recovered_at, $2::timestamptz),
+			recovered_at = COALESCE($6::timestamptz, recovered_at, $2::timestamptz),
 			evidence = COALESCE($3::jsonb, evidence),
 			truncated = CASE WHEN $3::jsonb IS NULL THEN truncated ELSE $4::boolean END,
 			observed_at = COALESCE($5::timestamptz, observed_at),
 			received_at = $2::timestamptz, committed_at = clock_timestamp()
 		WHERE incident_id = $1::text AND received_at <= $2::timestamptz`,
-		ev.IncidentID, ev.At.UTC(), evJSON, truncated, observed)
+		ev.IncidentID, ev.At.UTC(), evJSON, truncated, observed, nullTime(ev.RecoveredAt))
 	return err
 }
