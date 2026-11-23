@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -284,5 +285,38 @@ func TestScenarioE1CPUOverload(t *testing.T) {
 	}
 	if got := r.serviceState(svcCart); got != ServiceUP {
 		t.Errorf("availability %s, want up: overload is reported apart from availability", got)
+	}
+}
+
+// TestClosedEventCarriesRecoveredAt: the close event carries the first normal
+// result's time as a field, not only in Detail. A short restart keeps
+// updating the incident until the Step that closes it, so the state before
+// that Step has no recovery time and the Hub can only learn it from the
+// event (TASK-013 E2-a dry run, 2026-11-23).
+func TestClosedEventCarriesRecoveredAt(t *testing.T) {
+	r := newRig(t)
+	r.cycle(healthy)
+	r.k8s.Pods[0].UID = "uid-cart-restarted"
+	r.k8s.Pods[0].Name = "cartservice-zzz"
+	r.cycle(func(agent string) []ProbeResult {
+		return replace(agent, tCart, connectFail(tCart, wire.ProbeOutcomeRefused, 1))
+	})
+	r.cycles(16, healthy)
+	r.assertOpen()
+
+	closed := r.eventsOf(EventIncidentClosed, svcCart)
+	if len(closed) != 1 {
+		t.Fatalf("%d close events for %s, want 1", len(closed), svcCart)
+	}
+	e := closed[0]
+	if e.RecoveredAt.IsZero() {
+		t.Fatal("close event has no RecoveredAt")
+	}
+	if e.RecoveredAt.After(e.At) {
+		t.Errorf("RecoveredAt %s is after the close %s", e.RecoveredAt, e.At)
+	}
+	want := "recovered at " + e.RecoveredAt.Format(time.RFC3339)
+	if !strings.HasPrefix(e.Detail, want) {
+		t.Errorf("Detail %q does not start with %q", e.Detail, want)
 	}
 }
