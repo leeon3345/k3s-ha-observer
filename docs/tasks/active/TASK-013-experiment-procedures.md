@@ -1,6 +1,6 @@
 # TASK-013: E1~E5·E5-H 실험 절차서와 기록 스크립트
 
-- Status: DRAFT
+- Status: APPROVED (2026-11-23, Human)
 - Related ADR: [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D3·V1~V8 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1~D6·V1~V11 (Accepted), [ADR-003](../../decisions/ADR-003-metrics-collection-path.md) V6 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D5 증거 절차 (Accepted), [ADR-011](../../decisions/ADR-011-observed-communication.md) D6 트래픽 스크립트 (Accepted), [experiments/INDEX.md](../../experiments/INDEX.md) "절차서에 넣을 조건"(사람 결정 2026-11-20), [adr-review-2026-11-20.md](../../architecture/adr-review-2026-11-20.md) [6]·[7]·[8]
 - Date: 2026-11-22
 - Branch: `docs/task-013-experiment-procedures`
