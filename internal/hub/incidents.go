@@ -187,18 +187,18 @@ func toAPIIncident(inc engine.Incident) Incident {
 // its first signal and the links to the node incident. The close itself is
 // the event's: its time, and the evidence at the moment of closing.
 //
-// RecoveredAt is the first normal result when the previous state already saw
-// one. A node incident closes in the very evaluation that sees the second
-// receipt, so the previous state has no recovery time yet; the close time
-// stands in for it, which is never earlier than the truth by more than the
-// two receipts (ADR-005 D4).
+// RecoveredAt is the first normal result's time, taken from the close event.
+// The previous state is not enough: an incident that keeps being updated
+// while it recovers (a short restart) or a node that closes on its second
+// receipt gets its recovery time in the closing Step itself, after prev was
+// taken. Using the close time instead put recovered_at up to the whole close
+// window late (TASK-013 E2-a dry run: 51 seconds). The close time is only a
+// last resort for an event without one.
 func closedFromState(prev engine.Incident, e engine.Event) Incident {
 	out := toAPIIncident(prev)
 	out.Open = false
 	out.ClosedAt = e.At.UTC()
-	if out.RecoveredAt.IsZero() {
-		out.RecoveredAt = e.At.UTC()
-	}
+	out.RecoveredAt = recoveredAt(e, out.RecoveredAt)
 	if e.Evidence != nil {
 		out.Evidence = toAPIEvidence(*e.Evidence)
 	}
@@ -214,13 +214,26 @@ func closedFromEvent(e engine.Event) Incident {
 		Severity:    e.From,
 		Class:       e.Reason,
 		OpenedAt:    e.At.UTC(),
-		RecoveredAt: e.At.UTC(),
+		RecoveredAt: recoveredAt(e, time.Time{}),
 		ClosedAt:    e.At.UTC(),
 	}
 	if e.Evidence != nil {
 		out.Evidence = toAPIEvidence(*e.Evidence)
 	}
 	return out
+}
+
+// recoveredAt picks the recovery time of a closed incident: the event's,
+// then what the previous state had, then the close time.
+func recoveredAt(e engine.Event, fromState time.Time) time.Time {
+	switch {
+	case !e.RecoveredAt.IsZero():
+		return e.RecoveredAt.UTC()
+	case !fromState.IsZero():
+		return fromState.UTC()
+	default:
+		return e.At.UTC()
+	}
 }
 
 // toAPIEvidence is a field copy: api.Evidence mirrors the engine's JSON
