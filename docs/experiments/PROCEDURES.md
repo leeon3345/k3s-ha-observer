@@ -1,6 +1,6 @@
 # 실험 절차서 (E1~E5, E1-b, E2-a~c, E5-H)
 
-- 근거: [TASK-013](../tasks/active/TASK-013-experiment-procedures.md), [experiments/INDEX.md](INDEX.md) "절차서에 넣을 조건", [ADR-005](../decisions/ADR-005-heartbeat-node-failure.md) D3, [ADR-006](../decisions/ADR-006-detection-engine.md) D1~D8, [ADR-003](../decisions/ADR-003-metrics-collection-path.md) V6, [ADR-007](../decisions/ADR-007-storage-durability.md) D5, [ADR-011](../decisions/ADR-011-observed-communication.md) D6, [Playbook §9](../../ENGINEERING_PLAYBOOK.md#9-검증과-증거)
+- 근거: [TASK-013](../tasks/completed/TASK-013-experiment-procedures.md), [experiments/INDEX.md](INDEX.md) "절차서에 넣을 조건", [ADR-005](../decisions/ADR-005-heartbeat-node-failure.md) D3, [ADR-006](../decisions/ADR-006-detection-engine.md) D1~D8, [ADR-003](../decisions/ADR-003-metrics-collection-path.md) V6, [ADR-007](../decisions/ADR-007-storage-durability.md) D5, [ADR-011](../decisions/ADR-011-observed-communication.md) D6, [Playbook §9](../../ENGINEERING_PLAYBOOK.md#9-검증과-증거)
 - 장애 주입과 복구 조치는 **사람이 실행**한다(Playbook §7 Level 3, §7.4, §7.5). 이 문서의 스크립트는 클러스터를 바꾸지 않는다. 명령을 보여 주고, 사람이 친 시각을 기록하고, Hub에서 증거 번들을 내려받는다.
 - 실험 실행은 TASK-012 머지·배포 뒤, E5-H 실행은 TASK-015 머지 뒤다(TASK-013 선행 항목).
 
