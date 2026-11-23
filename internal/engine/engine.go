@@ -87,6 +87,14 @@ type Config struct {
 	CloseEvaluations int           // 2 consecutive evaluations of the close rule
 	RecurrenceWindow time.Duration // reopening within 60s is marked a recurrence
 	MaxEvidenceBytes int           // 2KiB (ADR-007 K3)
+
+	// IDPrefix is put into every incident ID this state creates:
+	// inc-<IDPrefix>-NNNNNN. The counter starts again at 1 in every process, so
+	// without a prefix two Hub instances would hand out the same ID and the
+	// database's unique key would refuse the second (TASK-015 Scope 5, ADR-007
+	// D4). The Hub passes the first 8 characters of its boot_id. Empty keeps
+	// the plain inc-NNNNNN form, which is what a state with no database uses.
+	IDPrefix string
 }
 
 // DefaultConfig returns the initial values of ADR-005 D6 and ADR-006 D8.

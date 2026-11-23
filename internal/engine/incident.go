@@ -152,9 +152,13 @@ func (s State) Incident(key IncidentKey) (Incident, bool) {
 
 // nextIncidentID returns a deterministic ID. A counter rather than a random
 // value or a timestamp, so the same inputs produce the same IDs and a table
-// test can name them (TASK-009 AC2 (e)).
+// test can name them (TASK-009 AC2 (e)). With Config.IDPrefix the prefix comes
+// from the Hub instance, so IDs of two instances cannot meet (TASK-015 Scope 5).
 func (ec *evalCtx) nextIncidentID() string {
 	ec.st.nextID++
+	if p := ec.cfg.IDPrefix; p != "" {
+		return fmt.Sprintf("inc-%s-%06d", p, ec.st.nextID)
+	}
 	return fmt.Sprintf("inc-%06d", ec.st.nextID)
 }
 
