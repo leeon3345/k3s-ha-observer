@@ -280,7 +280,8 @@ func (ec *evalCtx) closing(key IncidentKey, closeAfter int, recovered time.Time,
 		Reason:     inc.Class,
 		Detail: fmt.Sprintf("recovered at %s, confirmed at %s",
 			inc.RecoveredAt.Format(time.RFC3339), inc.ConfirmedAt.Format(time.RFC3339)),
-		Evidence: evidencePtr(inc.Evidence),
+		Evidence:    evidencePtr(inc.Evidence),
+		RecoveredAt: inc.RecoveredAt,
 	})
 }
 

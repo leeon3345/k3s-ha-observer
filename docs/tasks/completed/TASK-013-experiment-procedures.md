@@ -164,5 +164,5 @@ Status는 `APPROVED`(2026-11-23, Human) 그대로다. DONE은 사람이 정한�
 - 1.4절에 기록 폴더를 노드에서 Mac으로 가져오는 단계를 더했다(이 DONE 커밋과 같은 PR).
 - 이 Task 밖으로 넘긴 것:
   - 드라이런 기록 폴더 `docs/experiments/E2-a/2026-11-23-r1/`의 저장소 반영(사람, 1.4절 5~7번).
-  - Hub 번들의 `recovered_at`이 `closed_at`으로 대신 채워지는 문제(`internal/hub/incidents.go` `closedFromState`). 주석의 "두 번 수신 이상 늦지 않다" 전제가 오류율 창(ADR-006 D4-1·D6) 때문에 깨진다. 별도 수정 PR 후보.
-  - ADR-006 D2("UP이 되면 바로 닫힌다")와 D6(구현)의 어긋남. 사람이 정한다.
+  - Hub 번들의 `recovered_at`이 `closed_at`으로 대신 채워지는 문제(`internal/hub/incidents.go` `closedFromState`). 주석의 "두 번 수신 이상 늦지 않다" 전제가 오류율 창(ADR-006 D4-1·D6) 때문에 깨진다. → 2026-11-23 수정(`fix/hub-recovered-at`): 엔진 닫힘 이벤트에 `RecoveredAt` 필드를 싣고 Hub가 그 값을 쓴다. 클러스터 반영은 이미지 재빌드·배포 뒤.
+  - ADR-006 D2("UP이 되면 바로 닫힌다")와 D6(구현)의 어긋남. → 2026-11-23 사람 결정: D6를 따른다. ADR-006 D2 문구와 변경 이력 수정.

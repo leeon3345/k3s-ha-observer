@@ -33,6 +33,12 @@ type Event struct {
 	// Evidence is the judgment evidence of ADR-006 D6, set on incident
 	// events. Nil elsewhere.
 	Evidence *Evidence
+	// RecoveredAt is the first normal result's time, set on
+	// EventIncidentClosed only. The close rule may fill it in the very Step
+	// that closes the incident (a short restart, a node with its second
+	// receipt), so the state before the Step does not have it and the
+	// event is the only place it leaves the engine.
+	RecoveredAt time.Time
 }
 
 // Event types.

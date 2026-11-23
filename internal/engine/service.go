@@ -714,8 +714,9 @@ func (ec *evalCtx) evaluateAvailability(service string) {
 		closeAfter := cfg.CloseEvaluations
 		ready := lowRate >= cfg.DownPoints
 		if inc.Class == CauseShortRestart {
-			// ADR-006 D2: the short-restart incident closes "바로", so it does
-			// not wait out the two evaluations of the D6 hysteresis. It still
+			// ADR-006 D2 (2026-11-23 wording): the short-restart incident
+			// closes on one evaluation of the D6 close rule, so it does not
+			// wait out the two evaluations of the D6 hysteresis. It still
 			// waits for the error rate, because ADR-006 D4-1 keeps the
 			// incident open and demoted while its own failures are still in
 			// the one-minute window; what that delays is the confirmation
