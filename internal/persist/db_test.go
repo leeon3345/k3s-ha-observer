@@ -718,3 +718,59 @@ func TestRestoreWhenDatabaseIsAway(t *testing.T) {
 		t.Errorf("state %s after the database returned", s.Status().State)
 	}
 }
+
+// TestClosedRecoveredAtComesFromTheEvent: the database row takes the close
+// event's recovery time, not the close time, on both write paths — event only
+// and with a snapshot whose recovery time is still empty (TASK-013 E2-a dry
+// run: a short restart gets its recovery time in the closing Step).
+func TestClosedRecoveredAtComesFromTheEvent(t *testing.T) {
+	db := newTestDB(t)
+	s := db.open(idA)
+	conn := db.conn()
+	recovered := t0.Add(6 * time.Second)
+	closedAt := t0.Add(57 * time.Second)
+
+	read := func(id string) time.Time {
+		t.Helper()
+		var got time.Time
+		if err := db.admin.QueryRow(context.Background(),
+			"SELECT recovered_at FROM "+db.schema+".incidents WHERE incident_id = $1", id).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	// Event only.
+	const idEv = "inc-aaaaaaaa-000101"
+	mustWrite(t, s, conn, makeItem(s, []engine.Event{evOpened(idEv, engine.KindAvailability, "email", "down", t0)}))
+	closeEv := evClosed(idEv, engine.KindAvailability, "email", "down", closedAt)
+	closeEv.RecoveredAt = recovered
+	mustWrite(t, s, conn, makeItem(s, []engine.Event{closeEv}))
+	if got := read(idEv); !got.Equal(recovered) {
+		t.Errorf("event-only close: recovered_at %s, want %s", got, recovered)
+	}
+
+	// With a snapshot that has no recovery time yet.
+	const idSn = "inc-aaaaaaaa-000102"
+	mustWrite(t, s, conn, makeItem(s, []engine.Event{evOpened(idSn, engine.KindAvailability, "cart", "down", t0)}))
+	snap := engine.Incident{
+		ID:       idSn,
+		Key:      engine.IncidentKey{Target: "cart", Kind: engine.KindAvailability},
+		Severity: engine.SeverityDown, MaxSeverity: engine.SeverityDown,
+		OpenedAt: t0,
+	}
+	closeSn := evClosed(idSn, engine.KindAvailability, "cart", "down", closedAt)
+	closeSn.RecoveredAt = recovered
+	mustWrite(t, s, conn, makeItem(s, []engine.Event{closeSn}, snap))
+	if got := read(idSn); !got.Equal(recovered) {
+		t.Errorf("snapshot close: recovered_at %s, want %s", got, recovered)
+	}
+
+	// Neither has one: the close time stands in.
+	const idNone = "inc-aaaaaaaa-000103"
+	mustWrite(t, s, conn, makeItem(s, []engine.Event{evOpened(idNone, engine.KindAvailability, "ad", "down", t0)}))
+	mustWrite(t, s, conn, makeItem(s, []engine.Event{evClosed(idNone, engine.KindAvailability, "ad", "down", closedAt)}))
+	if got := read(idNone); !got.Equal(closedAt) {
+		t.Errorf("no recovery time: recovered_at %s, want the close time %s", got, closedAt)
+	}
+}
