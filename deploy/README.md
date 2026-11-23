@@ -101,12 +101,37 @@ TASK-012 이미지에서 digest를 바꾼 뒤 옵션 없이 다시 실행하면 
 | Hub 인증 토큰 | 파일 `/var/run/secrets/observer/hub-token/token`, 경로는 `OBSERVER_HUB_TOKEN_FILE`, audience `observer-hub`, 만료 1시간 |
 
 - 두 Secret은 `optional: true`로 마운트된다. 없으면 Hub는 **뜬다**: DB 없음 → 메모리 저장소만,
-  `storage degraded`(ADR-007). 조회 토큰 없음 → 조회 전부 거부(ADR-009 D5).
+  `storage disabled`(ADR-007, TASK-015). 조회 토큰 없음 → 조회 전부 거부(ADR-009 D5).
 - Hub 인증 토큰 파일은 kubelet이 교체하므로 요청마다 다시 읽는다(ADR-008 D5).
 - `readOnlyRootFilesystem: true`다. 쓰기 가능한 경로가 필요해지면(증거 번들 임시 파일 등)
   `emptyDir`를 추가해야 하고, 그건 이 파일을 고치는 일이다.
 - TASK-001 바이너리는 모르는 `OBSERVER_*` 변수를 무시하므로, 위 변수들이 먼저 들어가 있어도
   지금 이미지에서 문제가 되지 않는다.
+
+## DB 저장소 (TASK-015, ADR-007)
+
+Incident·상태 전이·관측자 이벤트(K3·K4)를 외부 PostgreSQL(Supabase)에 쓰고, Hub가 다시 떠도
+열린 Incident를 같은 ID로 이어 간다. 메트릭·Probe(K1·K2)는 여전히 메모리 15분뿐이다(DB 저장은 3단계).
+
+| 항목 | 값 |
+|---|---|
+| 연결 | Supabase shared pooler **session mode** `5432`(IPv4). 연결 문자열은 `observer-db` Secret의 `dsn` 키 |
+| TLS | `sslmode=verify-full` **필수**. 그보다 약한 문자열(`require` 이하)이거나 해석할 수 없으면 Hub는 **시작을 거부**한다(종료 코드 2). 제공자 CA를 따로 마운트해야 하는지는 `scripts/task-015-db-check.sh tls`로 확인한다(ADR-007 P9) |
+| 상태 | `/api/v1/summary`의 `observer.storage`와 `/diag`의 `storage`: `ok`·`degraded`(연결·저장 실패, 큐가 밀림)·`disabled`(Secret 없음) |
+| 자격 증명 | 로그·`/diag`·오류에 남지 않는다(호스트 이름만). 이미지·build-arg·ENV에도 넣지 않는다 |
+
+- **Supabase의 Data API는 꺼 둔 채로 둔다**(생성 때 껐다, adr-007-review-log §12.1). Hub는 Postgres 프로토콜로만
+  접속한다. 이 스키마의 테이블에는 RLS를 켜지 않았으므로, Data API를 켜면 접근 제어 없는 테이블이 REST로 노출될 수
+  있다. 켜지 않는다.
+- **`200 OK`는 DB 저장 완료가 아니다.** Agent 배치의 `200`은 Hub 메모리 접수다(ADR-007 D3-1). Incident는 판정한 뒤
+  큐를 거쳐 쓰이고, 쓰기 전에는 대시보드에 `저장 대기`로 보인다. DB가 끊긴 채 Hub가 다시 시작되면 그
+  Incident와 메모리에만 있던 기록은 사라질 수 있다(ADR-007 D3-3 한계).
+- 큐(1,000건)가 넘치면 가장 오래된 것부터 버리고 K4와 로그에 남긴다. K3·K4는 최근 1,000건만 보존하고
+  오래된 닫힌 Incident부터 지운다.
+- **이 코드를 담은 이미지를 새로 빌드·푸시해야 한다.** `40`·`50`의 digest는 이전 이미지다. `scripts/build-push.sh`를
+  사람이 실행하고 두 파일의 digest를 함께 바꾼다. Secret을 만들고 Hub를 다시 시작하면(`create-secrets.sh`가
+  명령을 보여 준다) 그때부터 DB를 쓴다.
+- 확인 스크립트: `scripts/task-015-db-check.sh` (`tls`, `latency`, `dump`). 실행 위치와 전달 방법은 스크립트 머리말과 `transfer`가 안내한다.
 
 ## 매니페스트에서 정한 것 (ADR에 없던 선택)
 
