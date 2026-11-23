@@ -60,6 +60,10 @@ var allowed = map[string][]string{
 	"internal/targets":   {"internal/k8s", "internal/wire"},
 	"internal/collector": {"internal/wire", "internal/store", "internal/auth"},
 
+	// TASK-015: the database. It reads the engine's types and the API's
+	// incident shape and nothing else; the Hub wires it in.
+	"internal/persist": {"internal/api", "internal/engine"},
+
 	// TASK-012: the Hub wiring. It sees every Hub-side package and nothing on
 	// the Agent side, so the Agent binary still cannot link the receive path.
 	"internal/hub": {
@@ -74,6 +78,7 @@ var allowed = map[string][]string{
 		"internal/diag",
 		"internal/wire",
 		"internal/buildinfo",
+		"internal/persist", // TASK-015: the database behind the history
 	},
 
 	// The two binaries. Each one may see only its own side.

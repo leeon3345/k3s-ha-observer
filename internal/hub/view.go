@@ -11,6 +11,7 @@ import (
 	"github.com/leeon3345/k3s-ha-observer/internal/collector"
 	"github.com/leeon3345/k3s-ha-observer/internal/engine"
 	"github.com/leeon3345/k3s-ha-observer/internal/k8s"
+	"github.com/leeon3345/k3s-ha-observer/internal/persist"
 	"github.com/leeon3345/k3s-ha-observer/internal/store"
 	"github.com/leeon3345/k3s-ha-observer/internal/wire"
 )
@@ -66,8 +67,13 @@ type viewInputs struct {
 	Heartbeats []collector.Heartbeat
 	Open       []Incident
 	Feed       feedStats
-	Storage    bool // storage is degraded: nothing is written to a database
-	PrevSince  map[string]sinceEntry
+	Storage    bool // storage is not ok: nothing, or not everything, is written to a database
+	// StorageState is persist.StateOK, StateDegraded or StateDisabled; empty
+	// derives it from Storage (an old caller with no database). StoragePending
+	// is how many incidents wait to be written.
+	StorageState   string
+	StoragePending int
+	PrevSince      map[string]sinceEntry
 }
 
 func buildView(in viewInputs) *view {
@@ -525,9 +531,17 @@ func percentile(vals []float64, q float64) float64 {
 // grace, the storage state, a lagging Kubernetes cache and the notes an
 // operator needs to read the rest of the screen correctly.
 func buildObserver(in viewInputs) api.Observer {
+	storage := in.StorageState
+	if storage == "" {
+		storage = persist.StateOK
+		if in.Storage {
+			storage = persist.StateDisabled
+		}
+	}
 	o := api.Observer{
 		RestartGrace: in.State.Grace(in.Hub, in.Now),
-		StoreLagging: in.Storage,
+		StoreLagging: storage != persist.StateOK,
+		Storage:      storage,
 		K8sLagging:   !in.K8sSnap.Ready || in.K8sSnap.Stale(),
 	}
 	if o.RestartGrace {
@@ -535,8 +549,15 @@ func buildObserver(in viewInputs) api.Observer {
 			o.GraceRemainingS = int(math.Ceil(rem.Seconds()))
 		}
 	}
-	if in.Storage {
-		o.Notes = append(o.Notes, "DB 저장 없음: 메모리만 사용 중입니다(storage degraded). Hub를 다시 시작하면 Incident와 이력이 사라집니다")
+	switch storage {
+	case persist.StateDisabled:
+		o.Notes = append(o.Notes, "DB 저장 없음: 메모리만 사용 중입니다(storage disabled). Hub를 다시 시작하면 Incident와 이력이 사라집니다")
+	case persist.StateDegraded:
+		note := "DB 저장 지연·실패: 이력 저장이 밀리고 있습니다(storage degraded). 판정과 화면은 메모리 기준으로 계속됩니다"
+		if in.StoragePending > 0 {
+			note += ". 저장 대기 Incident " + strconv.Itoa(in.StoragePending) + "건: 이 상태에서 Hub가 다시 시작되면 사라질 수 있습니다"
+		}
+		o.Notes = append(o.Notes, note)
 	}
 	if in.State.Unverifiable() {
 		o.Notes = append(o.Notes, "TokenReview 응답 불가: 새 Heartbeat 판정을 보류하고 있습니다")

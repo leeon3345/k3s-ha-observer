@@ -176,7 +176,8 @@
     var out = [];
     if (!o) return out;
     if (o.restart_grace) out.push('재시작 유예' + (o.grace_remaining_s ? ' ' + o.grace_remaining_s + '초' : ''));
-    if (o.store_lagging) out.push('저장소 지연');
+    if (o.storage === 'disabled') out.push('저장소 없음(메모리만)');
+    else if (o.storage === 'degraded' || o.store_lagging) out.push('저장소 지연');
     if (o.k8s_lagging) out.push('K8s 조회 지연');
     if (o.clock_warnings && o.clock_warnings.length) out.push('시계 경고 ' + o.clock_warnings.join(', '));
     return out;
@@ -359,7 +360,8 @@
       onclick: function () { onOpen(inc); }
     },
       h('span', null, badge(inc.severity)),
-      h('span', { class: 'tgt ellip' }, inc.target, h('small', { text: kindText(inc.kind) })),
+      h('span', { class: 'tgt ellip' }, inc.target, h('small', { text: kindText(inc.kind) }),
+        inc.pending ? h('small', { class: 'pending', title: '아직 DB에 기록하지 못했습니다', text: '저장 대기' }) : null),
       h('span', { class: 'ellip', text: causeText(inc.class) }),
       h('span', { class: 'when num', text: when }),
       h('span', { class: 'dur num', text: last }),
@@ -511,7 +513,8 @@
       ['대상', inc.target + ' · ' + kindText(inc.kind)],
       ['원인 분류', causeText(inc.class)],
       ['심각도', h('span', null, badge(inc.severity), inc.max_severity && inc.max_severity !== inc.severity ? h('span', { class: 'muted', text: '  (최대 ' + st(inc.max_severity).t + ')' }) : null)],
-      ['재발', inc.recurrence ? '직전 장애 종료 직후 다시 열림' : null]
+      ['재발', inc.recurrence ? '직전 장애 종료 직후 다시 열림' : null],
+      ['저장', inc.pending ? '저장 대기: 아직 DB에 기록하지 못했습니다(판정은 유효합니다)' : null]
     ])));
 
     body.append(sec('시각 (KST)', kv([

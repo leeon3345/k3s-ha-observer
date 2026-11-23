@@ -41,6 +41,7 @@ import (
 	"github.com/leeon3345/k3s-ha-observer/internal/diag"
 	"github.com/leeon3345/k3s-ha-observer/internal/engine"
 	"github.com/leeon3345/k3s-ha-observer/internal/k8s"
+	"github.com/leeon3345/k3s-ha-observer/internal/persist"
 	"github.com/leeon3345/k3s-ha-observer/internal/store"
 	"github.com/leeon3345/k3s-ha-observer/internal/targets"
 	"github.com/leeon3345/k3s-ha-observer/internal/wire"
@@ -72,19 +73,26 @@ type Options struct {
 
 	// OnEvents receives the events of every Step that produced any, in the
 	// engine loop's goroutine, so it must not block the evaluation: queue the
-	// work and return. TASK-015 uses it to write incidents and transitions to
-	// the database. Nil means the events go to the log and the memory log
-	// only.
+	// work and return. It is called in addition to the database queue of
+	// TASK-015 (which the Hub feeds itself), for a test or another consumer.
+	// Nil means the events go to the log, the memory log and the database
+	// queue only.
 	OnEvents func([]engine.Event)
 	// Restore returns the state to start from: the engine state and the
-	// closed incidents the database held (TASK-015). Nil, and an error, both
-	// mean an empty start; an error is logged and the Hub carries on, since
-	// ADR-007 treats a missing database as "storage degraded", not as a reason
-	// to stay down.
+	// closed incidents. It is used when no database is configured; with one,
+	// the Hub restores from it (persist.Store.Restore) and this is ignored.
+	// Nil, and an error, both mean an empty start; an error is logged and the
+	// Hub carries on, since ADR-007 treats a missing database as "storage
+	// degraded", not as a reason to stay down.
 	Restore func(ctx context.Context) (engine.State, []Incident, error)
-	// StorageDegraded reports that nothing is being written to a database.
-	// Nil means true: this build has no database (TASK-015).
+	// StorageDegraded reports that nothing is being written to a database,
+	// when no database is configured. Nil means true. With a database the
+	// state is the Store's own.
 	StorageDegraded func() bool
+	// Persist adjusts the database options before the Store opens (timings
+	// and AllowPlaintext for a test against a local PostgreSQL). Nil in
+	// production.
+	Persist func(*persist.Options)
 
 	// Listening is called once both ports are bound, with their addresses.
 	Listening func(ingestAddr, queryAddr string)
@@ -136,6 +144,7 @@ type hubRun struct {
 
 	col      *collector.Collector
 	store    *store.Store
+	db       *persist.Store // the database behind the history; disabled when none is configured
 	verifier *auth.Verifier
 	cache    *k8s.Cache
 	api      *api.API
@@ -242,7 +251,7 @@ func newHubRun(cfg config.Hub, logger *slog.Logger, opts Options) (*hubRun, erro
 		Observer:  h.observer,
 		Nodes:     h.nodes,
 		Services:  h.services,
-		Incidents: h.book.since,
+		Incidents: func(t time.Time) []api.Incident { return h.markPending(h.book.since(t)) },
 		Metrics: func(target string, since time.Time) (api.Metrics, bool) {
 			return metricsFor(h.store, h.view.Load(), target, since)
 		},
@@ -255,15 +264,8 @@ func newHubRun(cfg config.Hub, logger *slog.Logger, opts Options) (*hubRun, erro
 		Logger: logger.With("component", "api"),
 	})
 
-	if opts.Restore != nil {
-		// Called before the loop starts, so nothing else touches the state yet.
-		st, incs, err := opts.Restore(context.Background())
-		if err != nil {
-			log.Warn("restore failed; starting from an empty state", "error", err.Error())
-		} else {
-			h.state = st
-			h.book.restoreClosed(incs)
-		}
+	if err := h.openStorage(logger); err != nil {
+		return nil, err
 	}
 	return h, nil
 }
@@ -287,13 +289,6 @@ func (h *hubRun) services() []api.Service {
 		return v.Services
 	}
 	return nil
-}
-
-func (h *hubRun) storageDegraded() bool {
-	if h.opts.StorageDegraded != nil {
-		return h.opts.StorageDegraded()
-	}
-	return true
 }
 
 // diagOptions is shared by both ports' health endpoints and the query port's
@@ -389,6 +384,9 @@ func (h *hubRun) run(ctx context.Context) error {
 	go func() { workers.Wait(); close(stopped) }()
 	select {
 	case <-stopped:
+		// The loop is the only producer, so the queue can only shrink now:
+		// give the writer what is left of the shutdown time to empty it.
+		h.closeStorage(shutdownCtx)
 	case <-shutdownCtx.Done():
 		if shutdownErr == nil {
 			shutdownErr = errors.New("engine loop and kubernetes cache did not stop")
@@ -451,23 +449,28 @@ func (h *hubRun) step(now time.Time) {
 	h.state = next
 	h.book.update(prev, next, events)
 	h.logEvents(events)
-	if len(events) > 0 && h.opts.OnEvents != nil {
-		h.opts.OnEvents(events)
+	if len(events) > 0 {
+		h.persistEvents(prev, next, events)
+		if h.opts.OnEvents != nil {
+			h.opts.OnEvents(events)
+		}
 	}
 
 	v := buildView(viewInputs{
-		Now:        now.UTC(),
-		State:      next,
-		Hub:        in.Hub,
-		K8sSnap:    snap,
-		K8s:        in.K8s,
-		Targets:    list,
-		Store:      h.store,
-		Heartbeats: h.col.Heartbeats(),
-		Open:       h.book.openIncidents(),
-		Feed:       h.feed.stats(),
-		Storage:    h.storageDegraded(),
-		PrevSince:  h.since,
+		Now:            now.UTC(),
+		State:          next,
+		Hub:            in.Hub,
+		K8sSnap:        snap,
+		K8s:            in.K8s,
+		Targets:        list,
+		Store:          h.store,
+		Heartbeats:     h.col.Heartbeats(),
+		Open:           h.book.openIncidents(),
+		Feed:           h.feed.stats(),
+		Storage:        h.storageDegraded(),
+		StorageState:   h.storageState(),
+		StoragePending: h.pendingCount(),
+		PrevSince:      h.since,
 	})
 	h.since = v.Since
 	h.view.Store(v)
@@ -514,7 +517,7 @@ func (h *hubRun) diagExtra() map[string]any {
 	m["engine"] = engineInfo
 	m["business"] = businessStats(h.store)
 	m["feed"] = h.feed.stats()
-	m["storage"] = map[string]any{"degraded": h.storageDegraded()}
+	m["storage"] = h.storageDiag()
 	m["api"] = h.api.Stats()
 
 	snap, version, list := h.tgt.current()

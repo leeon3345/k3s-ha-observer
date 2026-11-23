@@ -41,10 +41,13 @@ const (
 	// size check and the Hub's 413 limit cannot drift apart.
 	EnvQueryListenAddr    = "OBSERVER_QUERY_LISTEN_ADDR"
 	EnvDashboardTokenFile = "OBSERVER_DASHBOARD_TOKEN_FILE"
-	EnvTargetNamespace    = "OBSERVER_TARGET_NAMESPACE"
-	EnvHubTokenFile       = "OBSERVER_HUB_TOKEN_FILE"
-	EnvHostIP             = "OBSERVER_HOST_IP"
-	EnvBufferCapacity     = "OBSERVER_BUFFER_CAPACITY"
+	// EnvDBDSNFile is the mounted file holding the database connection string
+	// (TASK-015, ADR-007). The name is the one deploy/40 already sets.
+	EnvDBDSNFile       = "OBSERVER_DB_DSN_FILE"
+	EnvTargetNamespace = "OBSERVER_TARGET_NAMESPACE"
+	EnvHubTokenFile    = "OBSERVER_HUB_TOKEN_FILE"
+	EnvHostIP          = "OBSERVER_HOST_IP"
+	EnvBufferCapacity  = "OBSERVER_BUFFER_CAPACITY"
 
 	// Set by kubelet in every Pod, not by this project's manifests.
 	EnvKubeHost = "KUBERNETES_SERVICE_HOST"
@@ -76,6 +79,10 @@ const (
 	// DefaultDashboardTokenFile is where deploy/40 mounts the read-only
 	// dashboard token Secret.
 	DefaultDashboardTokenFile = "/etc/observer/dashboard/token"
+	// DefaultDBDSNFile is where deploy/40 mounts the optional observer-db
+	// Secret. The Secret is optional, so the file may not exist: that is
+	// "storage disabled", not an error.
+	DefaultDBDSNFile = "/etc/observer/db/dsn"
 	// DefaultTargetNamespace mirrors targets.DefaultNamespace: config may not
 	// import it (internal/archtest), and the value is a setting rather than a
 	// code path because the Namespace has moved once already (baseline §2.1).
@@ -128,6 +135,12 @@ type Hub struct {
 	QueryListenAddr string
 	// DashboardTokenFile is the mounted token Secret. Only the path is kept.
 	DashboardTokenFile string
+	// DBDSNFile is the mounted file with the database connection string
+	// (TASK-015). Only the path is kept, here and in Summary: the string
+	// carries a password and is read by internal/persist alone. A missing file
+	// or an empty path means no database; the Hub then keeps its state in
+	// memory (ADR-007 U1, "storage disabled").
+	DBDSNFile string
 	// TargetNamespace is the observed Namespace.
 	TargetNamespace string
 	// KubeHost and KubePort are the API server's address, read from the
@@ -261,6 +274,7 @@ func LoadHub(args []string, getenv func(string) string) (*Hub, error) {
 	fs.DurationVar(&c.ShutdownTimeout, "shutdown-timeout", l.duration(EnvShutdownTimeout, DefaultShutdownTimeout), "how long graceful shutdown may take")
 	fs.StringVar(&c.QueryListenAddr, "query-listen", l.str(EnvQueryListenAddr, DefaultQueryListenAddr), "address to serve the dashboard, the query API and /diag on")
 	fs.StringVar(&c.DashboardTokenFile, "dashboard-token-file", l.str(EnvDashboardTokenFile, DefaultDashboardTokenFile), "mounted read-only dashboard token file")
+	fs.StringVar(&c.DBDSNFile, "db-dsn-file", l.str(EnvDBDSNFile, DefaultDBDSNFile), "mounted file with the database connection string; absent means no database")
 	fs.StringVar(&c.TargetNamespace, "target-namespace", l.str(EnvTargetNamespace, DefaultTargetNamespace), "Namespace whose Services are probed")
 	fs.Int64Var(&c.MaxBodyBytes, "max-body-bytes", l.int64val(EnvMaxBodyBytes, DefaultMaxBodyBytes), "largest accepted request body")
 	fs.DurationVar(&c.MaxClockSkew, "max-clock-skew", l.duration(EnvMaxClockSkew, DefaultMaxClockSkew), "how far into the future an Agent clock may be")

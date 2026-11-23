@@ -1,6 +1,6 @@
 # TASK-015: Incident·상태 전이·관측자 이벤트 DB 저장과 Hub 재시작 복구
 
-- Status: DRAFT
+- Status: APPROVED (2026-11-23, Human)
 - Related ADR: [ADR-007](../../decisions/ADR-007-storage-durability.md) D1(K3·K4)·D2·D3-3·D3-4·D4·D5·U1·U6·Security (Accepted), [adr-007-review-log.md](../../architecture/adr-007-review-log.md) §12.1(Supabase 선정), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1 재시작 유예·D3 E5-H (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) 라이브러리 정책·TLS 메모 (Accepted)
 - Date: 2026-11-22
 - Branch: `task/015-incident-persistence`
@@ -99,3 +99,40 @@ Hub가 재시작·재배치돼도 Incident와 관측자 이벤트 이력이 이�
 | Q3 | 엔진 패키지 수정 | ID 접두사와 `Restore` 두 가지만 이 Task에서 고친다. TASK-009는 DONE이지만 기능 추가이고 기존 테스트를 바꾸지 않는다 |
 | Q4 | `lock_timeout` 초기값 | 5초. 저장 주기(10초) 안에 재시도가 한 번 들어가는 값이다. V-L 측정 뒤 조정 |
 | Q5 | 메트릭 DB 저장(K1·K2)을 이 Task에 넣을까 | 넣지 않는다. 1단계 범위(K3·K4)로 E5-H와 번들 요구를 충족한다. 넣으면 `PERSIST_GAP`·`last_persisted_seq`까지 따라와 범위가 두 배가 된다 |
+
+## Evidence
+
+작성: 구현 세션(2026-11-24). Status는 `APPROVED`다. `DONE`은 사람이 정한다.
+
+- PR·CI: [PR #74](https://github.com/leeon3345/k3s-ha-observer/pull/74). CI `verify` success: [run 45207999656](https://github.com/leeon3345/k3s-ha-observer/actions/runs/45207999656) (head `39bf270`, `services: postgres`가 healthy, `internal/persist` 테스트 3.7초로 DB 테스트가 건너뛰어지지 않고 실행됨). 이 문서만 바꾸는 마지막 Commit 뒤의 CI 결과는 머지 전에 다시 확인한다.
+- 로컬 실행(Mac, go1.27.4, PostgreSQL 16.15): `gofmt -l .` 출력 없음, `go vet ./...`(linux/arm64 포함)·`staticcheck ./...`·`CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build ./...` 통과, `OBSERVER_TEST_DSN=… go test -race -count=1 ./...` 종료 코드 0. `internal/persist`는 `-count=5 -race`로 5회 연속 통과. 판정은 CI(`ci.yml`, `services: postgres`)가 한다.
+
+### 사람 결정과 변경 범위
+
+| 결정 | 근거 |
+|---|---|
+| Q1~Q5 제안대로 승인, K1·K2 DB 저장 제외 | 2026-11-23, Human |
+| `internal/api`(`Incident.Pending`, `Observer.Storage`, 대시보드 표시)와 경계 표 `internal/hub` 행의 `internal/persist` 추가 허용 | 2026-11-24, Human. Task의 패키지 줄에 없던 변경이라 멈추고 물어 승인받았다 |
+| 이벤트만으로는 최초 신호 시각·노드 연결을 복구할 수 없어 `Store.Enqueue(events, snapshots...)`가 Incident 스냅샷을 선택 인자로 받는다 | 함수 계약의 `Enqueue([]engine.Event)` 호출은 그대로 동작한다 |
+| `ci.yml`·`deploy/README.md`·`deploy/40` 주석·`scripts/`·`go.mod`·`go.sum` | Task 본문(Q2, Scope 7·8, Security)이 요구한 파일 |
+
+### AC별 판정
+
+| ID | 판정 | 근거 테스트 |
+|---|---|---|
+| AC1 | 충족 | `persist`: `TestWriteTwiceChangesNothing`(같은 묶음 두 번), `TestConcurrentWritersDoNotDeadlock`(반대 순서 두 writer, `-race`), `TestLockTimeoutRollsBackAndRetries`(`lock_timeout` 롤백 뒤 재시도). 락 순서 정렬을 끄면 교착 테스트가 실패함을 확인 |
+| AC2 | 충족 | `persist`: `TestOutageThenRecovery`(TCP 프록시로 DB 차단·복구). `hub`: `TestDatabaseAwayKeepsTheHubGoing`(`/readyz` 200, 서비스 DOWN 판정 유지, `observer.storage=degraded`, `incident.pending=true`) |
+| AC3 | 충족 | `persist`: `TestRestartRecovery`(엔진 시각을 직접 넘기는 방식). `hub`: `TestHubStoresIncidentsAndAnotherHubContinuesThem`(Hub A 종료 → Hub B가 같은 ID로 열린 Incident를 보여 줌, 유예 중, 번들에 `OBSERVER_START`(A의 ID)·`observer_restart`). 가짜 시계는 Hub 쪽이 쓰는 `Options.Now` |
+| AC4 | 충족 | `engine`: `TestIncidentIDPrefix`, `TestRestoreIsDeterministic`, 기존 TASK-009 AC2 (e) 테스트 무변경 통과. `persist`: `TestIncidentIDsDoNotMeet` |
+| AC5 | 충족 | `persist`: `TestNoSecretAnywhere`, `TestDSNRefusesWhatDoesNotVerify`. `hub`: `TestDatabaseAwayKeepsTheHubGoing`(`/diag`·summary·incidents·번들·로그에 비밀번호·사용자·DSN 없음, 호스트만), `TestInsecureDatabaseStringStopsTheHub` |
+| AC6 | 충족 | `persist`: `TestRetention`(오래된 닫힌 Incident부터 삭제, 열린 것·최근 이벤트 유지, 삭제한 행 수 카운터) |
+| AC7 | 충족 | 경계 표 `internal/persist`·`internal/hub` 행, `go.sum` 커밋, CI `verify` success(위 링크) |
+| AC8 | 사람 대기 | `scripts/task-015-db-check.sh tls` 출력(P9), Hub Pod 삭제 뒤 같은 ID 이어 감(새 이미지 필요) |
+
+### 남는 일
+
+- **사람**: `tls` 확인(`transfer`가 Mac→master-1 `scp`와 master-1 실행 명령을 보여 준다). 번들로 검증이 안 되고 제공자 CA로 되면 CA를 ConfigMap으로 마운트하는 안을 별도로 올린다(`deploy/`와 DSN의 `sslrootcert`가 바뀐다).
+- **사람**: 새 이미지 빌드·푸시(`scripts/build-push.sh`), `deploy/40`·`50` digest 갱신, `create-secrets.sh`로 `observer-db` 생성, Hub 재시작. 그 뒤 AC8의 Hub Pod 삭제 확인, `latency`(V-L L1), E5-H, 실험일 `dump`.
+- 엔진은 서비스 상태를 복구하지 않는다(복구하면 첫 Step에서 가짜 복구 전이가 나온다). 열린 Incident와 Agent 마지막 상태를 복구하고, 서비스 상태는 새 Probe 결과로 다시 구한다.
+- 큐 넘침·DB 장애 중 Hub 재시작에서는 저장 대기 기록이 사라질 수 있다(ADR-007 D3-3). 메트릭(K1·K2) DB 저장과 `PERSIST_GAP`은 3단계.
+- 실제 Supabase pooler(session mode)에서 `QueryExecModeExec`·`SET LOCAL`·`pg_advisory_xact_lock`이 그대로 동작하는지는 AC8 전에 확인되지 않았다. 로컬 PostgreSQL 16에서만 실행했다.

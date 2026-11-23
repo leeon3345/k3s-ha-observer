@@ -84,9 +84,9 @@ spec:
           env:
             - name: OBSERVER_LISTEN_ADDR
               value: ":8080"
-            # Read by the TASK-012 Hub (internal/config). OBSERVER_DB_DSN_FILE is
-            # not read yet: the database is TASK-015, and until then the Hub
-            # keeps its state in memory and reports "storage degraded".
+            # Read by the Hub (internal/config). OBSERVER_DB_DSN_FILE is the
+            # database connection string (TASK-015): with no file the Hub keeps
+            # its state in memory and reports "storage disabled".
             - name: OBSERVER_QUERY_LISTEN_ADDR
               value: ":8090"
             - name: OBSERVER_DB_DSN_FILE
