@@ -103,6 +103,11 @@ type Observer struct {
 	// StoreLagging is the ADR-007 "storage degraded" state: the database
 	// write is behind, detection and the dashboard are not.
 	StoreLagging bool `json:"store_lagging"`
+	// Storage is the state of the database behind the history (ADR-007 U1,
+	// TASK-015): ok, degraded (writes are failing or late) or disabled (no
+	// database is configured, memory only). StoreLagging is true for the last
+	// two.
+	Storage string `json:"storage,omitempty"`
 	// K8sLagging is set when the Kubernetes cache is stale (ADR-004).
 	K8sLagging bool `json:"k8s_lagging"`
 	// ClockWarnings are the nodes whose clock is off (ADR-005 D5).
@@ -164,6 +169,10 @@ type Incident struct {
 	// absorbed ("영향: frontend").
 	DependencyOf []string `json:"dependency_of,omitempty"`
 	Evidence     Evidence `json:"evidence"`
+	// Pending is set while some step of this incident is not yet written to
+	// the database ("저장 대기", ADR-007 D3-3). The incident itself is real:
+	// the verdict is the Hub's, only its record is late.
+	Pending bool `json:"pending,omitempty"`
 }
 
 // Evidence is the judgment evidence of ADR-006 D6. Its JSON members are the

@@ -320,3 +320,7 @@ code { font-family: var(--mono); font-size: 0.92em; }
 .placeholder p { margin: 0; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* An incident whose record is not yet in the database (TASK-015, ADR-007 D3-3):
+   the observer's colour, because the problem is the observer's, not the target's. */
+.inc-row .tgt small.pending { color: var(--obs); font-weight: 600; }
