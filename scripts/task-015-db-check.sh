@@ -12,6 +12,9 @@
 #                           (needs docker; runs nothing from the image)    TLS memo
 #   master-1   tls          does the distroless CA bundle verify the       ADR-007 P9
 #                           server certificate? is port 5432 reachable?
+#   master-1   continuity   AC8: delete the Hub Pod, then see whether the   TASK-015 AC8, ADR-007
+#              before|after new Hub shows the same open incident IDs and     Verification
+#                           names the old instance in OBSERVER_START
 #   Mac        latency      received_at -> committed_at of the last hour:  ADR-007 V-L L1
 #   (psql)                  count, p50, p95, p99, max
 #   Mac        dump         pg_dump of the K3 and K4 tables to a file      ADR-007 U6
@@ -36,7 +39,15 @@
 # pg_dump must not be older than the server (a Supabase server on PostgreSQL 17
 # needs pg_dump 17).
 #
+# `continuity` needs kubectl, curl and python3 on master-1. It reads the dashboard
+# token from the Secret into a shell variable and hands it to curl on stdin,
+# never on a command line, and prints no token. It deletes nothing: the Pod
+# deletion is printed for you to run (Playbook §7.4·§7.5).
+#
 # Environment (all optional):
+#   KUBECTL     kubectl command, e.g. "sudo k3s kubectl"
+#   HUB_QUERY_URL  query port, default http://192.168.64.11:30080 (NodePort)
+#   STATE_DIR   where `continuity before` leaves its note, default $HOME/.task015
 #   CA_BUNDLE   path of the extracted distroless bundle,
 #               default $HOME/k3s-ha-observer/task015-ca-distroless.crt on
 #               master-1 (see `transfer`) and $HOME/task015-ca-distroless.crt
@@ -352,12 +363,261 @@ dump() {
 	printf 'and checksum in the experiment record (docs/experiments/E*/).\n'
 }
 
+# ------------------------------------------------------- master-1 (AC8)
+
+NS=observer-system
+KUBECTL_BIN=${KUBECTL:-kubectl}
+HUB_QUERY_URL=${HUB_QUERY_URL:-http://$MASTER_HOST:30080}
+STATE_DIR=${STATE_DIR:-$HOME/.task015}
+pass_count=0
+fail_count=0
+
+kube() {
+	# Unquoted on purpose: KUBECTL may be "sudo k3s kubectl".
+	# shellcheck disable=SC2086
+	$KUBECTL_BIN "$@"
+}
+
+head2() { printf '\n== %s\n' "$1"; }
+ok() {
+	printf '  PASS  %s\n' "$1"
+	pass_count=$((pass_count + 1))
+}
+bad() {
+	printf '  FAIL  %s\n' "$1"
+	fail_count=$((fail_count + 1))
+}
+note() { printf '        %s\n' "$1"; }
+
+TOKEN=""
+load_token() {
+	[ -n "$TOKEN" ] && return 0
+	TOKEN=$(kube -n "$NS" get secret observer-dashboard-token -o jsonpath='{.data.token}' 2>/dev/null | base64 -d 2>/dev/null)
+	[ -n "$TOKEN" ] || die "cannot read secret $NS/observer-dashboard-token"
+}
+
+# hub_get PATH: body of a GET on the query port. The token goes to curl on
+# stdin as a config file, so it is not in the process list.
+hub_get() {
+	printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" | curl -fsS -m 15 -K - "$HUB_QUERY_URL$1"
+}
+
+hub_ready() { [ "$(curl -s -o /dev/null -w '%{http_code}' -m 5 "$HUB_QUERY_URL/readyz")" = 200 ]; }
+
+# hub_pod: "<name> <uid> <node>" of the Hub Pod.
+hub_pod() {
+	kube -n "$NS" get pods -l app.kubernetes.io/component=hub \
+		-o jsonpath='{.items[0].metadata.name} {.items[0].metadata.uid} {.items[0].spec.nodeName}' 2>/dev/null
+}
+
+need_cluster_tools() {
+	command -v "${KUBECTL_BIN%% *}" >/dev/null 2>&1 || die "kubectl not found: $KUBECTL_BIN (set KUBECTL=\"sudo k3s kubectl\")"
+	command -v curl >/dev/null 2>&1 || die "curl not found"
+	command -v python3 >/dev/null 2>&1 || die "python3 not found (it reads the JSON)"
+	kube version --request-timeout=10s >/dev/null 2>&1 || die "cannot reach the API server with: $KUBECTL_BIN"
+}
+
+# state_lines WORKDIR: observer and storage state from /api/v1/summary and /diag.
+state_lines() {
+	hub_get /api/v1/summary >"$1/summary.json" || return 1
+	hub_get /diag >"$1/diag.json" || return 1
+	python3 - "$1/summary.json" "$1/diag.json" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))
+d = json.load(open(sys.argv[2]))
+o = s.get("observer", {})
+print("        observer.storage=%s store_lagging=%s restart_grace=%s" % (o.get("storage"), o.get("store_lagging"), o.get("restart_grace")))
+st = d.get("storage", {})
+keys = ("storage", "host", "queued_events", "pending_incidents", "committed", "retries", "dropped", "pruned", "consecutive_failures", "last_error")
+print("        /diag storage: " + " ".join("%s=%s" % (k, st[k]) for k in keys if k in st))
+print("        hub boot_id=%s" % d.get("boot_id"))
+PY
+}
+
+# open_incidents WORKDIR: "<id>|<kind>|<target>|<severity>|<pending>" per open incident.
+open_incidents() {
+	hub_get /api/v1/incidents >"$1/incidents.json" || return 1
+	python3 - "$1/incidents.json" <<'PY'
+import json, sys
+for i in json.load(open(sys.argv[1])).get("incidents", []):
+    if i.get("open"):
+        print("%s|%s|%s|%s|%s" % (i["id"], i.get("kind"), i.get("target"), i.get("severity"), "pending" if i.get("pending") else "stored"))
+PY
+}
+
+continuity() {
+	need_cluster_tools
+	load_token
+	mkdir -p "$STATE_DIR"
+	local work phase=${1:-}
+	work=$(mktemp -d "${TMPDIR:-/tmp}/task015.XXXXXX") || die "mktemp failed"
+	# Double quotes: $work is local, and the trap runs after the function returns.
+	# shellcheck disable=SC2064
+	trap "rm -rf '$work'" EXIT
+
+	case $phase in
+	before)
+		head2 "before: the Hub, its storage, and the open incidents"
+		local pod uid node boot
+		read -r pod uid node <<<"$(hub_pod)"
+		[ -n "$pod" ] || die "no Hub Pod"
+		note "Hub Pod $pod on $node ($uid)"
+		hub_ready_check
+		state_lines "$work" || die "the Hub's query port did not answer ($HUB_QUERY_URL)"
+		boot=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("boot_id",""))' "$work/diag.json")
+		local inc
+		inc=$(open_incidents "$work") || die "cannot read /api/v1/incidents"
+		if [ -z "$inc" ]; then
+			bad "no open incident: open one first (steps below), then run this again"
+			continuity_steps
+			return 1
+		fi
+		printf '%s\n' "$inc" | while IFS='|' read -r id kind target sev pend; do
+			note "open  $id  $kind/$target  $sev  [$pend]"
+		done
+		if printf '%s\n' "$inc" | grep -q '|pending$'; then
+			bad "an incident is still pending (not stored yet): wait a few seconds and run this again"
+			return 1
+		fi
+		ok "every open incident is stored"
+		{
+			printf 'POD %s %s\n' "$pod" "$uid"
+			printf 'BOOT %s\n' "$boot"
+			printf '%s\n' "$inc" | sed 's/^/INC /'
+		} >"$STATE_DIR/continuity.before"
+		cat <<TXT
+
+Now delete the Hub Pod yourself (this changes the cluster, so it is not run here):
+
+    $KUBECTL_BIN -n $NS delete pod -l app.kubernetes.io/component=hub
+
+Then straight away:
+
+    scripts/task-015-db-check.sh continuity after
+TXT
+		;;
+	after)
+		[ -f "$STATE_DIR/continuity.before" ] || die "run 'continuity before' first"
+		local oldpod olduid oldboot
+		read -r _ oldpod olduid <<<"$(grep '^POD ' "$STATE_DIR/continuity.before")"
+		read -r _ oldboot <<<"$(grep '^BOOT ' "$STATE_DIR/continuity.before")"
+
+		head2 "after: the replacement Hub (up to 180 s for the Pod, 120 s to be ready)"
+		local deadline=$((SECONDS + 180)) pod="" uid="" node="" t0=$SECONDS
+		while [ $SECONDS -lt $deadline ]; do
+			read -r pod uid node <<<"$(hub_pod)"
+			[ -n "$uid" ] && [ "$uid" != "$olduid" ] && break
+			pod=""
+			sleep 2
+		done
+		[ -n "$pod" ] || die "no replacement Hub Pod appeared; was the old one deleted?"
+		note "replacement Pod $pod on $node (the old one was $oldpod)"
+		deadline=$((SECONDS + 120))
+		until hub_ready; do
+			[ $SECONDS -lt $deadline ] || die "the new Hub was not ready within 120 s"
+			sleep 2
+		done
+		ok "the new Hub is ready $((SECONDS - t0)) s after the Pod appeared"
+
+		head2 "the incidents that were open"
+		local now_inc="" missing want=0
+		deadline=$((SECONDS + 90))
+		while :; do
+			now_inc=$(open_incidents "$work") || now_inc=""
+			missing=0
+			want=0
+			while read -r tag id _; do
+				[ "$tag" = INC ] || continue
+				id=${id%%|*}
+				want=$((want + 1))
+				printf '%s\n' "$now_inc" | grep -q "^$id|" || missing=$((missing + 1))
+			done <"$STATE_DIR/continuity.before"
+			[ "$missing" = 0 ] && break
+			[ $SECONDS -lt $deadline ] || break
+			sleep 2
+		done
+		if [ "$want" -gt 0 ] && [ "$missing" = 0 ]; then
+			ok "all $want open incidents are open in the new Hub under the same IDs"
+		else
+			bad "$missing of $want open incidents are not open in the new Hub"
+		fi
+		printf '%s\n' "$now_inc" | while IFS='|' read -r id kind target sev pend; do
+			[ -n "$id" ] && note "open  $id  $kind/$target  $sev  [$pend]"
+		done
+
+		head2 "storage and the restart grace"
+		state_lines "$work" || bad "the Hub's query port stopped answering"
+		if python3 - "$work/summary.json" <<'PY'
+import json, sys
+o = json.load(open(sys.argv[1])).get("observer", {})
+sys.exit(0 if o.get("storage") == "ok" else 1)
+PY
+		then ok "storage is ok"; else bad "storage is not ok (see the lines above)"; fi
+
+		head2 "the bundle: OBSERVER_START and observer_restart"
+		local since until
+		since=$(date -u -d '-2 hours' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-2H +%Y-%m-%dT%H:%M:%SZ)
+		until=$(date -u -d '+5 minutes' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+5M +%Y-%m-%dT%H:%M:%SZ)
+		if hub_get "/api/v1/export?since=$since&until=$until" >"$work/export.json"; then
+			# The Python prints its own PASS or FAIL lines; the counters follow its exit status.
+			if python3 - "$work/export.json" "$oldboot" "$STATE_DIR/continuity.before" <<'PY'
+import json, sys
+e = json.load(open(sys.argv[1]))
+old = sys.argv[2]
+ids = [l.split(" ", 1)[1].split("|")[0] for l in open(sys.argv[3]) if l.startswith("INC ")]
+ev = e.get("events", [])
+start = [x for x in ev if x.get("reason") == "observer_start" and old and old in x.get("detail", "")]
+restart = {x.get("incident_id") for x in ev if x.get("reason") == "observer_restart"}
+print("        bundle hub_instance_id=%s notes=%s" % (e.get("hub_instance_id"), e.get("notes")))
+for x in start:
+    print("        OBSERVER_START %s: %s" % (x.get("at"), x.get("detail")))
+ok_start = bool(start)
+ok_restart = all(i in restart for i in ids)
+print("  %s  OBSERVER_START names the old instance %s" % ("PASS" if ok_start else "FAIL", old))
+print("  %s  observer_restart is recorded for every restored incident" % ("PASS" if ok_restart else "FAIL"))
+sys.exit(0 if ok_start and ok_restart else 1)
+PY
+			then
+				pass_count=$((pass_count + 2))
+			else
+				fail_count=$((fail_count + 1))
+			fi
+		else
+			bad "the bundle could not be read"
+		fi
+		printf '\n== %s PASS, %s FAIL ==\n' "$pass_count" "$fail_count"
+		[ "$fail_count" = 0 ]
+		;;
+	steps) continuity_steps ;;
+	*) die "usage: continuity before | after | steps" ;;
+	esac
+}
+
+hub_ready_check() {
+	if hub_ready; then ok "the Hub is ready"; else bad "the Hub's /readyz does not answer 200"; fi
+}
+
+continuity_steps() {
+	cat <<TXT
+
+How to open an incident to continue (same as E2-b, TASK-013):
+
+    $KUBECTL_BIN -n online-boutique scale deploy/emailservice --replicas=0
+
+Wait until the dashboard (or this script) shows it open, about 30 s. After the check,
+put the service back:
+
+    $KUBECTL_BIN -n online-boutique scale deploy/emailservice --replicas=1
+TXT
+}
+
 case ${1:-} in
 transfer) transfer ;;
 ca-extract) ca_extract ;;
 tls) tls ;;
 latency) latency ;;
 dump) dump ;;
+continuity) shift; continuity "$@" ;;
 -h | --help | help) usage 0 ;;
 *) usage 1 ;;
 esac

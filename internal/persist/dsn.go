@@ -54,11 +54,23 @@ func readDSN(path string) (string, error) {
 // result rather than at the text of the string, so a PGSSLMODE in the
 // environment or a different spelling cannot get around it.
 func parseDSN(dsn string, allowPlain bool) (*pgx.ConnConfig, *redactor, error) {
-	cfg, err := pgx.ParseConfig(dsn)
 	r := newRedactor(dsn)
+	// Text in front of the scheme makes the driver read the whole string as
+	// key=value pairs, which can succeed with a garbage key and hide the real
+	// mistake behind a later one ("must use verify-full"). Say it first.
+	if i := strings.Index(dsn, "://"); i >= 0 {
+		if scheme := strings.TrimSpace(dsn[:i]); scheme != "postgres" && scheme != "postgresql" || dsn[:i] != scheme {
+			return nil, r, fmt.Errorf("%w: %s", ErrInvalidDSN, describeParseFailure(dsn))
+		}
+	}
+	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
-		// The error text may repeat parts of the string; none of it is kept.
-		return nil, r, fmt.Errorf("%w: %s", ErrInvalidDSN, r.clean(err.Error()))
+		// The driver's text quotes the whole string, with the password masked
+		// but the user name and the rest as they are, and a string that does not
+		// parse gives the redactor nothing to find (it learns the user and the
+		// password from a parsed URL). So none of the driver's text is kept: the
+		// message says what to check instead.
+		return nil, r, fmt.Errorf("%w: %s", ErrInvalidDSN, describeParseFailure(dsn))
 	}
 	r.add(cfg.Password, cfg.User)
 	if !allowPlain {
@@ -74,6 +86,24 @@ func parseDSN(dsn string, allowPlain bool) (*pgx.ConnConfig, *redactor, error) {
 		}
 	}
 	return cfg, r, nil
+}
+
+// describeParseFailure names what is probably wrong with a connection string
+// that did not parse, without quoting any of it. The usual mistakes are text
+// in front of the scheme (a "$ " copied with a shell prompt, a quote) and an
+// unencoded special character in the password.
+func describeParseFailure(dsn string) string {
+	s := strings.TrimSpace(dsn)
+	if i := strings.Index(s, "://"); i >= 0 {
+		if scheme := s[:i]; scheme != "postgres" && scheme != "postgresql" {
+			return "the text before :// is not postgres or postgresql (is there a leading \"$ \", a space or a quote in front of the string?)"
+		}
+		return "check the host and the port, and percent-encode special characters in the password (@ : / ? # & % and spaces)"
+	}
+	if !strings.Contains(s, "=") {
+		return "the string is neither postgres://… nor postgresql://… nor key=value pairs"
+	}
+	return "check the key=value pairs, and quote values that hold spaces"
 }
 
 func requireVerifyFull(cfg *pgx.ConnConfig) error {

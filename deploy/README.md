@@ -116,9 +116,23 @@ Incident·상태 전이·관측자 이벤트(K3·K4)를 외부 PostgreSQL(Supaba
 | 항목 | 값 |
 |---|---|
 | 연결 | Supabase shared pooler **session mode** `5432`(IPv4). 연결 문자열은 `observer-db` Secret의 `dsn` 키 |
-| TLS | `sslmode=verify-full` **필수**. 그보다 약한 문자열(`require` 이하)이거나 해석할 수 없으면 Hub는 **시작을 거부**한다(종료 코드 2). 제공자 CA를 따로 마운트해야 하는지는 `scripts/task-015-db-check.sh tls`로 확인한다(ADR-007 P9) |
+| TLS | `sslmode=verify-full` **필수**. 그보다 약한 문자열(`require` 이하)이거나 해석할 수 없으면 Hub는 **시작을 거부**한다(종료 코드 2). **Supabase 루트 CA는 distroless 번들에 없어서**(2026-11-24 `tls` 확인, ADR-007 P9) 제공자 CA를 ConfigMap `observer-db-ca`로 마운트하고 DSN에 `sslrootcert=/etc/observer/db-ca/ca.crt`를 붙인다. 아래 절차 |
 | 상태 | `/api/v1/summary`의 `observer.storage`와 `/diag`의 `storage`: `ok`·`degraded`(연결·저장 실패, 큐가 밀림)·`disabled`(Secret 없음) |
 | 자격 증명 | 로그·`/diag`·오류에 남지 않는다(호스트 이름만). 이미지·build-arg·ENV에도 넣지 않는다 |
+
+**제공자 CA 마운트 절차 (Supabase의 경우).** 클러스터를 바꾸는 명령이라 사람이 master-1에서 실행한다.
+
+1. Supabase 대시보드(Database 설정의 SSL 항목)에서 루트 CA 인증서를 받아 master-1로 보낸다. 받은 파일이 공식 루트인지는
+   `scripts/task-015-db-check.sh tls`에 그 경로를 주어 확인한다(번들은 FAIL, 제공자 CA는 PASS여야 한다).
+2. ConfigMap을 만든다. 인증서는 공개 정보라 Secret이 아니고, 저장소에도 커밋하지 않는다.
+   ```bash
+   kubectl -n observer-system create configmap observer-db-ca --from-file=ca.crt=<받은 파일>
+   ```
+3. `observer-db` Secret의 연결 문자열 끝에 `&sslrootcert=/etc/observer/db-ca/ca.crt`를 붙여 `scripts/create-secrets.sh`로 만든다.
+4. Hub를 (다시) 시작한다. ConfigMap이 없는데 DSN이 그 경로를 가리키면 Hub는 `invalid configuration`으로 시작을 거부한다
+   (검증 없이 연결하지 않는다).
+
+`Supabase Root 2021 CA`는 2031-04-26에 만료된다. 그 전에 ConfigMap의 인증서를 바꾸고 Hub를 다시 시작한다.
 
 - **Supabase의 Data API는 꺼 둔 채로 둔다**(생성 때 껐다, adr-007-review-log §12.1). Hub는 Postgres 프로토콜로만
   접속한다. 이 스키마의 테이블에는 RLS를 켜지 않았으므로, Data API를 켜면 접근 제어 없는 테이블이 REST로 노출될 수

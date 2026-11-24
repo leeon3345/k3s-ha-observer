@@ -127,12 +127,32 @@ Hub가 재시작·재배치돼도 Incident와 관측자 이벤트 이력이 이�
 | AC5 | 충족 | `persist`: `TestNoSecretAnywhere`, `TestDSNRefusesWhatDoesNotVerify`. `hub`: `TestDatabaseAwayKeepsTheHubGoing`(`/diag`·summary·incidents·번들·로그에 비밀번호·사용자·DSN 없음, 호스트만), `TestInsecureDatabaseStringStopsTheHub` |
 | AC6 | 충족 | `persist`: `TestRetention`(오래된 닫힌 Incident부터 삭제, 열린 것·최근 이벤트 유지, 삭제한 행 수 카운터) |
 | AC7 | 충족 | 경계 표 `internal/persist`·`internal/hub` 행, `go.sum` 커밋, CI `verify` success(위 링크) |
-| AC8 | 사람 대기 | `scripts/task-015-db-check.sh tls` 출력(P9), Hub Pod 삭제 뒤 같은 ID 이어 감(새 이미지 필요) |
+| AC8 | 충족 | 사람 실행 2026-11-24, master-1. `tls`(제공자 CA PASS, 아래 P9)와 `continuity before|after`(5 PASS, 0 FAIL). 아래 "AC8 실행 기록" |
+
+### P9 확인 결과 (TLS CA 제공 방식, 2026-11-24, 사람 실행, master-1)
+
+`scripts/task-015-db-check.sh tls`, 호스트 `aws-1-ap-northeast-1.pooler.supabase.com:5432`, OpenSSL 3.0.13.
+
+- IPv4 도달: PASS(`13.114.6.6`, `18.176.230.146`, `57.182.231.186`).
+- 서버 체인: `*.pooler.supabase.com`(~2030-03-11) ← `Supabase Intermediate 2021 CA`(~2033-10-21) ← `Supabase Root 2021 CA`(자체 서명, ~2031-04-26).
+- distroless 번들(150개): **FAIL**, `Verify return code: 19 (self-signed certificate in certificate chain)`.
+- 제공자 CA 파일(Supabase에서 받은 루트): **PASS**, `Verify return code: 0 (ok)`.
+- 결정: ADR-007 Security가 정해 둔 예비안으로 간다. 제공자 CA를 ConfigMap `observer-db-ca`로 `/etc/observer/db-ca`에 마운트하고 DSN에 `sslrootcert=/etc/observer/db-ca/ca.crt`를 붙인다. 코드 변경은 없다. 로컬 TLS PostgreSQL에서 `verify-full` + `sslrootcert`는 `storage ok`, `sslrootcert` 없이는 x509 실패로 `degraded`임을 확인했고, `persist`의 단위 테스트(`TestDSNWithProviderRootCert`, `TestDSNRootCertMissingFileRefusesToStart`, `TestRootCertDoesNotWeakenTheMode`)가 파싱 규칙을 고정한다. 파일이 없으면 Hub는 시작을 거부한다.
+
+### AC8 실행 기록 (2026-11-24, 사람 실행, master-1, 이미지 `sha256:eb1bb353…` = 커밋 `5712a7e`)
+
+순서: ConfigMap `observer-db-ca` 생성 → `create-secrets.sh`로 `observer-db`(session pooler, `sslmode=verify-full&sslrootcert=/etc/observer/db-ca/ca.crt`) → `apply.sh` → Hub 로그 `state restored`(DB 연결·TLS 검증·스키마 적용·읽기 성공) → `emailservice` 0 스케일로 Incident를 열어 둠 → `continuity before` → Hub Pod 삭제 → `continuity after`.
+
+- 첫 기동은 실패했다. Secret의 DSN 앞에 `$ `(셸 프롬프트)가 붙어 `invalid configuration`으로 CrashLoop. Secret을 다시 만들자 정상. 이 사고에서 파싱 실패 오류가 사용자 이름(프로젝트 ref)을 로그에 찍는 결함을 찾아 고쳤다(`d34a8d5`, `TestParseFailureQuotesNothing`). 비밀번호는 드라이버가 가려 노출되지 않았다.
+- `before`: Hub `observer-hub-5b77f47697-gdcgw`(master-3, boot_id `d164bacc…`), `observer.storage=ok`, `/diag storage: committed=9 retries=0 dropped=0`, 열린 Incident `inc-d164bacc-000001`(availability/emailservice, down) `[stored]`.
+- `after`: 새 Pod `observer-hub-5b77f47697-qblzd`(master-3, boot_id `99a47692…`)가 Pod 출현 0초 뒤 Ready. 같은 Incident ID가 열려 있음(PASS), `observer.storage=ok`, `restart_grace=true`(PASS). 번들에 `OBSERVER_START previous_instance=d164bacc… previous_last_committed_at=2026-11-24T04:29:25.92156Z open_incidents_restored=1`(PASS), 열린 Incident마다 `observer_restart`(PASS). 시작 직후라 `queued_events=16 pending_incidents=1`로 그 Incident가 `pending`이었고 번들 `notes`에 `pending, not yet stored`가 실렸다.
+- 1~2분 뒤: `queued_events=0 pending_incidents=0 committed=10 retries=0 dropped=0 consecutive_failures=0`, `storage=ok`. 큐가 비워지고 `pending`이 풀림.
+- 한계: 이번 확인은 Pod 삭제(같은 노드 master-3에 재생성)다. 다른 노드로의 재배치와 노드 정지는 E5-H에서 본다. `latency`(V-L L1)와 `dump`는 아직 실행하지 않았다.
 
 ### 남는 일
 
-- **사람**: `tls` 확인(`transfer`가 Mac→master-1 `scp`와 master-1 실행 명령을 보여 준다). 번들로 검증이 안 되고 제공자 CA로 되면 CA를 ConfigMap으로 마운트하는 안을 별도로 올린다(`deploy/`와 DSN의 `sslrootcert`가 바뀐다).
-- **사람**: 새 이미지 빌드·푸시(`scripts/build-push.sh`), `deploy/40`·`50` digest 갱신, `create-secrets.sh`로 `observer-db` 생성, Hub 재시작. 그 뒤 AC8의 Hub Pod 삭제 확인, `latency`(V-L L1), E5-H, 실험일 `dump`.
+- **사람**: 루트 CA 만료(2031-04-26) 전 ConfigMap `observer-db-ca` 교체.
+- **사람**: `latency`(V-L L1, 1시간 이상 쌓인 뒤), E5-H(노드 정지), 실험일 `dump`. 이 PR 머지 뒤 `d34a8d5`(파싱 오류 가림 수정)를 담은 이미지를 다음에 빌드할 때 `deploy/40`·`50` digest를 다시 갱신한다.
 - 엔진은 서비스 상태를 복구하지 않는다(복구하면 첫 Step에서 가짜 복구 전이가 나온다). 열린 Incident와 Agent 마지막 상태를 복구하고, 서비스 상태는 새 Probe 결과로 다시 구한다.
 - 큐 넘침·DB 장애 중 Hub 재시작에서는 저장 대기 기록이 사라질 수 있다(ADR-007 D3-3). 메트릭(K1·K2) DB 저장과 `PERSIST_GAP`은 3단계.
 - 실제 Supabase pooler(session mode)에서 `QueryExecModeExec`·`SET LOCAL`·`pg_advisory_xact_lock`이 그대로 동작하는지는 AC8 전에 확인되지 않았다. 로컬 PostgreSQL 16에서만 실행했다.
