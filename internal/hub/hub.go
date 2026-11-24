@@ -44,6 +44,7 @@ import (
 	"github.com/leeon3345/k3s-ha-observer/internal/persist"
 	"github.com/leeon3345/k3s-ha-observer/internal/store"
 	"github.com/leeon3345/k3s-ha-observer/internal/targets"
+	"github.com/leeon3345/k3s-ha-observer/internal/topology"
 	"github.com/leeon3345/k3s-ha-observer/internal/wire"
 )
 
@@ -144,6 +145,7 @@ type hubRun struct {
 
 	col      *collector.Collector
 	flows    *collector.Flows // the conntrack collectors' path, apart from col (TASK-014)
+	flowFeed *flowFeed
 	store    *store.Store
 	db       *persist.Store // the database behind the history; disabled when none is configured
 	verifier *auth.Verifier
@@ -155,6 +157,11 @@ type hubRun struct {
 	ready    *diag.Readiness
 
 	view atomic.Pointer[view]
+	// topo is owned by the engine loop goroutine like state is; topoView is
+	// the graph it last published, which the API and the export read.
+	topo      topology.State
+	topoView  atomic.Pointer[api.Topology]
+	topoStats atomic.Pointer[topoStats]
 
 	// Owned by the engine loop goroutine, which is the only one that reads or
 	// writes them after start-up.
@@ -246,6 +253,8 @@ func newHubRun(cfg config.Hub, logger *slog.Logger, opts Options) (*hubRun, erro
 		OnBatch: h.feed.offer,
 	})
 
+	h.flowFeed = newFlowFeed(opts.FeedCapacity)
+	h.topo = topology.NewState(topology.Options{Namespace: cfg.TargetNamespace, NodeState: h.nodeState})
 	h.flows = collector.NewFlows(collector.FlowOptions{
 		MaxBodyBytes:      cfg.MaxFlowBodyBytes,
 		MaxClockSkew:      cfg.MaxClockSkew,
@@ -256,6 +265,7 @@ func newHubRun(cfg config.Hub, logger *slog.Logger, opts Options) (*hubRun, erro
 		Now:               opts.Now,
 		Logger:            logger.With("component", "flows"),
 		Auth:              h.verifier,
+		OnFlows:           h.flowFeed.offer,
 	})
 
 	h.api = api.New(api.Options{
@@ -268,8 +278,7 @@ func newHubRun(cfg config.Hub, logger *slog.Logger, opts Options) (*hubRun, erro
 		Metrics: func(target string, since time.Time) (api.Metrics, bool) {
 			return metricsFor(h.store, h.view.Load(), target, since)
 		},
-		// Topology stays nil: the service graph is TASK-014's, and until then
-		// /topology answers with empty lists (TASK-010 Scope 5).
+		Topology: h.topologyGraph,
 		Export: func(ctx context.Context, since, until time.Time) (api.Export, error) {
 			return buildExport(ctx, h, since, until)
 		},
@@ -489,6 +498,7 @@ func (h *hubRun) step(now time.Time) {
 	})
 	h.since = v.Since
 	h.view.Store(v)
+	h.stepTopology(now, snap, list)
 	h.steps.Add(1)
 	h.lastStepAt.Store(now.UnixNano())
 }
@@ -531,6 +541,7 @@ func (h *hubRun) diagExtra() map[string]any {
 	}
 	m["engine"] = engineInfo
 	m["flows"] = h.flows.DiagExtra()
+	m["topology"] = h.topologyDiag()
 	m["business"] = businessStats(h.store)
 	m["feed"] = h.feed.stats()
 	m["storage"] = h.storageDiag()

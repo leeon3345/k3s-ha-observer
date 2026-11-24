@@ -34,6 +34,11 @@ func buildExport(ctx context.Context, h *hubRun, since, until time.Time) (api.Ex
 		Metrics:       []api.Metrics{},
 		Edges:         []api.TopologyEdge{},
 	}
+	// The Edge table as it is now (ADR-007 K7 first stage, memory only; the
+	// database does not hold Edges).
+	if g := h.topoView.Load(); g != nil {
+		out.Edges = append(out.Edges, g.Edges...)
+	}
 	if withDB {
 		out.Notes = append(out.Notes,
 			"incidents and events: the database (most recent kept rows) merged with the Hub's memory; metrics: the Hub's memory only (last "+h.store.Retention().String()+")")

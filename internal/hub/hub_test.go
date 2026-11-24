@@ -98,6 +98,7 @@ func newFakeCluster(t *testing.T) *fakeCluster {
 		// Hub audience, but a different account from the main Agent's.
 		"token-collector-master-1": {username: collector.CollectorServiceAccount, node: "master-1", audiences: []string{auth.DefaultAudience}},
 		"token-collector-master-2": {username: collector.CollectorServiceAccount, node: "master-2", audiences: []string{auth.DefaultAudience}},
+		"token-collector-master-3": {username: collector.CollectorServiceAccount, node: "master-3", audiences: []string{auth.DefaultAudience}},
 	}}
 	c.nodes = []k8s.Node{readyNode("master-1"), readyNode("master-2"), readyNode("master-3")}
 	c.pods = []k8s.Pod{
@@ -1350,5 +1351,91 @@ func TestFlowPathTakesOnlyTheCollectorAccount(t *testing.T) {
 		if resp.StatusCode == http.StatusOK {
 			t.Errorf("the query port accepted a POST to %s", wire.FlowsPath)
 		}
+	}
+}
+
+// TASK-014 Scope 4 to 6 through the Hub: a flow batch from the collector of the
+// caller's node becomes an Edge on the query port within a step, the collector
+// is shown as stopped after thirty seconds of silence, the Edge is in the
+// evidence bundle, and none of it reaches the engine's judgement.
+func TestFlowBatchBecomesAnEdge(t *testing.T) {
+	f := startHub(t, nil)
+	f.waitForKube()
+
+	// frontend (10.42.2.10 on master-3) calls cartservice through its
+	// ClusterIP; the reply comes from the backend Pod (10.42.0.20).
+	b := testFlowBatch("master-3", 1, f.clk.Now())
+	b.Flows[0].OrigSrc = netip.MustParseAddr("10.42.2.10")
+	b.Flows[0].OrigDst = netip.MustParseAddr("10.43.1.2")
+	b.Flows[0].OrigDport = 7070
+	b.Flows[0].New = true
+	if status, body := postFlowBatch(t, f, "token-collector-master-3", b); status != http.StatusOK {
+		t.Fatalf("flow batch = %d %s", status, body)
+	}
+
+	var graph api.TopologyResponse
+	waitUntil := func(cond func() bool, what string) {
+		t.Helper()
+		f.waitFor(what, cond)
+	}
+	fetch := func() {
+		t.Helper()
+		status, raw := doGet(t, f.queryURL("/api/v1/topology"), dashboardToken)
+		if status != http.StatusOK {
+			t.Fatalf("/topology = %d", status)
+		}
+		graph = api.TopologyResponse{}
+		if err := json.Unmarshal(raw, &graph); err != nil {
+			t.Fatalf("decode /topology: %v (%s)", err, raw)
+		}
+	}
+	waitUntil(func() bool { fetch(); return len(graph.Edges) == 1 }, "the Edge to appear on /topology")
+
+	e := graph.Edges[0]
+	if e.From != "frontend" || e.To != "cartservice" || e.ViaService != "cartservice" || e.Source != "observed" ||
+		e.State != api.EdgeActive || e.NewConns1m != 1 || e.ActiveConns != 1 {
+		t.Fatalf("edge = %+v", e)
+	}
+	if len(graph.CollectorsStopped) != 0 {
+		t.Fatalf("collectors stopped = %v, want none", graph.CollectorsStopped)
+	}
+
+	// The evidence bundle carries the Edge list (Scope 6).
+	status, raw := doGet(t, f.queryURL("/api/v1/export?since="+t0.Add(-time.Hour).Format(time.RFC3339)+"&until="+f.clk.Now().Add(time.Hour).Format(time.RFC3339)), dashboardToken)
+	if status != http.StatusOK {
+		t.Fatalf("/export = %d", status)
+	}
+	var bundle api.ExportResponse
+	if err := json.Unmarshal(raw, &bundle); err != nil {
+		t.Fatalf("decode /export: %v", err)
+	}
+	if len(bundle.Edges) != 1 || bundle.Edges[0].From != "frontend" {
+		t.Fatalf("export edges = %+v", bundle.Edges)
+	}
+
+	// Silence for thirty seconds: the collector is stopped, the Edge is not
+	// gone, and no heartbeat was ever involved.
+	f.clk.Advance(31 * time.Second)
+	waitUntil(func() bool { fetch(); return len(graph.CollectorsStopped) == 1 }, "the collector to be shown as stopped")
+	if graph.CollectorsStopped[0] != "master-3" {
+		t.Fatalf("collectors stopped = %v", graph.CollectorsStopped)
+	}
+	if len(graph.Edges) != 1 || graph.Edges[0].State == api.EdgeGone {
+		t.Fatalf("edges after the silence = %+v", graph.Edges)
+	}
+
+	// The diagnostic page shows the aggregation's counters.
+	_, diagRaw := doGet(t, f.queryURL("/diag"), dashboardToken)
+	var d struct {
+		Topology struct {
+			Edges   int `json:"edges"`
+			Entries int `json:"entries_total"`
+		} `json:"topology"`
+	}
+	if err := json.Unmarshal(diagRaw, &d); err != nil {
+		t.Fatalf("decode /diag: %v", err)
+	}
+	if d.Topology.Edges != 1 || d.Topology.Entries != 1 {
+		t.Errorf("/diag topology = %+v", d.Topology)
 	}
 }
