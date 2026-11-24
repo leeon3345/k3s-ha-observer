@@ -49,6 +49,10 @@ const (
 	EnvHostIP          = "OBSERVER_HOST_IP"
 	EnvBufferCapacity  = "OBSERVER_BUFFER_CAPACITY"
 
+	// TASK-014. EnvMode picks what the agent binary runs; the default is the
+	// per-node Agent, and "conntrack" is the collector of ADR-011 D5.
+	EnvMode = "OBSERVER_MODE"
+
 	// Set by kubelet in every Pod, not by this project's manifests.
 	EnvKubeHost = "KUBERNETES_SERVICE_HOST"
 	EnvKubePort = "KUBERNETES_SERVICE_PORT"
@@ -95,6 +99,13 @@ const (
 	MaxBufferCapacity     = 1024
 )
 
+// The values of the Agent's -mode (ADR-011 D5: one binary, a mode for the
+// conntrack collector).
+const (
+	ModeAgent     = "agent"
+	ModeConntrack = "conntrack"
+)
+
 // ErrInvalid wraps every configuration failure. main maps it to exit code 2.
 var ErrInvalid = errors.New("invalid configuration")
 
@@ -125,6 +136,10 @@ type Agent struct {
 	BufferCapacity int
 	// MaxBodyBytes is the same OBSERVER_MAX_BODY_BYTES the Hub reads.
 	MaxBodyBytes int64
+	// Mode is ModeAgent or ModeConntrack. Once is the diagnostic form of the
+	// conntrack mode: dump once, print counts, exit (TASK-014 Scope 1).
+	Mode string
+	Once bool
 }
 
 // Hub holds the Hub settings.
@@ -221,6 +236,8 @@ func LoadAgent(args []string, getenv func(string) string) (*Agent, error) {
 	fs.StringVar(&c.HostIP, "host-ip", l.str(EnvHostIP, ""), "this node's address, used to reach its kubelet (required)")
 	fs.IntVar(&c.BufferCapacity, "buffer-capacity", l.intval(EnvBufferCapacity, DefaultBufferCapacity), "batches held while the Hub is unreachable")
 	fs.Int64Var(&c.MaxBodyBytes, "max-body-bytes", l.int64val(EnvMaxBodyBytes, DefaultMaxBodyBytes), "largest batch body, the same limit the Hub enforces")
+	fs.StringVar(&c.Mode, "mode", l.str(EnvMode, ModeAgent), "what to run: agent or conntrack")
+	fs.BoolVar(&c.Once, "once", false, "with -mode=conntrack: dump once, print counts only, exit")
 
 	if err := fs.Parse(args); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
@@ -230,6 +247,23 @@ func LoadAgent(args []string, getenv func(string) string) (*Agent, error) {
 	}
 	errs := l.errs
 	errs = append(errs, c.Common.problems()...)
+	switch c.Mode {
+	case ModeAgent:
+		if c.Once {
+			errs = append(errs, "-once is only for -mode=conntrack")
+		}
+	case ModeConntrack:
+		if c.Once {
+			// The diagnostic dump talks to no Hub and needs no identity, so
+			// none of the Agent's own settings is required.
+			if len(errs) > 0 {
+				return nil, fmt.Errorf("%w: %s", ErrInvalid, strings.Join(errs, "; "))
+			}
+			return c, nil
+		}
+	default:
+		errs = append(errs, fmt.Sprintf("-mode must be %q or %q", ModeAgent, ModeConntrack))
+	}
 	if c.NodeName == "" {
 		errs = append(errs, EnvNodeName+" / -node-name is required")
 	} else if !wire.ValidAgentID(c.NodeName) {
@@ -246,7 +280,11 @@ func LoadAgent(args []string, getenv func(string) string) (*Agent, error) {
 		errs = append(errs, "-hub-timeout must be below -interval")
 	}
 	if c.HostIP == "" {
-		errs = append(errs, EnvHostIP+" / -host-ip is required")
+		// Only the Agent reaches this node's kubelet; the collector reads the
+		// kernel and needs no host address.
+		if c.Mode == ModeAgent {
+			errs = append(errs, EnvHostIP+" / -host-ip is required")
+		}
 	} else if net.ParseIP(c.HostIP) == nil {
 		errs = append(errs, "-host-ip must be an IP address")
 	}
