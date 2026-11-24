@@ -254,29 +254,74 @@ type Metrics struct {
 	ClockWarning bool `json:"clock_warning,omitempty"`
 }
 
-// TopologyNode and TopologyEdge are the shape TASK-014 will fill. Until then
-// the Topology function is absent and /topology returns empty lists
-// (TASK-010 Scope 5).
+// TopologyNode is one service of the graph. State is the engine's verdict on
+// the service, "" for a node the engine does not judge (the external entry).
+// MetaOnly marks a workload that exists in the cluster metadata but has no
+// observed Edge: it is drawn apart from the observed ones (ADR-011 D2
+// "동적 갱신").
 type TopologyNode struct {
-	Name  string `json:"name"`
-	State string `json:"state"`
+	Name     string `json:"name"`
+	State    string `json:"state"`
+	MetaOnly bool   `json:"meta_only,omitempty"`
 }
+
+// Edge states (ADR-011 D2, TASK-014 Scope 4). The Hub sets them from the
+// conntrack dumps: gone when the connection entries have left the table,
+// idle when they are there but nothing has happened for ten minutes.
+const (
+	EdgeActive = "active"
+	EdgeIdle   = "idle"
+	EdgeGone   = "gone"
+)
 
 // TopologyEdge is one caller-to-callee link. Source says where the edge is
 // known from, "observed" (a connection was seen) or "probe" (only a probe
 // reaches the target), as ADR-011 D3 requires.
+//
+// The first five fields are TASK-010's and keep their meaning. The rest are
+// TASK-014's, all additive (ADR-001 D3): the observed signals (new
+// connections in the last minute, open connections, attempts that got no
+// answer) and the Probe result, which is a different measurement and is never
+// folded into them (ADR-011 D3).
 type TopologyEdge struct {
-	From       string    `json:"from"`
-	To         string    `json:"to"`
-	Source     string    `json:"source"`
+	From   string `json:"from"`
+	To     string `json:"to"`
+	Source string `json:"source"`
+	// RTTMS is the Agent-side TCP connect RTT p95 from the node of the caller
+	// to the target Service (ADR-011 D3 "능동 Probe"); it is not the RTT of the
+	// calls the services made to each other. Nil when no Probe covers it.
 	RTTMS      *float64  `json:"rtt_ms"`
 	LastSeenAt time.Time `json:"last_seen_at,omitzero"`
+
+	// ViaService is the Service the caller went through, when it went through
+	// one. The Edge itself is caller workload -> backend workload.
+	ViaService string `json:"via_service,omitempty"`
+	// Observer is true when the caller is part of the observer itself (an
+	// Agent or a collector); the screen hides those Edges by default
+	// (ADR-011 D6).
+	Observer bool `json:"observer,omitempty"`
+	// State is EdgeActive, EdgeIdle or EdgeGone.
+	State string `json:"state,omitempty"`
+	// NewConns1m, ActiveConns and FailedAttempts1m are the "관측" signals:
+	// connections first seen in the last minute, connections currently open
+	// (TIME_WAIT and CLOSE entries are closed ones and not counted), and
+	// attempts counted as unanswered in the last minute.
+	NewConns1m       int `json:"new_conns_1m"`
+	ActiveConns      int `json:"active_conns"`
+	FailedAttempts1m int `json:"failed_attempts_1m"`
+	// ProbeTimeout is true when the latest Probe from the caller's node to the
+	// target Service timed out. It is the Probe's answer, not the observed
+	// Edge's.
+	ProbeTimeout bool `json:"probe_timeout,omitempty"`
 }
 
-// Topology is the service graph.
+// Topology is the service graph. CollectorsStopped names the nodes whose
+// conntrack collector has gone quiet, so the screen can tell "no traffic on
+// that node's Edges" from "that node is not reporting" (ADR-011 D2).
 type Topology struct {
-	Nodes []TopologyNode `json:"nodes"`
-	Edges []TopologyEdge `json:"edges"`
+	Nodes             []TopologyNode `json:"nodes"`
+	Edges             []TopologyEdge `json:"edges"`
+	CollectorsStopped []string       `json:"collectors_stopped,omitempty"`
 }
 
 // Event is one K4 event of the evidence bundle (ADR-007 D3): a state
