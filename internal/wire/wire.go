@@ -3,9 +3,10 @@
 // binaries use this package so the two sides cannot drift apart
 // (TASK-001 "패키지 구조와 이유").
 //
-// The contract is split over four files: this one holds the batch envelope and
+// The contract is split over five files: this one holds the batch envelope and
 // the shared validators, metrics.go the metric samples, probe.go the probe
-// results and response.go the Hub response and the probe target list.
+// results, response.go the Hub response and the probe target list, and
+// flows.go the conntrack collector's flow batch (TASK-014).
 package wire
 
 import (
@@ -158,37 +159,17 @@ func invalid(reason string) error { return &ValidationError{Reason: reason} }
 // default is an hour: a rejected batch is not a heartbeat, and a clock problem
 // alone must not make a live node Unreachable.
 func (b *Batch) Validate(recvTime time.Time, maxSkew time.Duration) error {
-	if b.SchemaVersion != SchemaVersion {
-		return invalid(ReasonUnsupportedSchemaVersion)
-	}
-	if !ValidAgentID(b.AgentID) {
-		return invalid(ReasonInvalidAgentID)
-	}
-	if !ValidBootID(b.BootID) {
-		return invalid(ReasonInvalidBootID)
-	}
-	if b.Seq == 0 {
-		return invalid(ReasonInvalidSeq)
-	}
-	if b.BootStartedAt.IsZero() {
-		return invalid(ReasonMissingBootStartedAt)
-	}
-	if b.AgentTime.IsZero() {
-		return invalid(ReasonMissingAgentTime)
-	}
-	// boot_started_at after agent_time is no longer a rejection: the Agent
-	// clock stepped backwards while it was running, which ADR-005 D5 records
-	// as a clock jump instead. ClockWentBackward reports it so the Hub can
-	// count it.
-	limit := recvTime.Add(maxSkew)
-	if b.AgentTime.After(limit) {
-		return invalid(ReasonAgentTimeInFuture)
-	}
-	if b.BootStartedAt.After(limit) {
-		return invalid(ReasonBootStartedAtInFuture)
-	}
-	if !ValidAgentVersion(b.AgentVersion) {
-		return invalid(ReasonInvalidAgentVersion)
+	limit, err := validateEnvelope(envelope{
+		schemaVersion: b.SchemaVersion,
+		agentID:       b.AgentID,
+		bootID:        b.BootID,
+		seq:           b.Seq,
+		bootStartedAt: b.BootStartedAt,
+		agentTime:     b.AgentTime,
+		agentVersion:  b.AgentVersion,
+	}, recvTime, maxSkew)
+	if err != nil {
+		return err
 	}
 	if b.Attempt < 0 {
 		return invalid(ReasonInvalidAttempt)
@@ -227,6 +208,57 @@ func (b *Batch) Validate(recvTime time.Time, maxSkew time.Duration) error {
 		return invalid(ReasonInvalidProbeStatus)
 	}
 	return nil
+}
+
+// envelope is what a batch and a flow batch have in common: the identity of
+// the sender and the clocks (ADR-001 D3). Both validate it through one
+// function so the two cannot drift apart (TASK-014 Scope 2).
+type envelope struct {
+	schemaVersion int
+	agentID       string
+	bootID        string
+	seq           uint64
+	bootStartedAt time.Time
+	agentTime     time.Time
+	agentVersion  string
+}
+
+// validateEnvelope applies the envelope rules in the order TASK-001 fixed and
+// returns the latest observed_at the rest of the body may carry.
+func validateEnvelope(e envelope, recvTime time.Time, maxSkew time.Duration) (time.Time, error) {
+	if e.schemaVersion != SchemaVersion {
+		return time.Time{}, invalid(ReasonUnsupportedSchemaVersion)
+	}
+	if !ValidAgentID(e.agentID) {
+		return time.Time{}, invalid(ReasonInvalidAgentID)
+	}
+	if !ValidBootID(e.bootID) {
+		return time.Time{}, invalid(ReasonInvalidBootID)
+	}
+	if e.seq == 0 {
+		return time.Time{}, invalid(ReasonInvalidSeq)
+	}
+	if e.bootStartedAt.IsZero() {
+		return time.Time{}, invalid(ReasonMissingBootStartedAt)
+	}
+	if e.agentTime.IsZero() {
+		return time.Time{}, invalid(ReasonMissingAgentTime)
+	}
+	// boot_started_at after agent_time is no longer a rejection: the Agent
+	// clock stepped backwards while it was running, which ADR-005 D5 records
+	// as a clock jump instead. ClockWentBackward reports it so the Hub can
+	// count it.
+	limit := recvTime.Add(maxSkew)
+	if e.agentTime.After(limit) {
+		return time.Time{}, invalid(ReasonAgentTimeInFuture)
+	}
+	if e.bootStartedAt.After(limit) {
+		return time.Time{}, invalid(ReasonBootStartedAtInFuture)
+	}
+	if !ValidAgentVersion(e.agentVersion) {
+		return time.Time{}, invalid(ReasonInvalidAgentVersion)
+	}
+	return limit, nil
 }
 
 // ClockWentBackward reports whether boot_started_at is after agent_time, which

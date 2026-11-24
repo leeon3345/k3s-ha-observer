@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "agent_id": "master-2",
+  "boot_id": "7a1d9e0c7a1d9e0c7a1d9e0c7a1d9e0c",
+  "seq": 3,
+  "boot_started_at": "2026-11-11T03:00:00Z",
+  "agent_time": "2026-11-11T03:00:05Z",
+  "agent_version": "sha-685ae7c",
+  "established_timeout_s": 86400,
+  "dropped_flows": 2,
+  "flows": [
+    {
+      "id": 3418811,
+      "orig_src": "10.42.1.26",
+      "orig_sport": 55644,
+      "orig_dst": "10.43.74.79",
+      "orig_dport": 7000,
+      "reply_src": "10.42.0.26",
+      "reply_sport": 7000,
+      "reply_dst": "10.42.1.26",
+      "reply_dport": 55644,
+      "state": 3,
+      "status": 46,
+      "timeout_s": 86396,
+      "new": true
+    },
+    {
+      "id": 3418902,
+      "orig_src": "192.168.64.1",
+      "orig_sport": 49001,
+      "orig_dst": "192.168.64.12",
+      "orig_dport": 30349,
+      "reply_src": "10.42.1.26",
+      "reply_sport": 8080,
+      "reply_dst": "10.42.0.0",
+      "reply_dport": 49272,
+      "state": 7,
+      "status": 62,
+      "timeout_s": 114
+    },
+    {
+      "id": 3419004,
+      "orig_src": "10.42.1.26",
+      "orig_sport": 41022,
+      "orig_dst": "10.43.221.110",
+      "orig_dport": 7000,
+      "reply_src": "10.43.221.110",
+      "reply_sport": 7000,
+      "reply_dst": "10.42.1.26",
+      "reply_dport": 41022,
+      "state": 1,
+      "timeout_s": 118,
+      "unanswered": true
+    },
+    {
+      "id": 3419107,
+      "orig_src": "10.42.1.26",
+      "orig_sport": 41030,
+      "orig_dst": "10.43.221.110",
+      "orig_dport": 7000,
+      "reply_src": "10.43.221.110",
+      "reply_sport": 7000,
+      "reply_dst": "10.42.1.26",
+      "reply_dport": 41030,
+      "state": 1,
+      "unanswered": true,
+      "gone": true
+    }
+  ]
+}
