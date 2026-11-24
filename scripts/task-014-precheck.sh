@@ -38,7 +38,8 @@
 # S3 and S4 look at the kernel, not at our code, so they use conntrack-tools
 # from the `nicolaka/netshoot` image through `kubectl debug node`. That is the
 # tool earlier measurements (ADR-011 V3, V8, V14) used. The debug Pod's session
-# input is kept in the container log; delete it when you are done (cleanup).
+# input is kept in the container log; it runs in the throw-away Namespace, and
+# deleting that Namespace (cleanup) removes it.
 # The conntrack output holds Pod and node addresses: paste it into the Task as
 # the S3/S4 record; it has no credential in it.
 #
@@ -386,7 +387,10 @@ s1s2_collect() {
 
 # --------------------------------------------------------------------- S3
 
-DEBUG_RUN="$KUBECTL_BIN debug node"
+# The debug Pod is created in $PRE_NS: the default Namespace carries PSA
+# baseline, which rejects hostNetwork and NET_ADMIN (seen 2026-11-24). $PRE_NS
+# is privileged and is created by the s1s2 step.
+DEBUG_RUN="$KUBECTL_BIN debug -n $PRE_NS"
 
 s3_client() {
 	local own other
@@ -463,7 +467,7 @@ TXT
   pair: $caller -> $callee, both on $node
         caller Pod IP $cip, callee Pod IP $pip, callee Service clusterIP $sip
 
-  $DEBUG_RUN/$node --profile=netadmin --image=$DEBUG_IMAGE -it -- \\
+  $DEBUG_RUN node/$node --profile=netadmin --image=$DEBUG_IMAGE -it -- \\
     sh -c 'conntrack -L -p tcp -s $cip -d $sip 2>&1 | head -20'
 
   expect: at least one entry. Its reply source should be the callee Pod IP.
@@ -487,7 +491,7 @@ TXT
 
   3. on $NODE, look for the client's entries (replace <clientIP> with step 2):
 
-       $DEBUG_RUN/$NODE --profile=netadmin --image=$DEBUG_IMAGE -it -- \\
+       $DEBUG_RUN node/$NODE --profile=netadmin --image=$DEBUG_IMAGE -it -- \\
          sh -c 'conntrack -L -p tcp -s <clientIP> 2>&1 | head -20'
 
      expect: an entry whose source is the client Pod IP for BOTH the own-node
@@ -498,7 +502,7 @@ TXT
   4. on the other node, the same connection after the NodePort handling (the
      entry the D2 rule drops). Replace <otherNode> and the port:
 
-       $DEBUG_RUN/<otherNode> --profile=netadmin --image=$DEBUG_IMAGE -it -- \\
+       $DEBUG_RUN node/<otherNode> --profile=netadmin --image=$DEBUG_IMAGE -it -- \\
          sh -c 'conntrack -L -p tcp --dport $np 2>&1 | head -20'
 
 Send both paths' output. Delete the Pods when done (cleanup).
@@ -522,10 +526,10 @@ times out; the entry it leaves on the sender node is what is read.
 
 Hub Pod is on: $hubnode. Run it on that node (same node) and on $other (another node).
 
-  $DEBUG_RUN/$hubnode --profile=netadmin --image=$DEBUG_IMAGE -it -- \\
+  $DEBUG_RUN node/$hubnode --profile=netadmin --image=$DEBUG_IMAGE -it -- \\
     sh -c 'curl -s -m 3 -o /dev/null http://$HUB_IP:8080/; conntrack -L -p tcp -d $HUB_IP 2>&1 | head -10'
 
-  $DEBUG_RUN/$other --profile=netadmin --image=$DEBUG_IMAGE -it -- \\
+  $DEBUG_RUN node/$other --profile=netadmin --image=$DEBUG_IMAGE -it -- \\
     sh -c 'curl -s -m 3 -o /dev/null http://$HUB_IP:8080/; conntrack -L -p tcp -d $HUB_IP 2>&1 | head -10'
 
 Read, per node: the source of the entry (src=...) and the reply destination
@@ -542,8 +546,8 @@ These commands CHANGE the cluster. Run them yourself.
 
   $KUBECTL_BIN delete namespace $PRE_NS --ignore-not-found
 
-The \`kubectl debug node\` Pods stay behind in the namespace you ran them in
-(default). List and delete them:
+The \`kubectl debug node\` Pods are in $PRE_NS, so deleting the Namespace above
+removes them. If you ran one in another Namespace, list and delete it:
 
   $KUBECTL_BIN get pods -A | grep node-debugger
   $KUBECTL_BIN delete pod -n <namespace> <node-debugger-...>
