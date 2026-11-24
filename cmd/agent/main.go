@@ -191,13 +191,73 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 	return nil
 }
 
-// runConntrack runs the conntrack mode (ADR-011 D5). Only the diagnostic form
-// exists so far: it dumps the table once, prints counts without any address or
-// port, and exits. Its output is the plain key=value text of S1 and S2, not
-// log lines, so it can be pasted into the Task as it is.
+// runConntrack runs the conntrack mode (ADR-011 D5). With -once it dumps the
+// table once, prints counts without any address or port, and exits: the plain
+// key=value text of S1 and S2, not log lines, so it can be pasted into the
+// Task as it is. Without it, it is the collector: dump every interval and send
+// the flow summary to the Hub until the context ends.
+//
+// It serves no HTTP. It runs in the host network namespace, where a listener
+// would open a port on the node, and it has nothing to answer: the Hub's view
+// of it is the arrival of its batches.
 func runConntrack(ctx context.Context, cfg *config.Agent, stdout io.Writer) error {
-	if !cfg.Once {
-		return fmt.Errorf("%w: -mode=conntrack needs -once in this build", config.ErrInvalid)
+	if cfg.Once {
+		return conntrack.RunOnce(ctx, stdout, conntrack.DiagOptions{})
 	}
-	return conntrack.RunOnce(ctx, stdout, conntrack.DiagOptions{})
+
+	log := slog.New(diag.NewLogHandler(stdout, cfg.LogLevel)).With("component", "conntrack")
+	bootID, err := wire.NewBootID()
+	if err != nil {
+		return fmt.Errorf("generate boot id: %w", err)
+	}
+	startedAt := time.Now().UTC()
+
+	// The largest remaining timeout of an ESTABLISHED entry, which the Hub
+	// needs to read "recent activity" (ADR-011 D2). Unreadable is not fatal:
+	// the Hub then judges activity some other way.
+	var establishedS uint32
+	if n, err := conntrack.ReadEstablishedTimeout(conntrack.EstablishedTimeoutPath); err != nil {
+		log.Warn("established timeout not readable, sending 0", "error", err.Error())
+	} else {
+		establishedS = n
+	}
+
+	nets := make([]string, len(cfg.ConntrackNets))
+	for i, n := range cfg.ConntrackNets {
+		nets[i] = n.String()
+	}
+	log.Info("starting",
+		"version", buildinfo.Version,
+		"git_sha", buildinfo.GitSHA,
+		"go_version", buildinfo.GoVersion(),
+		"boot_id", bootID,
+		"node_name", cfg.NodeName,
+		"hub_url", config.RedactURL(cfg.HubURL),
+		"interval", cfg.ConntrackInterval.String(),
+		"hub_timeout", cfg.HubTimeout.String(),
+		"nets", nets,
+		"max_flow_body_bytes", cfg.MaxFlowBodyBytes,
+		"established_timeout_s", establishedS,
+	)
+
+	col, err := conntrack.New(conntrack.Options{
+		NodeName:            cfg.NodeName,
+		BootID:              bootID,
+		BootStartedAt:       startedAt,
+		Version:             buildinfo.Version,
+		HubURL:              cfg.HubURL,
+		TokenPath:           cfg.HubTokenFile,
+		Interval:            cfg.ConntrackInterval,
+		Timeout:             cfg.HubTimeout,
+		Filter:              conntrack.NewFilter(cfg.ConntrackNets),
+		MaxBodyBytes:        cfg.MaxFlowBodyBytes,
+		EstablishedTimeoutS: establishedS,
+		Logger:              log,
+	})
+	if err != nil {
+		return fmt.Errorf("%w: %v", config.ErrInvalid, err)
+	}
+	col.Run(ctx)
+	log.Info("stopped")
+	return nil
 }

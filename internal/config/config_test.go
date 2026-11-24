@@ -675,3 +675,85 @@ func TestAgentConntrackModeNeedsNoHostIP(t *testing.T) {
 		t.Fatalf("LoadAgent() = %v", err)
 	}
 }
+
+// TASK-014: the collector's own settings.
+
+func TestConntrackCollectorDefaults(t *testing.T) {
+	c, err := LoadAgent([]string{"-mode=conntrack"}, env(map[string]string{
+		EnvNodeName: "master-1", EnvHubURL: "http://10.43.0.50:8080",
+	}))
+	if err != nil {
+		t.Fatalf("LoadAgent() = %v", err)
+	}
+	if c.ConntrackInterval != DefaultConntrackInterval {
+		t.Errorf("interval = %v, want %v", c.ConntrackInterval, DefaultConntrackInterval)
+	}
+	if len(c.ConntrackNets) != 2 || c.ConntrackNets[0].String() != "10.42.0.0/16" || c.ConntrackNets[1].String() != "10.43.0.0/16" {
+		t.Errorf("nets = %v", c.ConntrackNets)
+	}
+	if c.MaxFlowBodyBytes != 1<<20 {
+		t.Errorf("max flow body = %d", c.MaxFlowBodyBytes)
+	}
+}
+
+func TestConntrackCollectorOverrides(t *testing.T) {
+	c, err := LoadAgent([]string{"-mode=conntrack", "-conntrack-interval", "5s"}, env(map[string]string{
+		EnvNodeName: "master-1", EnvHubURL: "http://10.43.0.50:8080",
+		EnvConntrackNets:    "10.42.0.0/16, 10.43.0.0/16 ,192.168.64.0/24",
+		EnvMaxFlowBodyBytes: "2097152",
+	}))
+	if err != nil {
+		t.Fatalf("LoadAgent() = %v", err)
+	}
+	if c.ConntrackInterval != 5*time.Second || len(c.ConntrackNets) != 3 || c.ConntrackNets[2].String() != "192.168.64.0/24" || c.MaxFlowBodyBytes != 2<<20 {
+		t.Errorf("config = %+v", c)
+	}
+}
+
+func TestConntrackCollectorInvalid(t *testing.T) {
+	good := map[string]string{EnvNodeName: "master-1", EnvHubURL: "http://10.43.0.50:8080"}
+	for name, tc := range map[string]struct {
+		args []string
+		vars map[string]string
+	}{
+		"interval zero":          {[]string{"-conntrack-interval", "0s"}, nil},
+		"timeout not below tick": {[]string{"-conntrack-interval", "3s"}, nil}, // -hub-timeout defaults to 3s
+		"not a cidr":             {[]string{"-conntrack-nets", "10.42.0.0"}, nil},
+		"no cidr":                {[]string{"-conntrack-nets", " , "}, nil},
+		"body zero":              {[]string{"-max-flow-body-bytes", "0"}, nil},
+		"bad duration in env":    {nil, map[string]string{EnvConntrackInterval: "soon"}},
+		"hub url missing":        {nil, map[string]string{EnvHubURL: ""}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			vars := map[string]string{}
+			for k, v := range good {
+				vars[k] = v
+			}
+			for k, v := range tc.vars {
+				vars[k] = v
+			}
+			args := append([]string{"-mode=conntrack"}, tc.args...)
+			if _, err := LoadAgent(args, env(vars)); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("err = %v, want ErrInvalid", err)
+			}
+		})
+	}
+}
+
+// The Agent's own settings do not leak into the collector mode: its -interval
+// and buffer are not checked, and the collector's settings do not touch the
+// Agent mode.
+func TestConntrackModeIgnoresTheAgentsIntervalAndBuffer(t *testing.T) {
+	_, err := LoadAgent([]string{"-mode=conntrack", "-interval", "0s", "-buffer-capacity", "0"}, env(map[string]string{
+		EnvNodeName: "master-1", EnvHubURL: "http://10.43.0.50:8080",
+	}))
+	if err != nil {
+		t.Fatalf("LoadAgent() = %v", err)
+	}
+	// The same flags still fail in the Agent mode.
+	if _, err := LoadAgent([]string{"-interval", "0s"}, env(map[string]string{
+		EnvNodeName: "master-1", EnvHubURL: "http://hub:8080", EnvHostIP: "192.168.64.11",
+	})); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("agent mode with -interval 0s: err = %v", err)
+	}
+}

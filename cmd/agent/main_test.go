@@ -375,8 +375,8 @@ func TestAgentRunRejectsBadConfig(t *testing.T) {
 		{"unknown flag", []string{"-nope"}, agentEnv("http://hub:8080")},
 		{"unknown mode", []string{"-mode", "sniffer"}, agentEnv("http://hub:8080")},
 		{"once without conntrack mode", []string{"-once"}, agentEnv("http://hub:8080")},
-		// The collector loop is not in this build; only the diagnostic form is.
-		{"conntrack mode without once", []string{"-mode=conntrack"}, agentEnv("http://hub:8080")},
+		{"conntrack mode with a bad network", []string{"-mode=conntrack", "-conntrack-nets", "banana"}, agentEnv("http://hub:8080")},
+		{"conntrack mode needs a hub url", []string{"-mode=conntrack"}, map[string]string{config.EnvNodeName: "master-1"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -411,5 +411,46 @@ func TestAgentRunWithCancelledContextReturnsNil(t *testing.T) {
 	err := run(ctx, []string{"-listen", "127.0.0.1:0"}, getenv, &syncBuffer{})
 	if err != nil {
 		t.Fatalf("run = %v, want nil", err)
+	}
+}
+
+// TestConntrackModeStartsAndStops runs the collector mode end to end as far as
+// a test can without the kernel: the dump fails here (no conntrack on the test
+// host, or no NET_ADMIN on it), which the collector survives by logging and
+// trying again, and a cancelled context ends it cleanly. The flow path itself
+// is covered in internal/conntrack.
+func TestConntrackModeStartsAndStops(t *testing.T) {
+	out := &syncBuffer{}
+	ctx, cancel := context.WithCancel(context.Background())
+	vars := map[string]string{config.EnvNodeName: "master-1", config.EnvHubURL: "http://10.43.0.50:8080"}
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, []string{"-mode=conntrack"}, func(k string) string { return vars[k] }, out)
+	}()
+
+	deadline := time.After(5 * time.Second)
+	for {
+		if _, ok := out.logLine("starting"); ok {
+			break
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("run returned before it started: %v", err)
+		case <-deadline:
+			t.Fatalf("no start-up line; output:\n%s", out.String())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("run = %v, want nil on cancellation", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("run did not stop after the context was cancelled")
+	}
+	if rec, _ := out.logLine("starting"); rec["hub_url"] != "http://10.43.0.50:8080" || rec["node_name"] != "master-1" {
+		t.Errorf("start-up line = %v", rec)
 	}
 }
