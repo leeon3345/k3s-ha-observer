@@ -1,6 +1,6 @@
 # TASK-015: Incident·상태 전이·관측자 이벤트 DB 저장과 Hub 재시작 복구
 
-- Status: APPROVED (2026-11-23, Human)
+- Status: DONE (2026-11-24, Human)
 - Related ADR: [ADR-007](../../decisions/ADR-007-storage-durability.md) D1(K3·K4)·D2·D3-3·D3-4·D4·D5·U1·U6·Security (Accepted), [adr-007-review-log.md](../../architecture/adr-007-review-log.md) §12.1(Supabase 선정), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1 재시작 유예·D3 E5-H (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) 라이브러리 정책·TLS 메모 (Accepted)
 - Date: 2026-11-22
 - Branch: `task/015-incident-persistence`
@@ -102,9 +102,9 @@ Hub가 재시작·재배치돼도 Incident와 관측자 이벤트 이력이 이�
 
 ## Evidence
 
-작성: 구현 세션(2026-11-24). Status는 `APPROVED`다. `DONE`은 사람이 정한다.
+작성: 구현 세션(2026-11-24). `DONE`은 사람이 정했다(아래 "DONE 판정").
 
-- PR·CI: [PR #74](https://github.com/leeon3345/k3s-ha-observer/pull/74). CI `verify` success: [run 45207999656](https://github.com/leeon3345/k3s-ha-observer/actions/runs/45207999656) (head `39bf270`, `services: postgres`가 healthy, `internal/persist` 테스트 3.7초로 DB 테스트가 건너뛰어지지 않고 실행됨). 이 문서만 바꾸는 마지막 Commit 뒤의 CI 결과는 머지 전에 다시 확인한다.
+- PR·CI: [PR #74](https://github.com/leeon3345/k3s-ha-observer/pull/74)(구현, 머지 `c7a5fe9`)와 [PR #77](https://github.com/leeon3345/k3s-ha-observer/pull/77)(AC8 확인용 변경: 새 이미지 digest, 제공자 CA 마운트, `continuity` 스크립트, 파싱 오류 가림 수정, 머지 `629df2f`, CI `verify` success [run 45327319211](https://github.com/leeon3345/k3s-ha-observer/actions/runs/45327319211)). CI `verify` success: [run 45207999656](https://github.com/leeon3345/k3s-ha-observer/actions/runs/45207999656) (head `39bf270`, `services: postgres`가 healthy, `internal/persist` 테스트 3.7초로 DB 테스트가 건너뛰어지지 않고 실행됨). 이 문서만 바꾸는 마지막 Commit 뒤의 CI 결과는 머지 전에 다시 확인한다.
 - 로컬 실행(Mac, go1.27.4, PostgreSQL 16.15): `gofmt -l .` 출력 없음, `go vet ./...`(linux/arm64 포함)·`staticcheck ./...`·`CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build ./...` 통과, `OBSERVER_TEST_DSN=… go test -race -count=1 ./...` 종료 코드 0. `internal/persist`는 `-count=5 -race`로 5회 연속 통과. 판정은 CI(`ci.yml`, `services: postgres`)가 한다.
 
 ### 사람 결정과 변경 범위
@@ -156,3 +156,13 @@ Hub가 재시작·재배치돼도 Incident와 관측자 이벤트 이력이 이�
 - 엔진은 서비스 상태를 복구하지 않는다(복구하면 첫 Step에서 가짜 복구 전이가 나온다). 열린 Incident와 Agent 마지막 상태를 복구하고, 서비스 상태는 새 Probe 결과로 다시 구한다.
 - 큐 넘침·DB 장애 중 Hub 재시작에서는 저장 대기 기록이 사라질 수 있다(ADR-007 D3-3). 메트릭(K1·K2) DB 저장과 `PERSIST_GAP`은 3단계.
 - 실제 Supabase pooler(session mode)에서 `QueryExecModeExec`·`SET LOCAL`·`pg_advisory_xact_lock`이 그대로 동작하는지는 AC8 전에 확인되지 않았다. 로컬 PostgreSQL 16에서만 실행했다.
+
+### DONE 판정 (2026-11-24, Human)
+
+- AC1~AC7: 구현 PR #74의 CI `verify` success와 위 근거 테스트. AC8: 사람이 master-1에서 `tls`와 `continuity before|after`를 실행했고(5 PASS, 0 FAIL), 결과를 위 "AC8 실행 기록"에 적었다.
+- 이 Task 밖으로 넘긴 것(위 "남는 일"과 같다):
+  - `latency`(V-L L1), E5-H(노드 정지와 다른 노드 재배치), 실험일 `dump`: 사람, TASK-013 절차와 실험 일정.
+  - 파싱 오류 가림 수정(`d34a8d5`)을 담은 이미지 빌드와 `deploy/40`·`50` digest 갱신: 사람, 다음 이미지 빌드 때.
+  - 루트 CA 만료(2031-04-26) 전 ConfigMap `observer-db-ca` 교체: 사람.
+  - 메트릭·Probe(K1·K2) DB 저장과 `PERSIST_GAP`: 3단계.
+
