@@ -612,3 +612,66 @@ func TestHubKubeAddressFromEnvironment(t *testing.T) {
 		t.Errorf("expected an empty address, got %q:%q", empty.KubeHost, empty.KubePort)
 	}
 }
+
+// TASK-014: the conntrack mode and its diagnostic form.
+
+func TestAgentModeDefaultsToAgent(t *testing.T) {
+	c, err := LoadAgent([]string{}, env(map[string]string{
+		EnvNodeName: "master-1", EnvHubURL: "http://hub:8080", EnvHostIP: "192.168.64.11",
+	}))
+	if err != nil {
+		t.Fatalf("LoadAgent() = %v", err)
+	}
+	if c.Mode != ModeAgent || c.Once {
+		t.Errorf("Mode, Once = %q, %v; want %q, false", c.Mode, c.Once, ModeAgent)
+	}
+}
+
+func TestAgentConntrackOnceNeedsNoIdentity(t *testing.T) {
+	// The diagnostic dump talks to no Hub, so a bare pod with only the flags
+	// is enough (S1·S2 run it that way).
+	c, err := LoadAgent([]string{"-mode=conntrack", "-once"}, noEnv())
+	if err != nil {
+		t.Fatalf("LoadAgent() = %v", err)
+	}
+	if c.Mode != ModeConntrack || !c.Once {
+		t.Errorf("Mode, Once = %q, %v", c.Mode, c.Once)
+	}
+	// The mode also comes from the environment, the flag stays optional.
+	c, err = LoadAgent([]string{"-once"}, env(map[string]string{EnvMode: ModeConntrack}))
+	if err != nil || c.Mode != ModeConntrack {
+		t.Errorf("LoadAgent(env mode) = %+v, %v", c, err)
+	}
+}
+
+func TestAgentConntrackOnceStillChecksTheCommonSettings(t *testing.T) {
+	_, err := LoadAgent([]string{"-mode=conntrack", "-once", "-log-level=loud"}, noEnv())
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("err = %v, want ErrInvalid", err)
+	}
+}
+
+func TestAgentModeInvalid(t *testing.T) {
+	good := map[string]string{EnvNodeName: "master-1", EnvHubURL: "http://hub:8080", EnvHostIP: "192.168.64.11"}
+	for name, args := range map[string][]string{
+		"unknown mode":                 {"-mode=sniffer"},
+		"once without conntrack mode":  {"-once"},
+		"once with the agent mode set": {"-mode=agent", "-once"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := LoadAgent(args, env(good)); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("err = %v, want ErrInvalid", err)
+			}
+		})
+	}
+}
+
+func TestAgentConntrackModeNeedsNoHostIP(t *testing.T) {
+	// The collector reads the kernel and never calls a kubelet.
+	_, err := LoadAgent([]string{"-mode=conntrack"}, env(map[string]string{
+		EnvNodeName: "master-1", EnvHubURL: "http://hub:8080",
+	}))
+	if err != nil {
+		t.Fatalf("LoadAgent() = %v", err)
+	}
+}

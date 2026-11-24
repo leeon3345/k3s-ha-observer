@@ -20,6 +20,7 @@ import (
 	"github.com/leeon3345/k3s-ha-observer/internal/agent"
 	"github.com/leeon3345/k3s-ha-observer/internal/buildinfo"
 	"github.com/leeon3345/k3s-ha-observer/internal/config"
+	"github.com/leeon3345/k3s-ha-observer/internal/conntrack"
 	"github.com/leeon3345/k3s-ha-observer/internal/diag"
 	"github.com/leeon3345/k3s-ha-observer/internal/metrics"
 	"github.com/leeon3345/k3s-ha-observer/internal/probe"
@@ -50,6 +51,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 	cfg, err := config.LoadAgent(args, getenv)
 	if err != nil {
 		return err
+	}
+
+	if cfg.Mode == config.ModeConntrack {
+		return runConntrack(ctx, cfg, stdout)
 	}
 
 	handler := diag.NewLogHandler(stdout, cfg.LogLevel)
@@ -184,4 +189,15 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 	}
 	log.Info("stopped")
 	return nil
+}
+
+// runConntrack runs the conntrack mode (ADR-011 D5). Only the diagnostic form
+// exists so far: it dumps the table once, prints counts without any address or
+// port, and exits. Its output is the plain key=value text of S1 and S2, not
+// log lines, so it can be pasted into the Task as it is.
+func runConntrack(ctx context.Context, cfg *config.Agent, stdout io.Writer) error {
+	if !cfg.Once {
+		return fmt.Errorf("%w: -mode=conntrack needs -once in this build", config.ErrInvalid)
+	}
+	return conntrack.RunOnce(ctx, stdout, conntrack.DiagOptions{})
 }

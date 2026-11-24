@@ -60,6 +60,11 @@ var allowed = map[string][]string{
 	"internal/targets":   {"internal/k8s", "internal/wire"},
 	"internal/collector": {"internal/wire", "internal/store", "internal/auth"},
 
+	// TASK-014: the conntrack reader is Agent side and sees only the wire
+	// types; the Edge aggregation is Hub side.
+	"internal/conntrack": {"internal/wire"},
+	"internal/topology":  {"internal/api", "internal/k8s", "internal/wire"},
+
 	// TASK-015: the database. It reads the engine's types and the API's
 	// incident shape and nothing else; the Hub wires it in.
 	"internal/persist": {"internal/api", "internal/engine"},
@@ -78,7 +83,8 @@ var allowed = map[string][]string{
 		"internal/diag",
 		"internal/wire",
 		"internal/buildinfo",
-		"internal/persist", // TASK-015: the database behind the history
+		"internal/persist",  // TASK-015: the database behind the history
+		"internal/topology", // TASK-014: the Edge aggregation
 	},
 
 	// The two binaries. Each one may see only its own side.
@@ -86,6 +92,7 @@ var allowed = map[string][]string{
 		"internal/agent",
 		"internal/metrics",
 		"internal/probe",
+		"internal/conntrack", // TASK-014: --mode=conntrack
 		"internal/buildinfo",
 		"internal/config",
 		"internal/diag",

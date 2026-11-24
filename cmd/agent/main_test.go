@@ -373,6 +373,10 @@ func TestAgentRunRejectsBadConfig(t *testing.T) {
 		},
 		{"bad hub url scheme", nil, agentEnv("ftp://hub:8080")},
 		{"unknown flag", []string{"-nope"}, agentEnv("http://hub:8080")},
+		{"unknown mode", []string{"-mode", "sniffer"}, agentEnv("http://hub:8080")},
+		{"once without conntrack mode", []string{"-once"}, agentEnv("http://hub:8080")},
+		// The collector loop is not in this build; only the diagnostic form is.
+		{"conntrack mode without once", []string{"-mode=conntrack"}, agentEnv("http://hub:8080")},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

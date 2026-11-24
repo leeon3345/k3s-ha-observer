@@ -1,6 +1,6 @@
 # TASK-014: conntrack 수집기와 서비스 토폴로지 (보너스 L1~L3)
 
-- Status: DRAFT
+- Status: APPROVED (2026-11-24, Human)
 - Related ADR: [ADR-011](../../decisions/ADR-011-observed-communication.md) D0~D6 (Accepted, 조건부 — D2 개정 조건: V1·V12 (c)), [ADR-009](../../decisions/ADR-009-dashboard.md) D3·D6 (Accepted), [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D1·D2·D4·D5·D6·D7 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) K7 (Accepted), [ADR-001](../../decisions/ADR-001-observer-architecture.md) D2·D3 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) 라이브러리 정책 (Accepted)
 - Date: 2026-11-24
 - Branch: `task/014-topology` (wire 변경은 먼저 `task/014-wire-flows`로 별도 PR, Scope 2)
@@ -124,11 +124,11 @@ S1·S2는 수집기 바이너리가 있어야 하므로, Claude는 진단 모드
 
 ## 승인 전 확인할 질문
 
-| ID | 질문 | 제안 |
-|---|---|---|
-| Q1 | conntrack 라이브러리 | `github.com/ti-mo/conntrack`(ADR-011 D4, 순수 Go·MIT). S1에서 필드가 안 읽히면 `vishvananda/netlink`로 바꾸고 보고 |
-| Q2 | Edge 집계를 언제 부르나 | 흐름 배치를 받을 때마다 그 노드 분만 반영하고, `idle` 판정은 엔진과 같은 1초 루프에서 한다. 집계를 엔진 Step 안에 넣지 않는다(엔진 규칙·결정성 테스트를 건드리지 않게) |
-| Q3 | "수집 중단" 기준 | 흐름 배치 3회(30초) 무수신. 주 Agent Heartbeat(15초 Unreachable)와 섞지 않는다 |
-| Q4 | 토폴로지 배치 | 결정적 층 배치. 서비스 11개 규모에서 충분하고, 새로고침마다 위치가 바뀌지 않아 스크린샷 비교가 쉽다. 힘 기반 배치는 직접 구현 부담에 비해 이득이 적다 |
-| Q5 | 마감 대비 자르는 선 | 위 표의 "필수"만 11/27까지. "선택"은 실험과 보고서가 끝난 뒤 시간이 남으면 같은 Task에서 추가 커밋 |
-| Q6 | 수집기 실행 UID | S2 결과로 정한다. UID 0이 필요하면 보고서에 "컨테이너 root = 노드 root"(user namespace 불가) 위험을 적는다 |
+| ID | 질문 | 제안 | 결정 |
+|---|---|---|---|
+| Q1 | conntrack 라이브러리 | `github.com/ti-mo/conntrack`(ADR-011 D4, 순수 Go·MIT). S1에서 필드가 안 읽히면 `vishvananda/netlink`로 바꾸고 보고 | 제안대로 (2026-11-24, Human) |
+| Q2 | Edge 집계를 언제 부르나 | 흐름 배치를 받을 때마다 그 노드 분만 반영하고, `idle` 판정은 엔진과 같은 1초 루프에서 한다. 집계를 엔진 Step 안에 넣지 않는다(엔진 규칙·결정성 테스트를 건드리지 않게) | 제안대로 (2026-11-24, Human) |
+| Q3 | "수집 중단" 기준 | 흐름 배치 3회(30초) 무수신. 주 Agent Heartbeat(15초 Unreachable)와 섞지 않는다 | 제안대로 (2026-11-24, Human) |
+| Q4 | 토폴로지 배치 | 결정적 층 배치. 서비스 11개 규모에서 충분하고, 새로고침마다 위치가 바뀌지 않아 스크린샷 비교가 쉽다. 힘 기반 배치는 직접 구현 부담에 비해 이득이 적다 | 제안대로 (2026-11-24, Human) |
+| Q5 | 마감 대비 자르는 선 | 위 표의 "필수"만 11/27까지. "선택"은 실험과 보고서가 끝난 뒤 시간이 남으면 같은 Task에서 추가 커밋 | 제안대로 (2026-11-24, Human) |
+| Q6 | 수집기 실행 UID | S2 결과로 정한다. UID 0이 필요하면 보고서에 "컨테이너 root = 노드 root"(user namespace 불가) 위험을 적는다 | 제안대로 (2026-11-24, Human) |
