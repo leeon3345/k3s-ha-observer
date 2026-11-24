@@ -169,7 +169,10 @@
         case '/api/v1/services': return { generated_at: gen, services: d.services };
         case '/api/v1/incidents':
           return { generated_at: gen, since: new Date(s.now - 3600000).toISOString(), incidents: d.incidents };
-        case '/api/v1/topology': return { generated_at: gen, nodes: [], edges: [] };
+        case '/api/v1/topology': {
+          var tp = d.topology || {};
+          return { generated_at: gen, nodes: tp.nodes || [], edges: tp.edges || [], collectors_stopped: tp.collectors_stopped };
+        }
         case '/api/v1/metrics': {
           var target = u.searchParams.get('target') || '';
           var kind = target.slice(0, target.indexOf(':')), id = target.slice(target.indexOf(':') + 1);

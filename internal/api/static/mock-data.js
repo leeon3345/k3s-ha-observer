@@ -6,6 +6,269 @@ window.OBSERVER_MOCK_DATA = {
  "base": "2026-11-22T05:07:30Z",
  "normal": {
   "cluster": "k3s-ha-observer",
+  "topology": {
+   "nodes": [
+    {
+     "name": "adservice",
+     "state": "up"
+    },
+    {
+     "name": "cartservice",
+     "state": "up"
+    },
+    {
+     "name": "checkoutservice",
+     "state": "up"
+    },
+    {
+     "name": "currencyservice",
+     "state": "up"
+    },
+    {
+     "name": "emailservice",
+     "state": "up"
+    },
+    {
+     "name": "external",
+     "state": ""
+    },
+    {
+     "name": "frontend",
+     "state": "up"
+    },
+    {
+     "name": "observer-system/observer-agent",
+     "state": ""
+    },
+    {
+     "name": "paymentservice",
+     "state": "up"
+    },
+    {
+     "name": "productcatalogservice",
+     "state": "up"
+    },
+    {
+     "name": "recommendationservice",
+     "state": "up"
+    },
+    {
+     "name": "redis-cart",
+     "state": "up"
+    },
+    {
+     "name": "shippingservice",
+     "state": "up"
+    }
+   ],
+   "edges": [
+    {
+     "from": "external",
+     "to": "frontend",
+     "source": "observed",
+     "rtt_ms": 1.4,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "frontend-external",
+     "state": "active",
+     "new_conns_1m": 12,
+     "active_conns": 3,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "frontend",
+     "to": "adservice",
+     "source": "observed",
+     "rtt_ms": 1.1,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "adservice",
+     "state": "active",
+     "new_conns_1m": 0,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "frontend",
+     "to": "cartservice",
+     "source": "observed",
+     "rtt_ms": 1.3,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "cartservice",
+     "state": "active",
+     "new_conns_1m": 3,
+     "active_conns": 2,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "frontend",
+     "to": "checkoutservice",
+     "source": "observed",
+     "rtt_ms": 1.2,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "checkoutservice",
+     "state": "active",
+     "new_conns_1m": 1,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "frontend",
+     "to": "currencyservice",
+     "source": "observed",
+     "rtt_ms": 1.0,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "currencyservice",
+     "state": "active",
+     "new_conns_1m": 4,
+     "active_conns": 3,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "frontend",
+     "to": "productcatalogservice",
+     "source": "observed",
+     "rtt_ms": 1.5,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "productcatalogservice",
+     "state": "active",
+     "new_conns_1m": 6,
+     "active_conns": 3,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "frontend",
+     "to": "recommendationservice",
+     "source": "observed",
+     "rtt_ms": 1.2,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "recommendationservice",
+     "state": "active",
+     "new_conns_1m": 0,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "frontend",
+     "to": "shippingservice",
+     "source": "observed",
+     "rtt_ms": 1.6,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "shippingservice",
+     "state": "active",
+     "new_conns_1m": 0,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "checkoutservice",
+     "to": "cartservice",
+     "source": "observed",
+     "rtt_ms": 1.3,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "cartservice",
+     "state": "active",
+     "new_conns_1m": 0,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "checkoutservice",
+     "to": "currencyservice",
+     "source": "observed",
+     "rtt_ms": 1.1,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "currencyservice",
+     "state": "active",
+     "new_conns_1m": 0,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "checkoutservice",
+     "to": "emailservice",
+     "source": "observed",
+     "rtt_ms": 1.2,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "emailservice",
+     "state": "active",
+     "new_conns_1m": 0,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "checkoutservice",
+     "to": "paymentservice",
+     "source": "observed",
+     "rtt_ms": 2.4,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "paymentservice",
+     "state": "active",
+     "new_conns_1m": 0,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "checkoutservice",
+     "to": "productcatalogservice",
+     "source": "observed",
+     "rtt_ms": 1.4,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "productcatalogservice",
+     "state": "active",
+     "new_conns_1m": 0,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "checkoutservice",
+     "to": "shippingservice",
+     "source": "observed",
+     "rtt_ms": 1.7,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "shippingservice",
+     "state": "active",
+     "new_conns_1m": 0,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "recommendationservice",
+     "to": "productcatalogservice",
+     "source": "observed",
+     "rtt_ms": 1.4,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "productcatalogservice",
+     "state": "active",
+     "new_conns_1m": 0,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "cartservice",
+     "to": "redis-cart",
+     "source": "observed",
+     "rtt_ms": 0.9,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "redis-cart",
+     "state": "active",
+     "new_conns_1m": 0,
+     "active_conns": 2,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "observer-system/observer-agent",
+     "to": "frontend",
+     "source": "observed",
+     "rtt_ms": 1.3,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "frontend",
+     "observer": true,
+     "state": "active",
+     "new_conns_1m": 2,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    }
+   ]
+  },
   "observer": {
    "restart_grace": false,
    "store_lagging": false,
@@ -193,6 +456,264 @@ window.OBSERVER_MOCK_DATA = {
  },
  "incident": {
   "cluster": "k3s-ha-observer",
+  "topology": {
+   "nodes": [
+    {
+     "name": "adservice",
+     "state": "up",
+     "meta_only": true
+    },
+    {
+     "name": "cartservice",
+     "state": "down"
+    },
+    {
+     "name": "checkoutservice",
+     "state": "warn"
+    },
+    {
+     "name": "currencyservice",
+     "state": "up"
+    },
+    {
+     "name": "emailservice",
+     "state": "up"
+    },
+    {
+     "name": "external",
+     "state": ""
+    },
+    {
+     "name": "frontend",
+     "state": "warn"
+    },
+    {
+     "name": "observer-system/observer-agent",
+     "state": ""
+    },
+    {
+     "name": "paymentservice",
+     "state": "up"
+    },
+    {
+     "name": "productcatalogservice",
+     "state": "warn"
+    },
+    {
+     "name": "recommendationservice",
+     "state": "warn"
+    },
+    {
+     "name": "redis-cart",
+     "state": "down"
+    },
+    {
+     "name": "shippingservice",
+     "state": "up"
+    }
+   ],
+   "edges": [
+    {
+     "from": "external",
+     "to": "frontend",
+     "source": "observed",
+     "rtt_ms": 1.4,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "frontend-external",
+     "state": "active",
+     "new_conns_1m": 12,
+     "active_conns": 3,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "frontend",
+     "to": "cartservice",
+     "source": "observed",
+     "rtt_ms": null,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "cartservice",
+     "state": "active",
+     "new_conns_1m": 3,
+     "active_conns": 0,
+     "failed_attempts_1m": 4,
+     "probe_timeout": true
+    },
+    {
+     "from": "frontend",
+     "to": "checkoutservice",
+     "source": "observed",
+     "rtt_ms": 1.2,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "checkoutservice",
+     "state": "active",
+     "new_conns_1m": 1,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "frontend",
+     "to": "currencyservice",
+     "source": "observed",
+     "rtt_ms": 1.0,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "currencyservice",
+     "state": "active",
+     "new_conns_1m": 4,
+     "active_conns": 3,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "frontend",
+     "to": "productcatalogservice",
+     "source": "observed",
+     "rtt_ms": 342.0,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "productcatalogservice",
+     "state": "active",
+     "new_conns_1m": 6,
+     "active_conns": 3,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "frontend",
+     "to": "recommendationservice",
+     "source": "observed",
+     "rtt_ms": 1.2,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "recommendationservice",
+     "state": "active",
+     "new_conns_1m": 0,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "frontend",
+     "to": "shippingservice",
+     "source": "observed",
+     "rtt_ms": 1.6,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "shippingservice",
+     "state": "active",
+     "new_conns_1m": 0,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "checkoutservice",
+     "to": "cartservice",
+     "source": "observed",
+     "rtt_ms": null,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "cartservice",
+     "state": "active",
+     "new_conns_1m": 0,
+     "active_conns": 0,
+     "failed_attempts_1m": 4,
+     "probe_timeout": true
+    },
+    {
+     "from": "checkoutservice",
+     "to": "currencyservice",
+     "source": "observed",
+     "rtt_ms": 1.1,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "currencyservice",
+     "state": "active",
+     "new_conns_1m": 0,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "checkoutservice",
+     "to": "emailservice",
+     "source": "observed",
+     "rtt_ms": 1.2,
+     "last_seen_at": "2026-11-22T04:52:10Z",
+     "via_service": "emailservice",
+     "state": "idle",
+     "new_conns_1m": 0,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "checkoutservice",
+     "to": "paymentservice",
+     "source": "observed",
+     "rtt_ms": 2.4,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "paymentservice",
+     "state": "active",
+     "new_conns_1m": 0,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "checkoutservice",
+     "to": "productcatalogservice",
+     "source": "observed",
+     "rtt_ms": 61.0,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "productcatalogservice",
+     "state": "active",
+     "new_conns_1m": 0,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "checkoutservice",
+     "to": "shippingservice",
+     "source": "observed",
+     "rtt_ms": 1.7,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "shippingservice",
+     "state": "active",
+     "new_conns_1m": 0,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "recommendationservice",
+     "to": "productcatalogservice",
+     "source": "observed",
+     "rtt_ms": 61.0,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "productcatalogservice",
+     "state": "active",
+     "new_conns_1m": 0,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    },
+    {
+     "from": "cartservice",
+     "to": "redis-cart",
+     "source": "observed",
+     "rtt_ms": null,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "redis-cart",
+     "state": "gone",
+     "new_conns_1m": 0,
+     "active_conns": 0,
+     "failed_attempts_1m": 2,
+     "probe_timeout": true
+    },
+    {
+     "from": "observer-system/observer-agent",
+     "to": "frontend",
+     "source": "observed",
+     "rtt_ms": 1.3,
+     "last_seen_at": "2026-11-22T05:07:27Z",
+     "via_service": "frontend",
+     "observer": true,
+     "state": "active",
+     "new_conns_1m": 2,
+     "active_conns": 1,
+     "failed_attempts_1m": 0
+    }
+   ],
+   "collectors_stopped": [
+    "master-3"
+   ]
+  },
   "observer": {
    "restart_grace": false,
    "store_lagging": false,

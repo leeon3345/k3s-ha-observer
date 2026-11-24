@@ -66,9 +66,10 @@ func TestDevServer(t *testing.T) {
 		},
 		Services:  func() []Service { return sc.Services },
 		Incidents: func(time.Time) []Incident { return sc.Incidents },
+		Topology:  func() Topology { return sc.Topology },
 		Metrics:   func(target string, since time.Time) (Metrics, bool) { return devMetrics(sc, target) },
 		Export: func(ctx context.Context, since, until time.Time) (Export, error) {
-			return Export{HubInstanceID: "dev", Nodes: sc.Nodes, Services: sc.Services, Incidents: sc.Incidents}, nil
+			return Export{HubInstanceID: "dev", Nodes: sc.Nodes, Services: sc.Services, Incidents: sc.Incidents, Edges: sc.Topology.Edges}, nil
 		},
 	})
 
