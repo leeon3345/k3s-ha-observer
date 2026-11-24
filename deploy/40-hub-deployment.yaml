@@ -132,8 +132,15 @@ spec:
             - name: dashboard-token
               mountPath: /etc/observer/dashboard
               readOnly: true
+            # The database provider's CA certificate (TASK-015, ADR-007 P9). The
+            # distroless CA bundle does not hold the Supabase root, so the DSN
+            # names this file with sslrootcert=/etc/observer/db-ca/ca.crt and
+            # sslmode=verify-full still checks the chain and the host name.
+            - name: db-ca
+              mountPath: /etc/observer/db-ca
+              readOnly: true
       # Both Secrets are optional, so the Hub starts without them: no database
-      # means in-memory only and `storage degraded` (ADR-007), no dashboard
+      # means in-memory only and `storage disabled` (ADR-007), no dashboard
       # token means every query is refused (ADR-009 D5). The Hub never reads
       # Secrets through the API (ADR-008 D4).
       volumes:
@@ -145,5 +152,14 @@ spec:
         - name: dashboard-token
           secret:
             secretName: observer-dashboard-token
+            optional: true
+            defaultMode: 0444
+        # A public certificate, so a ConfigMap and not a Secret. Optional like
+        # the Secrets: with no file the DSN's sslrootcert cannot be read and the
+        # Hub refuses to start (it never connects without verifying), which is
+        # the loud failure wanted.
+        - name: db-ca
+          configMap:
+            name: observer-db-ca
             optional: true
             defaultMode: 0444
