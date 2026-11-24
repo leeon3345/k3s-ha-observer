@@ -44,7 +44,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: agent
-          image: docker.io/leeon3345/k3s-ha-observer@sha256:eb1bb353420dae99e8e923457c9484d5de4712adb00c87ab4c7b1c77eeab5347
+          image: docker.io/leeon3345/k3s-ha-observer@sha256:a9b0206dfb2064543daf17983b13424e2a87ac2e449097aa894416ec52979387
           imagePullPolicy: IfNotPresent
           command: ["agent"]
           ports:
