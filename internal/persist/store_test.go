@@ -262,3 +262,38 @@ func TestFitEvidence(t *testing.T) {
 		t.Errorf("clipString split a UTF-8 sequence: %q", got)
 	}
 }
+
+// TestParseFailureQuotesNothing: a connection string that does not parse (the
+// real case: "$ " copied in front of it from a shell prompt) gives an error
+// that says what to check and repeats none of the string, not the user name,
+// not the host, not the password. The driver's own text does quote it.
+func TestParseFailureQuotesNothing(t *testing.T) {
+	const (
+		user = "postgres.projectrefabc123"
+		pw   = "pw-must-not-appear"
+		host = "aws-1-example.pooler.example.com"
+	)
+	for _, tc := range []struct {
+		name, dsn, hint string
+	}{
+		{"leading shell prompt", "$ postgres://" + user + ":" + pw + "@" + host + ":5432/postgres?sslmode=verify-full", "before ://"},
+		{"leading quote", "'postgres://" + user + ":" + pw + "@" + host + "/postgres?sslmode=verify-full'", "before ://"},
+		{"bad port", "postgres://" + user + ":" + pw + "@" + host + ":notaport/postgres?sslmode=verify-full", "percent-encode"},
+		{"not a connection string", "just some words with " + pw, "neither"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := parseDSN(tc.dsn, false)
+			if !errors.Is(err, ErrInvalidDSN) {
+				t.Fatalf("parseDSN = %v, want ErrInvalidDSN", err)
+			}
+			for _, secret := range []string{user, pw, host, tc.dsn} {
+				if strings.Contains(err.Error(), secret) {
+					t.Errorf("the error quotes %q: %v", secret, err)
+				}
+			}
+			if !strings.Contains(err.Error(), tc.hint) {
+				t.Errorf("the error %q has no hint %q", err.Error(), tc.hint)
+			}
+		})
+	}
+}
