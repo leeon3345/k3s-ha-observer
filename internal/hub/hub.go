@@ -159,8 +159,9 @@ type hubRun struct {
 	view atomic.Pointer[view]
 	// topo is owned by the engine loop goroutine like state is; topoView is
 	// the graph it last published, which the API and the export read.
-	topo     topology.State
-	topoView atomic.Pointer[api.Topology]
+	topo      topology.State
+	topoView  atomic.Pointer[api.Topology]
+	topoStats atomic.Pointer[topoStats]
 
 	// Owned by the engine loop goroutine, which is the only one that reads or
 	// writes them after start-up.

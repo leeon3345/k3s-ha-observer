@@ -135,6 +135,9 @@ func (h *hubRun) stepTopology(now time.Time, snap k8s.Snapshot, targets []wire.T
 	probes := probeConnect{st: h.store, targets: targets, now: now}
 	next, graph := topology.Build(h.topo, batches, snap, probes, now)
 	h.topo = next
+	// The loop owns h.topo, so what /diag reads is a copy published with the
+	// graph, not the table itself.
+	h.topoStats.Store(&topoStats{edges: next.Len(), counters: next.Counters()})
 
 	for _, c := range h.flows.Collectors() {
 		if c.Stopped {
@@ -154,11 +157,22 @@ func (h *hubRun) topologyGraph() api.Topology {
 	return api.Topology{Nodes: []api.TopologyNode{}, Edges: []api.TopologyEdge{}}
 }
 
-// topologyDiag is the aggregation's part of /diag.
+// topoStats is the aggregation's counters as of the last step.
+type topoStats struct {
+	edges    int
+	counters topology.Counters
+}
+
+// topologyDiag is the aggregation's part of /diag. It reads the copy the loop
+// published, never h.topo, which only the loop goroutine may touch.
 func (h *hubRun) topologyDiag() map[string]any {
-	c := h.topo.Counters()
+	var st topoStats
+	if p := h.topoStats.Load(); p != nil {
+		st = *p
+	}
+	c := st.counters
 	return map[string]any{
-		"edges":              h.topo.Len(),
+		"edges":              st.edges,
 		"entries_total":      c.Entries,
 		"dropped_infra":      c.DroppedInfra,
 		"dropped_other_node": c.DroppedOtherNode,
