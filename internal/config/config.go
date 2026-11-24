@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -52,6 +53,17 @@ const (
 	// TASK-014. EnvMode picks what the agent binary runs; the default is the
 	// per-node Agent, and "conntrack" is the collector of ADR-011 D5.
 	EnvMode = "OBSERVER_MODE"
+	// EnvConntrackInterval is the collector's dump period; EnvConntrackNets
+	// lists the networks an entry must touch to be kept (ADR-011 D1);
+	// EnvMaxFlowBodyBytes is read by the collector and the Hub alike so the
+	// collector's size check and the Hub's 413 limit cannot drift apart, the
+	// same arrangement as OBSERVER_MAX_BODY_BYTES.
+	EnvConntrackInterval = "OBSERVER_CONNTRACK_INTERVAL"
+	EnvConntrackNets     = "OBSERVER_CONNTRACK_NETS"
+	EnvMaxFlowBodyBytes  = "OBSERVER_MAX_FLOW_BODY_BYTES"
+	// EnvCollectorStale is how long the Hub waits for a flow batch before it
+	// shows a node's collector as stopped (TASK-014 Q3).
+	EnvCollectorStale = "OBSERVER_COLLECTOR_STALE_AFTER"
 
 	// Set by kubelet in every Pod, not by this project's manifests.
 	EnvKubeHost = "KUBERNETES_SERVICE_HOST"
@@ -106,6 +118,16 @@ const (
 	ModeConntrack = "conntrack"
 )
 
+// Defaults of TASK-014. The networks are this cluster's Pod and Service CIDRs
+// (baseline §2.1); the node network is added by the manifest, because the
+// node addresses are not something this package can know.
+const (
+	DefaultConntrackInterval = 10 * time.Second
+	DefaultConntrackNets     = "10.42.0.0/16,10.43.0.0/16"
+	// DefaultCollectorStale is three missed 10 s dumps (Q3).
+	DefaultCollectorStale = 30 * time.Second
+)
+
 // ErrInvalid wraps every configuration failure. main maps it to exit code 2.
 var ErrInvalid = errors.New("invalid configuration")
 
@@ -140,6 +162,11 @@ type Agent struct {
 	// conntrack mode: dump once, print counts, exit (TASK-014 Scope 1).
 	Mode string
 	Once bool
+	// The conntrack collector's settings (ModeConntrack, TASK-014).
+	ConntrackInterval time.Duration
+	ConntrackNets     []netip.Prefix
+	// MaxFlowBodyBytes is the same OBSERVER_MAX_FLOW_BODY_BYTES the Hub reads.
+	MaxFlowBodyBytes int64
 }
 
 // Hub holds the Hub settings.
@@ -170,6 +197,12 @@ type Hub struct {
 	MaxAgents         int
 	BootTakeoverAfter time.Duration
 	AgentExpiry       time.Duration
+	// MaxFlowBodyBytes is the flow path's body limit, the same
+	// OBSERVER_MAX_FLOW_BODY_BYTES the collector reads. CollectorStale is how
+	// long a collector may be silent before it is shown as stopped
+	// (TASK-014 Q3).
+	MaxFlowBodyBytes int64
+	CollectorStale   time.Duration
 }
 
 // loader reads environment variables and collects the values it cannot parse.
@@ -238,6 +271,9 @@ func LoadAgent(args []string, getenv func(string) string) (*Agent, error) {
 	fs.Int64Var(&c.MaxBodyBytes, "max-body-bytes", l.int64val(EnvMaxBodyBytes, DefaultMaxBodyBytes), "largest batch body, the same limit the Hub enforces")
 	fs.StringVar(&c.Mode, "mode", l.str(EnvMode, ModeAgent), "what to run: agent or conntrack")
 	fs.BoolVar(&c.Once, "once", false, "with -mode=conntrack: dump once, print counts only, exit")
+	fs.DurationVar(&c.ConntrackInterval, "conntrack-interval", l.duration(EnvConntrackInterval, DefaultConntrackInterval), "with -mode=conntrack: dump period")
+	nets := fs.String("conntrack-nets", l.str(EnvConntrackNets, DefaultConntrackNets), "with -mode=conntrack: comma-separated CIDRs an entry must touch to be kept")
+	fs.Int64Var(&c.MaxFlowBodyBytes, "max-flow-body-bytes", l.int64val(EnvMaxFlowBodyBytes, int64(wire.MaxFlowBodyBytes)), "with -mode=conntrack: largest flow batch body, the same limit the Hub enforces")
 
 	if err := fs.Parse(args); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
@@ -270,14 +306,31 @@ func LoadAgent(args []string, getenv func(string) string) (*Agent, error) {
 		errs = append(errs, "-node-name must be 1-253 characters of lowercase letters, digits, '-' or '.'")
 	}
 	errs = append(errs, hubURLProblems(c.HubURL)...)
-	if c.Interval <= 0 {
-		errs = append(errs, "-interval must be positive")
-	}
 	if c.HubTimeout <= 0 {
 		errs = append(errs, "-hub-timeout must be positive")
 	}
-	if c.HubTimeout > 0 && c.Interval > 0 && c.HubTimeout >= c.Interval {
-		errs = append(errs, "-hub-timeout must be below -interval")
+	if c.Mode == ModeConntrack {
+		// The collector has its own period; the Agent's -interval and buffer
+		// do not apply to it.
+		if c.ConntrackInterval <= 0 {
+			errs = append(errs, "-conntrack-interval must be positive")
+		}
+		if c.HubTimeout > 0 && c.ConntrackInterval > 0 && c.HubTimeout >= c.ConntrackInterval {
+			errs = append(errs, "-hub-timeout must be below -conntrack-interval")
+		}
+		parsed, problems := parseNets(*nets)
+		c.ConntrackNets = parsed
+		errs = append(errs, problems...)
+		if c.MaxFlowBodyBytes <= 0 {
+			errs = append(errs, "-max-flow-body-bytes must be positive")
+		}
+	} else {
+		if c.Interval <= 0 {
+			errs = append(errs, "-interval must be positive")
+		}
+		if c.HubTimeout > 0 && c.Interval > 0 && c.HubTimeout >= c.Interval {
+			errs = append(errs, "-hub-timeout must be below -interval")
+		}
 	}
 	if c.HostIP == "" {
 		// Only the Agent reaches this node's kubelet; the collector reads the
@@ -288,16 +341,42 @@ func LoadAgent(args []string, getenv func(string) string) (*Agent, error) {
 	} else if net.ParseIP(c.HostIP) == nil {
 		errs = append(errs, "-host-ip must be an IP address")
 	}
-	if c.BufferCapacity < 1 || c.BufferCapacity > MaxBufferCapacity {
-		errs = append(errs, fmt.Sprintf("-buffer-capacity must be between 1 and %d", MaxBufferCapacity))
-	}
-	if c.MaxBodyBytes <= 0 {
-		errs = append(errs, "-max-body-bytes must be positive")
+	if c.Mode == ModeAgent {
+		if c.BufferCapacity < 1 || c.BufferCapacity > MaxBufferCapacity {
+			errs = append(errs, fmt.Sprintf("-buffer-capacity must be between 1 and %d", MaxBufferCapacity))
+		}
+		if c.MaxBodyBytes <= 0 {
+			errs = append(errs, "-max-body-bytes must be positive")
+		}
 	}
 	if len(errs) > 0 {
 		return nil, fmt.Errorf("%w: %s", ErrInvalid, strings.Join(errs, "; "))
 	}
 	return c, nil
+}
+
+// parseNets reads a comma-separated CIDR list. Each problem is reported
+// without echoing more than the offending element's position, since the value
+// is a setting, not a secret, but a long list is not worth repeating.
+func parseNets(list string) ([]netip.Prefix, []string) {
+	var out []netip.Prefix
+	var problems []string
+	for i, part := range strings.Split(list, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		p, err := netip.ParsePrefix(part)
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("-conntrack-nets element %d is not a CIDR", i+1))
+			continue
+		}
+		out = append(out, p.Masked())
+	}
+	if len(out) == 0 && len(problems) == 0 {
+		problems = append(problems, "-conntrack-nets needs at least one CIDR")
+	}
+	return out, problems
 }
 
 // LoadHub builds the Hub configuration from args and getenv.
@@ -319,6 +398,8 @@ func LoadHub(args []string, getenv func(string) string) (*Hub, error) {
 	fs.IntVar(&c.MaxAgents, "max-agents", l.intval(EnvMaxAgents, DefaultMaxAgents), "largest number of agents held in memory")
 	fs.DurationVar(&c.BootTakeoverAfter, "boot-takeover-after", l.duration(EnvBootTakeoverAfter, DefaultBootTakeoverAfter), "silence after which another boot may take over the current one")
 	fs.DurationVar(&c.AgentExpiry, "agent-expiry", l.duration(EnvAgentExpiry, DefaultAgentExpiry), "silence after which a table entry may be evicted to make room")
+	fs.Int64Var(&c.MaxFlowBodyBytes, "max-flow-body-bytes", l.int64val(EnvMaxFlowBodyBytes, int64(wire.MaxFlowBodyBytes)), "largest accepted flow batch body, the same limit the collector sizes for")
+	fs.DurationVar(&c.CollectorStale, "collector-stale-after", l.duration(EnvCollectorStale, DefaultCollectorStale), "silence after which a node's conntrack collector is shown as stopped")
 
 	if err := fs.Parse(args); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
@@ -356,6 +437,12 @@ func LoadHub(args []string, getenv func(string) string) (*Hub, error) {
 	}
 	if c.AgentExpiry <= 0 {
 		errs = append(errs, "-agent-expiry must be positive")
+	}
+	if c.MaxFlowBodyBytes <= 0 {
+		errs = append(errs, "-max-flow-body-bytes must be positive")
+	}
+	if c.CollectorStale <= 0 {
+		errs = append(errs, "-collector-stale-after must be positive")
 	}
 	if len(errs) > 0 {
 		return nil, fmt.Errorf("%w: %s", ErrInvalid, strings.Join(errs, "; "))
@@ -459,6 +546,8 @@ func (c *Hub) Summary() map[string]string {
 		"max_agents":           fmt.Sprint(c.MaxAgents),
 		"boot_takeover_after":  c.BootTakeoverAfter.String(),
 		"agent_expiry":         c.AgentExpiry.String(),
+		"max_flow_body_bytes":  fmt.Sprint(c.MaxFlowBodyBytes),
+		"collector_stale":      c.CollectorStale.String(),
 	}
 }
 

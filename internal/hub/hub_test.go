@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,6 +94,10 @@ func newFakeCluster(t *testing.T) *fakeCluster {
 		// A real token of another account (check 2).
 		"token-other-account": {username: "system:serviceaccount:observer-system:hub", node: "master-1", audiences: []string{auth.DefaultAudience}},
 		"token-rejected":      {rejected: true},
+		// The conntrack collector's account (TASK-014): a real token for the
+		// Hub audience, but a different account from the main Agent's.
+		"token-collector-master-1": {username: collector.CollectorServiceAccount, node: "master-1", audiences: []string{auth.DefaultAudience}},
+		"token-collector-master-2": {username: collector.CollectorServiceAccount, node: "master-2", audiences: []string{auth.DefaultAudience}},
 	}}
 	c.nodes = []k8s.Node{readyNode("master-1"), readyNode("master-2"), readyNode("master-3")}
 	c.pods = []k8s.Pod{
@@ -1221,5 +1226,129 @@ func TestShutdownIsOrderedAndClean(t *testing.T) {
 	}
 	if f.h.ready.Ready() {
 		t.Error("readiness is still true after shutdown")
+	}
+}
+
+// --- TASK-014: the flow path ---
+
+func postFlowBatch(t *testing.T, f *fixture, token string, b wire.FlowBatch) (int, []byte) {
+	t.Helper()
+	body, err := json.Marshal(b)
+	if err != nil {
+		t.Fatalf("Marshal() = %v", err)
+	}
+	req, err := http.NewRequest(http.MethodPost, f.ingestURL(wire.FlowsPath), bytes.NewReader(body))
+	if err != nil {
+		t.Fatalf("NewRequest() = %v", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("POST flows = %v", err)
+	}
+	defer resp.Body.Close()
+	out, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, out
+}
+
+func testFlowBatch(node string, seq uint64, at time.Time) wire.FlowBatch {
+	return wire.FlowBatch{
+		SchemaVersion: wire.SchemaVersion, AgentID: node, BootID: strings.Repeat("c", 32), Seq: seq,
+		BootStartedAt: t0.Add(-time.Minute), AgentTime: at, AgentVersion: "sha-test",
+		Flows: []wire.Flow{{
+			ID:      1,
+			OrigSrc: netip.MustParseAddr("10.42.2.10"), OrigSport: 41000, OrigDst: netip.MustParseAddr("10.43.1.2"), OrigDport: 7070,
+			ReplySrc: netip.MustParseAddr("10.42.0.20"), ReplySport: 7070, ReplyDst: netip.MustParseAddr("10.42.2.10"), ReplyDport: 41000,
+			State: 3, Status: wire.FlowSeenReply | wire.FlowDstNAT, TimeoutS: 86000,
+		}},
+	}
+}
+
+// TASK-014 AC4 end to end, with the real verifier against the fake API server:
+// each path takes its own account and refuses the other's with 403, the
+// collector table shows in /diag apart from the Agent table, and a flow batch
+// makes no heartbeat.
+func TestFlowPathTakesOnlyTheCollectorAccount(t *testing.T) {
+	f := startHub(t, nil)
+	f.waitForKube()
+
+	// Refusals first: none of them may reach the table.
+	for _, tc := range []struct {
+		name  string
+		token string
+		node  string
+		want  int
+	}{
+		{"no token", "", "master-1", http.StatusUnauthorized},
+		{"rejected token", "token-rejected", "master-1", http.StatusUnauthorized},
+		{"the main Agent's token", "token-master-1", "master-1", http.StatusForbidden},
+		{"another account", "token-other-account", "master-1", http.StatusForbidden},
+		{"the collector of another node", "token-collector-master-2", "master-1", http.StatusForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if status, body := postFlowBatch(t, f, tc.token, testFlowBatch(tc.node, 1, f.clk.Now())); status != tc.want {
+				t.Fatalf("status = %d, want %d (%s)", status, tc.want, body)
+			}
+		})
+	}
+
+	// The collector's token is refused on the Agent path.
+	agent := newAgent(f, "master-1")
+	if status, _ := postBatch(t, f, "token-collector-master-1", agent.batch()); status != http.StatusForbidden {
+		t.Fatalf("collector token on /v1/batches = %d, want 403", status)
+	}
+
+	// The collector's own token is accepted.
+	status, body := postFlowBatch(t, f, "token-collector-master-1", testFlowBatch("master-1", 1, f.clk.Now()))
+	if status != http.StatusOK || !strings.Contains(string(body), `"result":"applied"`) {
+		t.Fatalf("collector batch = %d %s, want 200 applied", status, body)
+	}
+
+	// /diag shows the collector table, and the Agent table does not hold it.
+	code, raw := doGet(t, f.queryURL("/diag"), dashboardToken)
+	if code != http.StatusOK {
+		t.Fatalf("/diag = %d", code)
+	}
+	var diagBody struct {
+		Flows struct {
+			Collectors []struct {
+				Node    string `json:"node"`
+				Stopped bool   `json:"stopped"`
+			} `json:"collectors"`
+			Counters struct {
+				Applied   uint64 `json:"applied_total"`
+				Forbidden uint64 `json:"forbidden_total"`
+			} `json:"counters"`
+		} `json:"flows"`
+		Agents []struct {
+			AgentID string `json:"agent_id"`
+		} `json:"agents"`
+		Heartbeats []struct {
+			AgentID string `json:"agent_id"`
+		} `json:"heartbeats"`
+	}
+	if err := json.Unmarshal(raw, &diagBody); err != nil {
+		t.Fatalf("decode /diag: %v", err)
+	}
+	if len(diagBody.Flows.Collectors) != 1 || diagBody.Flows.Collectors[0].Node != "master-1" || diagBody.Flows.Collectors[0].Stopped {
+		t.Errorf("/diag flows.collectors = %+v", diagBody.Flows.Collectors)
+	}
+	if diagBody.Flows.Counters.Applied != 1 || diagBody.Flows.Counters.Forbidden == 0 {
+		t.Errorf("/diag flows.counters = %+v", diagBody.Flows.Counters)
+	}
+	if len(diagBody.Agents) != 0 || len(diagBody.Heartbeats) != 0 {
+		t.Errorf("a flow batch reached the Agent tables: agents=%v heartbeats=%v", diagBody.Agents, diagBody.Heartbeats)
+	}
+	// The query port does not serve the flow path.
+	req, _ := http.NewRequest(http.MethodPost, f.queryURL(wire.FlowsPath), strings.NewReader("{}"))
+	resp, err := http.DefaultClient.Do(req)
+	if err == nil {
+		resp.Body.Close()
+		if resp.StatusCode == http.StatusOK {
+			t.Errorf("the query port accepted a POST to %s", wire.FlowsPath)
+		}
 	}
 }
