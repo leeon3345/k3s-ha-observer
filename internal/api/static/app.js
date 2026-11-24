@@ -25,7 +25,8 @@
     connected: true, lastOk: 0, loaded: false,
     selNode: null, selSvc: null, pickedNode: false, pickedSvc: false,
     seen: new Set(), fresh: new Map(),
-    charts: {}, tab: 'overview', openIncidentId: null
+    charts: {}, tab: 'overview', openIncidentId: null,
+    topo: null, topoErr: false, topSel: null, topEdge: null, topShowObs: false, topQuery: ''
   };
 
   /* ---------- tiny DOM helpers ---------- */
@@ -853,13 +854,18 @@
       backend('/api/v1/summary'),
       backend('/api/v1/nodes'),
       backend('/api/v1/services'),
-      backend('/api/v1/incidents?since=' + SINCE_INCIDENTS)
+      backend('/api/v1/incidents?since=' + SINCE_INCIDENTS),
+      // The graph is its own request and its failure does not blank the rest
+      // of the screen: an older Hub without the route keeps the other panels.
+      backend('/api/v1/topology').then(function (t) { S.topoErr = false; return t; }, function () { S.topoErr = true; return null; })
     ]).then(function (r) {
       S.summary = r[0]; S.nodes = r[1].nodes || []; S.services = r[2].services || []; S.incidents = r[3].incidents || [];
+      if (r[4]) S.topo = r[4];
       trackFresh();
       S.connected = true; S.lastOk = Date.now();
       pickTargets();
       renderSummary(); renderBanners(); renderClock(); renderNodes(); renderServices(); renderIncidents();
+      if (S.tab === 'topology') renderTopology();
       S.loaded = true;
       return loadCharts();
     });
@@ -882,6 +888,397 @@
     if (freshExpiring() && S.loaded && S.tab === 'overview') renderIncidents();
   }
 
+
+  /* ---------- topology (TASK-014, ADR-009 D6, ADR-011 D2·D3) ----------
+     A graph drawn by hand: no library. The layout is deterministic, so a
+     reload puts every service where it was and two screenshots can be
+     compared: external entry, then frontend, then what it calls, then what
+     those call; inside a layer, by name. A service the metadata knows and no
+     connection reaches stands in a last column of its own.
+
+     What the lines say:
+       solid           a connection was seen (conntrack), not a Probe
+       red dotted      attempts that got no answer were seen on this Edge
+       yellow dotted   a dependency is suspected (ADR-006 D3), nothing observed
+       colour          the worse of the target's state and the Edge's failure
+       width           open connections (3 levels)
+       faded           idle, gone, or not seen for 5 minutes
+       label           the Probe's TCP connect RTT p95 from the caller's node
+                       Agent to the target: not the RTT of the real requests */
+
+  var TOPO_STALE_MS = 5 * 60 * 1000;   // ADR-009 D6: faded after 5 minutes unseen
+  var NODE_W = 172, NODE_H = 34, COL_W = 292, ROW_H = 60, PAD_X = 24, PAD_Y = 30;
+  var EDGE_STATE = {
+    active: '활성', idle: '유휴 (10분 이상 활동 없음)', gone: '사라짐 (연결 항목이 없음)'
+  };
+
+  function topoSvc(name) {
+    for (var i = 0; i < S.services.length; i++) if (S.services[i].name === name) return S.services[i];
+    return null;
+  }
+
+  // Colour classes by badness: a down target or a failing Edge is red.
+  var COLOR_RANK = { unk: 0, up: 1, warn: 2, down: 3 };
+  function targetColor(name) {
+    var s = topoSvc(name);
+    if (!s) return 'unk';
+    if (s.state === 'up') return 'up';
+    if (s.state === 'warn' || s.state === 'suspected') return 'warn';
+    if (s.state === 'down' || s.state === 'unreachable') return 'down';
+    return 'unk';
+  }
+  function edgeStyle(e) {
+    var color = targetColor(e.to), dotted = false, kind = '';
+    if (e.failed_attempts_1m > 0) { color = 'down'; dotted = true; kind = 'fail'; }
+    else {
+      // ADR-006 D3 suspects a dependency span when the caller reports
+      // dependency_suspected and the target is not healthy. With nothing
+      // observed on the Edge itself it is a candidate, drawn apart from a
+      // failure so the four home-page Edges do not all turn red at once.
+      var from = topoSvc(e.from);
+      if (from && from.cause === 'dependency_suspected' && (color === 'down' || color === 'warn')) {
+        color = 'warn'; dotted = true; kind = 'susp';
+      }
+    }
+    return { color: color, dotted: dotted, kind: kind };
+  }
+  function edgeWidth(e) {
+    if (e.active_conns >= 3 || e.new_conns_1m >= 5) return 4;
+    return e.active_conns >= 1 ? 2.5 : 1.5;
+  }
+  function edgeFaded(e) {
+    if (e.state === 'idle' || e.state === 'gone') return true;
+    var t = ms(e.last_seen_at);
+    return !isNaN(t) && Date.now() - t > TOPO_STALE_MS;
+  }
+
+  function visibleEdges() {
+    var t = S.topo;
+    if (!t) return [];
+    return (t.edges || []).filter(function (e) { return S.topShowObs || !e.observer; });
+  }
+
+  // layout places every node. A layer is the longest path from the entry
+  // (external, then frontend), so a service always stands to the right of every
+  // service that calls it; an Edge that would close a cycle is left out of the
+  // count. Callers with no caller of their own join the frontend's layer, and
+  // nodes no Edge touches go last. Inside a layer, by name.
+  function layout(nodes, edges) {
+    var names = nodes.map(function (n) { return n.name; });
+    var has = {};
+    names.forEach(function (n) { has[n] = true; });
+    var usable = edges.filter(function (e) { return has[e.from] && has[e.to] && e.from !== e.to; });
+    var out = {}, incoming = {};
+    usable.forEach(function (e, i) { (out[e.from] = out[e.from] || []).push(i); incoming[e.to] = true; });
+
+    // Depth-first from the entry points, in a fixed order, to find the Edges
+    // that point back at a service still being walked.
+    var color = {}, back = {};
+    function walk(u) {
+      color[u] = 1;
+      (out[u] || []).forEach(function (i) {
+        var v = usable[i].to;
+        if (color[v] === 1) back[i] = true;
+        else if (!color[v]) walk(v);
+      });
+      color[u] = 2;
+    }
+    var roots = [];
+    if (has.external) roots.push('external');
+    if (has.frontend) roots.push('frontend');
+    names.slice().sort().forEach(function (n) { if (!incoming[n] && roots.indexOf(n) < 0) roots.push(n); });
+    roots.forEach(function (r) { if (!color[r]) walk(r); });
+    names.slice().sort().forEach(function (n) { if (!color[n]) walk(n); });
+
+    var dist = {};
+    var entry = has.external && has.frontend ? 1 : 0;
+    roots.forEach(function (r) {
+      if (!out[r] && !incoming[r]) return;           // nothing touches it: placed last
+      dist[r] = r === 'external' ? 0 : entry;
+    });
+    for (var guard = 0, changed = true; changed && guard <= usable.length + 1; guard++) {
+      changed = false;
+      usable.forEach(function (e, i) {
+        if (back[i] || dist[e.from] == null) return;
+        var d = dist[e.from] + 1;
+        if (dist[e.to] == null || d > dist[e.to]) { dist[e.to] = d; changed = true; }
+      });
+    }
+    var maxLayer = 0;
+    names.forEach(function (n) { if (dist[n] != null && dist[n] > maxLayer) maxLayer = dist[n]; });
+    var lonely = false;
+    names.forEach(function (n) { if (dist[n] == null) { dist[n] = maxLayer + 1; lonely = true; } });
+    var cols = (lonely ? maxLayer + 1 : maxLayer) + 1;
+
+    var byLayer = [];
+    for (var c = 0; c < cols; c++) byLayer.push([]);
+    names.slice().sort().forEach(function (n) { byLayer[dist[n]].push(n); });
+    var rows = 1;
+    byLayer.forEach(function (l) { if (l.length > rows) rows = l.length; });
+    var W = PAD_X * 2 + (cols - 1) * COL_W + NODE_W;
+    var H = PAD_Y * 2 + (rows - 1) * ROW_H + NODE_H;
+    var pos = {};
+    byLayer.forEach(function (l, li) {
+      var top = PAD_Y + ((rows - l.length) * ROW_H) / 2;
+      l.forEach(function (n, ri) {
+        pos[n] = { x: PAD_X + li * COL_W, y: top + ri * ROW_H, layer: li };
+      });
+    });
+    return { pos: pos, W: Math.max(W, 520), H: Math.max(H, 220), cols: cols, lonely: lonely };
+  }
+
+  // path draws a curve from the right of the caller to the left of the target;
+  // an Edge that goes back or sideways loops round the right side instead. The
+  // label sits 55% of the way along, a little nearer the target, so the labels of the
+  // Edges leaving one caller spread out with their targets instead of piling
+  // up at one midpoint.
+  function bez(p0, p1, p2, p3, t) {
+    var u = 1 - t;
+    return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+  }
+  function edgePath(a, b) {
+    var x1 = a.x + NODE_W, y1 = a.y + NODE_H / 2, c1x, c1y, c2x, c2y, x2, y2;
+    if (b.layer > a.layer) {
+      x2 = b.x; y2 = b.y + NODE_H / 2;
+      var dx = (x2 - x1) / 2;
+      c1x = x1 + dx; c1y = y1; c2x = x2 - dx; c2y = y2;
+    } else {
+      x2 = b.x + NODE_W; y2 = b.y + NODE_H / 2;
+      var bulge = 54 + Math.abs(y1 - y2) * 0.15, cx = Math.max(x1, x2) + bulge;
+      c1x = cx; c1y = y1; c2x = cx; c2y = y2;
+    }
+    return {
+      d: 'M' + x1 + ' ' + y1 + 'C' + c1x + ' ' + c1y + ' ' + c2x + ' ' + c2y + ' ' + x2 + ' ' + y2,
+      mx: bez(x1, c1x, c2x, x2, 0.55), my: bez(y1, c1y, c2y, y2, 0.55)
+    };
+  }
+
+  function clip(text, n) { return text.length > n ? text.slice(0, n - 1) + '…' : text; }
+
+  function renderTopology() {
+    var host = $('topo-svg'), side = $('topo-side'), band = $('topo-band');
+    clear(host); clear(band);
+    var t = S.topo;
+    if (!t) {
+      host.append(h('div', { class: 'topo-empty' },
+        h('strong', { text: S.topoErr ? '토폴로지를 불러오지 못했습니다' : '불러오는 중…' }),
+        h('span', { class: 'muted', text: S.topoErr ? 'Hub가 /api/v1/topology에 답하지 않습니다.' : '' })));
+      renderTopologySide();
+      return;
+    }
+    if (t.collectors_stopped && t.collectors_stopped.length) {
+      band.append(h('div', { class: 'banner', role: 'alert' },
+        h('i', { class: 'ic', 'aria-hidden': 'true', text: 'ⓘ' }),
+        h('strong', { text: '수집 중단 ' + t.collectors_stopped.join(', ') }),
+        h('span', { class: 'sub', text: ' · 이 노드의 conntrack 수집기가 30초 넘게 보고하지 않습니다. 이 노드에서 나가는 Edge는 갱신되지 않으며, "유휴(트래픽 없음)"와 다릅니다.' })));
+    }
+    var edges = visibleEdges();
+    var inUse = {};
+    edges.forEach(function (e) { inUse[e.from] = true; inUse[e.to] = true; });
+    // With the observer's Edges hidden, a node only they reach is not drawn.
+    var nodes = (t.nodes || []).filter(function (n) { return S.topShowObs || inUse[n.name] || n.meta_only; });
+    $('topo-meta').textContent = nodes.length + '개 서비스 · Edge ' + edges.length + '개' +
+      (t.edges && t.edges.length !== edges.length ? ' (Observer 발 ' + (t.edges.length - edges.length) + '개 숨김)' : '');
+
+    if (!nodes.length) {
+      host.append(h('div', { class: 'topo-empty' },
+        h('strong', { text: '관측된 연결이 아직 없습니다' }),
+        h('span', { class: 'muted', text: '수집기가 보낸 흐름이 들어오면 Edge가 생깁니다. 정적 목록은 없습니다.' })));
+      renderTopologySide();
+      return;
+    }
+
+    var L = layout(nodes, edges);
+    var q = S.topQuery;
+    // Drawn at a readable size: it shrinks to fit the panel but not below
+    // 78%, and then the panel scrolls, rather than shrinking the text to
+    // nothing.
+    var scale = Math.max(0.78, Math.min(1.15, (host.clientWidth || L.W) / L.W));
+    var svg = sv('svg', { viewBox: '0 0 ' + L.W + ' ' + L.H, width: Math.round(L.W * scale), height: Math.round(L.H * scale),
+      role: 'img', 'aria-label': '서비스 호출 그래프' });
+    var defs = sv('defs');
+    ['up', 'warn', 'down', 'unk'].forEach(function (c) {
+      defs.append(sv('marker', { id: 'arr-' + c, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' },
+        sv('path', { d: 'M0 0L10 5L0 10z', class: 'arrow ' + c })));
+    });
+    svg.append(defs);
+
+    var neighbours = null;
+    if (S.topSel) {
+      neighbours = {};
+      neighbours[S.topSel] = true;
+      edges.forEach(function (e) {
+        if (e.from === S.topSel) neighbours[e.to] = true;
+        if (e.to === S.topSel) neighbours[e.from] = true;
+      });
+    }
+
+    // Edges first, so the nodes sit on top of them.
+    var gE = sv('g', { class: 'edges' });
+    var labels = sv('g', { class: 'labels' });
+    edges.forEach(function (e) {
+      var a = L.pos[e.from], b = L.pos[e.to];
+      if (!a || !b) return;
+      var sty = edgeStyle(e), p = edgePath(a, b);
+      var incident = S.topSel && (e.from === S.topSel || e.to === S.topSel);
+      var picked = S.topEdge && S.topEdge.from === e.from && S.topEdge.to === e.to;
+      var cls = 'edge c-' + sty.color + (sty.dotted ? ' dotted' : '') + (sty.kind ? ' ' + sty.kind : '') +
+        (edgeFaded(e) ? ' faded' : '') + (S.topSel ? (incident ? ' hl' : ' dim') : '') + (picked ? ' picked' : '') +
+        (e.observer ? ' observer' : '');
+      // A dotted line at the thinnest width would all but vanish, and a failure is
+      // the thing the screen must not lose.
+      var path = sv('path', { class: cls, d: p.d, 'stroke-width': sty.dotted ? Math.max(2.5, edgeWidth(e)) : edgeWidth(e), 'marker-end': 'url(#arr-' + sty.color + ')' });
+      var hit = sv('path', { class: 'edge-hit', d: p.d });
+      var g = sv('g', { class: 'edge-g', tabindex: '0', role: 'button',
+        'aria-label': e.from + ' → ' + e.to + ' Edge 상세' }, path, hit);
+      var pick = function () { S.topEdge = e; S.topSel = null; renderTopology(); };
+      g.addEventListener('click', pick);
+      g.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); } });
+      gE.append(g);
+
+      var txt = null;
+      if (e.rtt_ms != null) txt = 'p95 ' + fix(e.rtt_ms, e.rtt_ms < 10 ? 1 : 0) + 'ms·probe';
+      else if (e.probe_timeout) txt = 'probe 시간 초과';
+      if (txt) {
+        var w = txt.length * 6.5 + 8;
+        labels.append(sv('g', { class: 'elabel' + (e.probe_timeout ? ' bad' : '') + (edgeFaded(e) ? ' faded' : '') + (S.topSel && !incident ? ' dim' : '') },
+          sv('rect', { x: p.mx - w / 2, y: p.my - 9, width: w, height: 17, rx: 3 }),
+          sv('text', { x: p.mx, y: p.my + 4, 'text-anchor': 'middle' }, txt)));
+      }
+    });
+    svg.append(gE);
+    svg.append(labels);
+
+    var gN = sv('g', { class: 'tnodes' });
+    nodes.forEach(function (n) {
+      var pos = L.pos[n.name];
+      if (!pos) return;
+      var x = st(n.state);
+      var isExt = n.name === 'external';
+      var dim = (neighbours && !neighbours[n.name]) || (q && n.name.toLowerCase().indexOf(q) < 0);
+      var match = q && n.name.toLowerCase().indexOf(q) >= 0;
+      var cls = 'tnode ' + (isExt ? 'ext' : x.c) + (n.meta_only ? ' meta' : '') + (dim ? ' dim' : '') +
+        (match ? ' match' : '') + (S.topSel === n.name ? ' sel' : '');
+      var g = sv('g', { class: cls, transform: 'translate(' + pos.x + ' ' + pos.y + ')', tabindex: '0', role: 'button',
+        'aria-label': n.name + (n.state ? ' ' + x.t : '') + (n.meta_only ? ' 관측된 연결 없음' : '') },
+        sv('rect', { width: NODE_W, height: NODE_H, rx: 7 }),
+        sv('text', { class: 'glyph', x: 11, y: NODE_H / 2 + 4 }, isExt ? '⇢' : x.i),
+        sv('text', { class: 'name', x: 24, y: NODE_H / 2 + 4 }, clip(n.name, 22)),
+        sv('title', null, n.name));
+      var pick = function () { S.topSel = S.topSel === n.name ? null : n.name; S.topEdge = null; renderTopology(); };
+      g.addEventListener('click', pick);
+      g.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); } });
+      gN.append(g);
+    });
+    svg.append(gN);
+    if (L.lonely) {
+      svg.append(sv('text', { class: 'colnote', x: PAD_X + (L.cols - 1) * COL_W, y: 16 }, '관측된 연결 없음'));
+    }
+    host.append(svg);
+    renderTopologySide();
+  }
+
+
+  function edgeRow(e, dir) {
+    var sty = edgeStyle(e);
+    return h('button', { type: 'button', class: 'erow c-' + sty.color, onclick: function () { S.topEdge = e; S.topSel = null; renderTopology(); } },
+      h('span', { class: 'erow-n ellip', text: dir === 'in' ? e.from : e.to }),
+      h('span', { class: 'erow-s', text: (EDGE_STATE[e.state] || e.state || '').split(' ')[0] }),
+      h('span', { class: 'num', text: e.failed_attempts_1m > 0 ? '실패 ' + e.failed_attempts_1m : '새 ' + e.new_conns_1m }));
+  }
+
+  function renderTopologySide() {
+    var side = $('topo-side');
+    clear(side);
+    var t = S.topo;
+    if (S.topEdge && t) {
+      var cur = null;
+      (t.edges || []).forEach(function (e) { if (e.from === S.topEdge.from && e.to === S.topEdge.to) cur = e; });
+      if (cur) { renderEdgeSide(side, cur); return; }
+      S.topEdge = null;
+    }
+    if (S.topSel && t) { renderNodeSide(side, S.topSel); return; }
+    side.append(h('div', { class: 'panel-h' }, h('h2', { text: '상세' })),
+      h('div', { class: 'side-b' },
+        h('p', { class: 'muted', text: '서비스(상자)를 누르면 상태와 근거, 들어오고 나가는 경로가 강조됩니다. 선을 누르면 그 Edge의 관측 정보를 봅니다.' }),
+        h('p', { class: 'muted', text: '이 그래프는 정적 목록이 아니라 노드의 conntrack에서 본 실제 연결로 만들어집니다.' })));
+  }
+
+  function renderEdgeSide(side, e) {
+    var sty = edgeStyle(e);
+    var seen = ms(e.last_seen_at);
+    var note = sty.kind === 'fail' ? '응답 없는 시도가 관측됐습니다(연속 두 덤프 동안 응답이 없거나, 응답 없이 사라진 연결).'
+      : sty.kind === 'susp' ? '이 Edge에서 실패가 관측된 것은 아닙니다. 호출자의 "의존 구간 의심"(ADR-006 D3)과 대상 서비스 상태로 후보로만 표시합니다.' : null;
+    side.append(
+      h('div', { class: 'panel-h' }, h('h2', { class: 'ellip', text: e.from + ' → ' + e.to }),
+        h('span', { class: 'sp' }), h('button', { type: 'button', class: 'x', 'aria-label': '선택 해제', text: '✕', onclick: function () { S.topEdge = null; renderTopology(); } })),
+      h('div', { class: 'side-b' },
+        note ? h('div', { class: 'callout', text: note }) : null,
+        sec('관측 (conntrack)', kv([
+          ['상태', EDGE_STATE[e.state] || e.state],
+          ['출처', '관측 — 실제 연결을 봄'],
+          ['경유 Service', e.via_service],
+          ['마지막 관측', isNaN(seen) ? null : tFull(seen) + ' (' + ago(e.last_seen_at) + ')'],
+          ['새 연결 (1분)', String(e.new_conns_1m)],
+          ['열린 연결', String(e.active_conns)],
+          ['응답 없는 시도 (1분)', String(e.failed_attempts_1m)],
+          ['Observer 발', e.observer ? '예 — 관측자 자신의 호출' : null]
+        ])),
+        sec('능동 Probe', kv([
+          ['TCP 연결 RTT p95', e.rtt_ms != null ? fix(e.rtt_ms, 1) + ' ms' : (e.probe_timeout ? null : '값 없음')],
+          ['최근 Probe', e.probe_timeout ? '시간 초과' : (e.rtt_ms != null ? '정상' : null)]
+        ])),
+        h('p', { class: 'muted small', text: 'Probe 값은 호출자가 있는 노드의 Agent가 대상 Service로 연 TCP 연결의 RTT입니다. 호출자 Pod가 보낸 실제 요청의 응답 시간이 아닙니다.' })));
+  }
+
+  function renderNodeSide(side, name) {
+    var t = S.topo, svc = topoSvc(name), edges = (t && t.edges) || [];
+    var node = null;
+    ((t && t.nodes) || []).forEach(function (n) { if (n.name === name) node = n; });
+    var ins = edges.filter(function (e) { return e.to === name && (S.topShowObs || !e.observer); });
+    var outs = edges.filter(function (e) { return e.from === name && (S.topShowObs || !e.observer); });
+    var incident = null;
+    S.incidents.forEach(function (i) { if (i.open && i.target === name && !incident) incident = i; });
+    var ev = (incident && incident.evidence) || {};
+    side.append(
+      h('div', { class: 'panel-h' }, h('h2', { class: 'ellip', text: name }), h('span', { class: 'sp' }),
+        h('button', { type: 'button', class: 'x', 'aria-label': '선택 해제', text: '✕', onclick: function () { S.topSel = null; renderTopology(); } })),
+      h('div', { class: 'side-b' },
+        sec('서비스 상태', svc ? kv([
+          ['상태', badge(svc.state)],
+          ['원인', svc.cause ? causeText(svc.cause) : null],
+          ['응답 p95', svc.response_ms != null ? fix(svc.response_ms, 0) + ' ms' : null],
+          ['오류율 (1분)', svc.error_rate_1m_pct != null ? fix(svc.error_rate_1m_pct, 1) + ' %' : null],
+          ['근거', incident ? (ev.rule || '') : null],
+          ['실제 값', incident ? ev.actual : null]
+        ]) : h('p', { class: 'muted', text: name === 'external' ? '클러스터 밖에서 NodePort로 들어오는 연결의 진입점입니다.' : '이 이름의 서비스 상태는 판정 대상이 아닙니다.' })),
+        node && node.meta_only ? h('div', { class: 'callout', text: '메타데이터상 존재하지만 관측된 연결이 없습니다.' }) : null,
+        sec('들어오는 경로 (' + ins.length + ')', ins.length ? h('div', { class: 'elist' }, ins.map(function (e) { return edgeRow(e, 'in'); })) : h('p', { class: 'muted', text: '없음' })),
+        sec('나가는 경로 (' + outs.length + ')', outs.length ? h('div', { class: 'elist' }, outs.map(function (e) { return edgeRow(e, 'out'); })) : h('p', { class: 'muted', text: '없음' }))));
+  }
+
+  function buildTopologyLegend() {
+    var el = $('topo-legend');
+    function line(cls, label) { return h('span', { class: 'lg' }, h('i', { class: 'lg-line ' + cls }), label); }
+    el.append(
+      h('div', { class: 'lg-row' },
+        h('b', { text: '선' }),
+        line('solid c-up', '실선: 연결을 실제로 관측'),
+        line('dotted c-down', '빨간 점선: 응답 없는 시도 관측'),
+        line('dotted c-warn', '노란 점선: 의존 구간 의심(후보, 관측 근거 없음)'),
+        h('span', { class: 'lg' }, h('i', { class: 'lg-box' }), '연한 점선 상자: 관측된 연결 없음(메타데이터·Probe만)')),
+      h('div', { class: 'lg-row' },
+        h('b', { text: '색' }),
+        line('solid c-up', '정상'), line('solid c-warn', '지연·의심'), line('solid c-down', '실패'),
+        h('span', { class: 'lg-note', text: '대상 서비스 상태와 Edge 실패 중 나쁜 쪽' }),
+        h('b', { text: '굵기' }),
+        line('w1', '유휴'), line('w2', '연결 1~2'), line('w3', '연결 3+ 또는 새 연결 많음'),
+        h('span', { class: 'lg' }, h('i', { class: 'lg-line solid c-unk faded' }), '흐림: 유휴·사라짐·5분 이상 미관측')),
+      h('div', { class: 'lg-row lg-warn' },
+        h('b', { text: '라벨' }),
+        h('span', { text: '"p95 … ms · probe"는 호출자가 있는 노드의 Agent → 대상 Service로 연 TCP 연결 RTT의 p95입니다. 호출자 Pod → 대상의 실제 요청 RTT가 아닙니다.' })));
+  }
+
   /* ---------- tabs and start-up ---------- */
 
   function selectTab(name) {
@@ -893,12 +1290,16 @@
       b.setAttribute('aria-selected', t === name ? 'true' : 'false');
     });
     if (name === 'overview') { redrawCharts(); if (S.loaded) renderIncidents(); }
+    if (name === 'topology') renderTopology();
   }
 
   function start() {
     document.querySelectorAll('.tab').forEach(function (b) {
       b.addEventListener('click', function () { selectTab(b.getAttribute('data-tab')); });
     });
+    buildTopologyLegend();
+    $('topo-q').addEventListener('input', function (ev) { S.topQuery = ev.target.value.trim().toLowerCase(); renderTopology(); });
+    $('topo-obs').addEventListener('change', function (ev) { S.topShowObs = ev.target.checked; renderTopology(); });
     $('drawer-close').addEventListener('click', closeDrawer);
     $('backdrop').addEventListener('click', closeDrawer);
     document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$('drawer').hidden) closeDrawer(); });
@@ -906,7 +1307,11 @@
     var rt;
     window.addEventListener('resize', function () {
       clearTimeout(rt);
-      rt = setTimeout(function () { redrawCharts(); if (S.loaded && S.tab === 'overview') renderIncidents(); }, 120);
+      rt = setTimeout(function () {
+        redrawCharts();
+        if (S.loaded && S.tab === 'overview') renderIncidents();
+        if (S.loaded && S.tab === 'topology') renderTopology();
+      }, 120);
     });
     if (window.ResizeObserver) {
       new ResizeObserver(function () { clearTimeout(rt); rt = setTimeout(redrawCharts, 80); }).observe(document.querySelector('.charts'));

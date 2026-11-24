@@ -21,6 +21,7 @@ type mockScenario struct {
 	Nodes     []Node     `json:"nodes"`
 	Services  []Service  `json:"services"`
 	Incidents []Incident `json:"incidents"`
+	Topology  Topology   `json:"topology"`
 }
 
 type mockFile struct {
@@ -249,6 +250,86 @@ func TestMockBar(t *testing.T) {
 		sm := regexp.MustCompile(status + `:\s*(#[0-9a-fA-F]{6})`).FindStringSubmatch(css)
 		if sm != nil && strings.EqualFold(sm[1], m[1]) {
 			t.Errorf("the mock bar colour %s is the colour of %s", m[1], status)
+		}
+	}
+}
+
+// The topology tab is designed on the mock too (TASK-014 Scope 5): both
+// scenarios must draw from real shapes, name only nodes they list, and the
+// incident one must exercise every style the legend promises.
+func TestMockTopology(t *testing.T) {
+	f := loadMockFile(t)
+	for name, sc := range map[string]mockScenario{"normal": f.Normal, "incident": f.Incident} {
+		tp := sc.Topology
+		if len(tp.Nodes) == 0 || len(tp.Edges) == 0 {
+			t.Fatalf("%s: topology is empty", name)
+		}
+		nodes := map[string]TopologyNode{}
+		for _, n := range tp.Nodes {
+			if nodes[n.Name].Name != "" {
+				t.Errorf("%s: duplicate node %s", name, n.Name)
+			}
+			nodes[n.Name] = n
+		}
+		seen := map[string]bool{}
+		for _, e := range tp.Edges {
+			if _, ok := nodes[e.From]; !ok {
+				t.Errorf("%s: edge from %q, which is not a node", name, e.From)
+			}
+			if _, ok := nodes[e.To]; !ok {
+				t.Errorf("%s: edge to %q, which is not a node", name, e.To)
+			}
+			key := e.From + ">" + e.To
+			if seen[key] {
+				t.Errorf("%s: duplicate edge %s", name, key)
+			}
+			seen[key] = true
+			if e.Source != "observed" || e.LastSeenAt.IsZero() {
+				t.Errorf("%s: edge %s is incomplete: %+v", name, key, e)
+			}
+			switch e.State {
+			case EdgeActive, EdgeIdle, EdgeGone:
+			default:
+				t.Errorf("%s: edge %s has state %q", name, key, e.State)
+			}
+		}
+		// An observer's own service never has a verdict of its own.
+		if nodes["external"].State != "" {
+			t.Errorf("%s: the external entry has a state", name)
+		}
+	}
+
+	// normal: nothing failed, nothing stopped.
+	for _, e := range f.Normal.Topology.Edges {
+		if e.FailedAttempts1m != 0 || e.ProbeTimeout {
+			t.Errorf("normal: edge %s>%s failed: %+v", e.From, e.To, e)
+		}
+	}
+	if len(f.Normal.Topology.CollectorsStopped) != 0 {
+		t.Error("normal: a collector is stopped")
+	}
+
+	// incident: one of each style.
+	in := f.Incident.Topology
+	var failed, timeout, idle, gone, observer bool
+	for _, e := range in.Edges {
+		failed = failed || e.FailedAttempts1m > 0
+		timeout = timeout || e.ProbeTimeout
+		idle = idle || e.State == EdgeIdle
+		gone = gone || e.State == EdgeGone
+		observer = observer || e.Observer
+	}
+	meta := false
+	for _, n := range in.Nodes {
+		meta = meta || n.MetaOnly
+	}
+	for what, ok := range map[string]bool{
+		"an edge with failed attempts": failed, "a probe timeout": timeout, "an idle edge": idle,
+		"a gone edge": gone, "an observer edge": observer, "a metadata-only node": meta,
+		"a stopped collector": len(in.CollectorsStopped) > 0,
+	} {
+		if !ok {
+			t.Errorf("incident: the topology mock has no %s, so the screen does not draw it", what)
 		}
 	}
 }
