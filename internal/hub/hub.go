@@ -143,6 +143,7 @@ type hubRun struct {
 	summary   map[string]string
 
 	col      *collector.Collector
+	flows    *collector.Flows // the conntrack collectors' path, apart from col (TASK-014)
 	store    *store.Store
 	db       *persist.Store // the database behind the history; disabled when none is configured
 	verifier *auth.Verifier
@@ -245,6 +246,18 @@ func newHubRun(cfg config.Hub, logger *slog.Logger, opts Options) (*hubRun, erro
 		OnBatch: h.feed.offer,
 	})
 
+	h.flows = collector.NewFlows(collector.FlowOptions{
+		MaxBodyBytes:      cfg.MaxFlowBodyBytes,
+		MaxClockSkew:      cfg.MaxClockSkew,
+		MaxCollectors:     cfg.MaxAgents,
+		BootTakeoverAfter: cfg.BootTakeoverAfter,
+		StaleAfter:        cfg.CollectorStale,
+		CollectorExpiry:   cfg.AgentExpiry,
+		Now:               opts.Now,
+		Logger:            logger.With("component", "flows"),
+		Auth:              h.verifier,
+	})
+
 	h.api = api.New(api.Options{
 		TokenFile: cfg.DashboardTokenFile,
 		Cluster:   ClusterName,
@@ -309,6 +322,7 @@ func (h *hubRun) run(ctx context.Context) error {
 
 	ingestMux := http.NewServeMux()
 	ingestMux.Handle(wire.Path, h.col.Handler())
+	ingestMux.Handle(wire.FlowsPath, h.flows.Handler())
 	diag.RegisterHealth(ingestMux, dopts)
 
 	queryMux := http.NewServeMux()
@@ -362,6 +376,7 @@ func (h *hubRun) run(ctx context.Context) error {
 	h.log.Info("shutting down", "timeout", h.cfg.ShutdownTimeout.String())
 	h.ready.Set(false)
 	h.col.SetShuttingDown(true)
+	h.flows.SetShuttingDown(true)
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), h.cfg.ShutdownTimeout)
 	defer cancel()
@@ -515,6 +530,7 @@ func (h *hubRun) diagExtra() map[string]any {
 		engineInfo["auth_unverifiable"] = v.State.Unverifiable()
 	}
 	m["engine"] = engineInfo
+	m["flows"] = h.flows.DiagExtra()
 	m["business"] = businessStats(h.store)
 	m["feed"] = h.feed.stats()
 	m["storage"] = h.storageDiag()

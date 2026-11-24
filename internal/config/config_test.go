@@ -332,6 +332,7 @@ func TestSummaryIsAllowListOnly(t *testing.T) {
 		"listen_addr", "log_level", "shutdown_timeout", "max_body_bytes",
 		"max_clock_skew", "max_agents", "boot_takeover_after", "agent_expiry",
 		"query_listen_addr", "dashboard_token_file", "target_namespace",
+		"max_flow_body_bytes", "collector_stale",
 	}
 	assertExactKeys(t, "hub", hubCfg.Summary(), wantHubKeys)
 
@@ -755,5 +756,53 @@ func TestConntrackModeIgnoresTheAgentsIntervalAndBuffer(t *testing.T) {
 		EnvNodeName: "master-1", EnvHubURL: "http://hub:8080", EnvHostIP: "192.168.64.11",
 	})); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("agent mode with -interval 0s: err = %v", err)
+	}
+}
+
+func TestHubFlowPathSettings(t *testing.T) {
+	c, err := LoadHub(nil, noEnv())
+	if err != nil {
+		t.Fatalf("LoadHub() = %v", err)
+	}
+	if c.MaxFlowBodyBytes != 1<<20 || c.CollectorStale != 30*time.Second {
+		t.Errorf("defaults = %d, %v", c.MaxFlowBodyBytes, c.CollectorStale)
+	}
+	c, err = LoadHub([]string{"-collector-stale-after", "45s"}, env(map[string]string{EnvMaxFlowBodyBytes: "2097152"}))
+	if err != nil {
+		t.Fatalf("LoadHub() = %v", err)
+	}
+	if c.MaxFlowBodyBytes != 2<<20 || c.CollectorStale != 45*time.Second {
+		t.Errorf("overrides = %d, %v", c.MaxFlowBodyBytes, c.CollectorStale)
+	}
+	for name, tc := range map[string]struct {
+		args []string
+		vars map[string]string
+	}{
+		"body zero":      {[]string{"-max-flow-body-bytes", "0"}, nil},
+		"stale zero":     {[]string{"-collector-stale-after", "0s"}, nil},
+		"stale not time": {nil, map[string]string{EnvCollectorStale: "soon"}},
+		"body not int":   {nil, map[string]string{EnvMaxFlowBodyBytes: "big"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := LoadHub(tc.args, env(tc.vars)); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("err = %v, want ErrInvalid", err)
+			}
+		})
+	}
+}
+
+// The collector and the Hub read the flow body limit from one variable with one
+// default, so neither can send what the other refuses.
+func TestFlowBodyLimitHasOneDefaultForBothBinaries(t *testing.T) {
+	a, err := LoadAgent([]string{"-mode=conntrack"}, env(map[string]string{EnvNodeName: "master-1", EnvHubURL: "http://hub:8080"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := LoadHub(nil, noEnv())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.MaxFlowBodyBytes != h.MaxFlowBodyBytes {
+		t.Fatalf("collector %d, hub %d", a.MaxFlowBodyBytes, h.MaxFlowBodyBytes)
 	}
 }

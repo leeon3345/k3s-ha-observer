@@ -197,6 +197,12 @@ type Hub struct {
 	MaxAgents         int
 	BootTakeoverAfter time.Duration
 	AgentExpiry       time.Duration
+	// MaxFlowBodyBytes is the flow path's body limit, the same
+	// OBSERVER_MAX_FLOW_BODY_BYTES the collector reads. CollectorStale is how
+	// long a collector may be silent before it is shown as stopped
+	// (TASK-014 Q3).
+	MaxFlowBodyBytes int64
+	CollectorStale   time.Duration
 }
 
 // loader reads environment variables and collects the values it cannot parse.
@@ -392,6 +398,8 @@ func LoadHub(args []string, getenv func(string) string) (*Hub, error) {
 	fs.IntVar(&c.MaxAgents, "max-agents", l.intval(EnvMaxAgents, DefaultMaxAgents), "largest number of agents held in memory")
 	fs.DurationVar(&c.BootTakeoverAfter, "boot-takeover-after", l.duration(EnvBootTakeoverAfter, DefaultBootTakeoverAfter), "silence after which another boot may take over the current one")
 	fs.DurationVar(&c.AgentExpiry, "agent-expiry", l.duration(EnvAgentExpiry, DefaultAgentExpiry), "silence after which a table entry may be evicted to make room")
+	fs.Int64Var(&c.MaxFlowBodyBytes, "max-flow-body-bytes", l.int64val(EnvMaxFlowBodyBytes, int64(wire.MaxFlowBodyBytes)), "largest accepted flow batch body, the same limit the collector sizes for")
+	fs.DurationVar(&c.CollectorStale, "collector-stale-after", l.duration(EnvCollectorStale, DefaultCollectorStale), "silence after which a node's conntrack collector is shown as stopped")
 
 	if err := fs.Parse(args); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
@@ -429,6 +437,12 @@ func LoadHub(args []string, getenv func(string) string) (*Hub, error) {
 	}
 	if c.AgentExpiry <= 0 {
 		errs = append(errs, "-agent-expiry must be positive")
+	}
+	if c.MaxFlowBodyBytes <= 0 {
+		errs = append(errs, "-max-flow-body-bytes must be positive")
+	}
+	if c.CollectorStale <= 0 {
+		errs = append(errs, "-collector-stale-after must be positive")
 	}
 	if len(errs) > 0 {
 		return nil, fmt.Errorf("%w: %s", ErrInvalid, strings.Join(errs, "; "))
@@ -532,6 +546,8 @@ func (c *Hub) Summary() map[string]string {
 		"max_agents":           fmt.Sprint(c.MaxAgents),
 		"boot_takeover_after":  c.BootTakeoverAfter.String(),
 		"agent_expiry":         c.AgentExpiry.String(),
+		"max_flow_body_bytes":  fmt.Sprint(c.MaxFlowBodyBytes),
+		"collector_stale":      c.CollectorStale.String(),
 	}
 }
 
