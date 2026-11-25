@@ -19,6 +19,7 @@
 set -euo pipefail
 
 NS=observer-system
+NET_NS=observer-net
 FIXED_CLUSTER_IP=10.43.0.50
 FIXED_NODE_PORT=30080
 OUR_SERVICES="$NS/observer-hub $NS/observer-hub-query"
@@ -26,15 +27,19 @@ OUR_SERVICES="$NS/observer-hub $NS/observer-hub-query"
 KUBECTL_BIN=${KUBECTL:-kubectl}
 DEPLOY_DIR=$(cd "$(dirname "$0")/../deploy" && pwd)
 
-# Apply order: Namespace (PSA labels must exist before any Pod is admitted),
-# RBAC, Services (take the fixed addresses), NetworkPolicy (closed before the
-# Hub listens), Hub, Agent.
+# Apply order: Namespaces (PSA labels must exist before any Pod is admitted;
+# 00 holds observer-system and observer-net), RBAC, Services (take the fixed
+# addresses), NetworkPolicy (closed before the Hub listens, and holding the
+# collectors' source addresses before they exist), Hub, Agent, collector.
+# The collector goes last: it needs the Hub to answer, and the Hub's policy
+# to admit it.
 FILES="00-namespace.yaml
 10-rbac.yaml
 20-hub-service.yaml
 30-networkpolicy-hub.yaml
 40-hub-deployment.yaml
-50-agent-daemonset.yaml"
+50-agent-daemonset.yaml
+60-collector-daemonset.yaml"
 
 # Everything above the workloads: what --no-workloads applies.
 BASE_FILES="10-rbac.yaml
@@ -42,7 +47,8 @@ BASE_FILES="10-rbac.yaml
 30-networkpolicy-hub.yaml"
 
 WORKLOAD_FILES="40-hub-deployment.yaml
-50-agent-daemonset.yaml"
+50-agent-daemonset.yaml
+60-collector-daemonset.yaml"
 
 DRY_RUN_ONLY=no
 WITH_WORKLOADS=yes
@@ -113,8 +119,8 @@ fi
 
 step "Namespace"
 kube apply --dry-run=server -f "$DEPLOY_DIR/00-namespace.yaml"
-if [ "$DRY_RUN_ONLY" = yes ] && ! kube get namespace "$NS" >/dev/null 2>&1; then
-	printf '\n--dry-run: Namespace %s 가 아직 없다. 나머지 매니페스트는 Namespace가\n' "$NS"
+if [ "$DRY_RUN_ONLY" = yes ] && { ! kube get namespace "$NS" >/dev/null 2>&1 || ! kube get namespace "$NET_NS" >/dev/null 2>&1; }; then
+	printf '\n--dry-run: Namespace %s 또는 %s 가 아직 없다. 나머지 매니페스트는 두 Namespace가\n' "$NS" "$NET_NS"
 	printf '있어야 서버 dry-run이 되므로 여기서 멈춘다. 먼저 다음을 실행한다:\n'
 	printf '  %s apply -f %s/00-namespace.yaml\n' "$KUBECTL_BIN" "$DEPLOY_DIR"
 	exit 0
@@ -157,6 +163,7 @@ fi
 
 step "결과"
 kube -n "$NS" get serviceaccount,service,networkpolicy,deployment,daemonset,pod -o wide || true
+kube -n "$NET_NS" get serviceaccount,daemonset,pod -o wide || true
 printf '\nSecret (없어도 Hub는 뜬다. scripts/create-secrets.sh 참고):\n'
 kube -n "$NS" get secret observer-db observer-dashboard-token 2>&1 || true
 
@@ -168,10 +175,11 @@ printf '\n'
 if [ "$WITH_WORKLOADS" = yes ]; then
 	printf 'Hub Ready 대기: %s -n %s rollout status deployment/observer-hub --timeout=120s\n' "$KUBECTL_BIN" "$NS"
 	printf 'Agent 대기:     %s -n %s rollout status daemonset/observer-agent --timeout=120s\n' "$KUBECTL_BIN" "$NS"
+	printf '수집기 대기:   %s -n %s rollout status daemonset/observer-collector --timeout=120s\n' "$KUBECTL_BIN" "$NET_NS"
 fi
 
 printf '\n전부 되돌리려면 (Secret은 남는다):\n'
-for f in 50-agent-daemonset.yaml 40-hub-deployment.yaml 30-networkpolicy-hub.yaml 20-hub-service.yaml 10-rbac.yaml; do
+for f in 60-collector-daemonset.yaml 50-agent-daemonset.yaml 40-hub-deployment.yaml 30-networkpolicy-hub.yaml 20-hub-service.yaml 10-rbac.yaml; do
 	printf '  %s delete -f %s/%s\n' "$KUBECTL_BIN" "$DEPLOY_DIR" "$f"
 done
 printf '  %s delete -n %s secret observer-db observer-dashboard-token\n' "$KUBECTL_BIN" "$NS"
