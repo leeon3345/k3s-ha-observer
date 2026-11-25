@@ -1,11 +1,14 @@
 # Hub Deployment (TASK-011 Scope 3, ADR-001 D2 and D4, ADR-010 D3~D5).
 #
-# IMAGE: the digest below is the TASK-015 image (commit 5712a7e, built and
-# pushed 2026-11-24 with scripts/build-push.sh). That binary serves the query
-# port the readiness and liveness probes below use, refuses to start without a
-# token verifier, and stores incidents in the database named by the observer-db
-# Secret. Update the digest in this file and in 50-agent-daemonset.yaml
-# together when a new image is built.
+# IMAGE: the digest below is the TASK-014 image (built and pushed 2026-11-25
+# with scripts/build-push.sh from main after PR #84). That binary serves the
+# query port the readiness and liveness probes below use, refuses to start
+# without a token verifier, stores incidents in the database named by the
+# observer-db Secret (TASK-015), and adds POST /v1/flows, the Edge aggregation
+# and `agent --mode=conntrack` (TASK-014). The collector (60) cannot start on an
+# older image: it dies on "flag provided but not defined: -mode". Update the
+# digest in this file and in 50-agent-daemonset.yaml and
+# 60-collector-daemonset.yaml together when a new image is built.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -72,7 +75,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: hub
-          image: docker.io/leeon3345/k3s-ha-observer@sha256:eb1bb353420dae99e8e923457c9484d5de4712adb00c87ab4c7b1c77eeab5347
+          image: docker.io/leeon3345/k3s-ha-observer@sha256:aa41635065d6ce7eb9ca25b8f0cdd5ba0660d58b042d71f765f853310236205e
           imagePullPolicy: IfNotPresent
           command: ["hub"]
           ports:
