@@ -146,6 +146,7 @@ S1·S2는 수집기 바이너리가 있어야 하므로, Claude는 진단 모드
 | [#81](https://github.com/leeon3345/k3s-ha-observer/pull/81) | 수집기 본체, Hub `/v1/flows` 수신과 수집기 상태 분리 | `de26c07` | `verify` success [run 45383144472](https://github.com/leeon3345/k3s-ha-observer/actions/runs/45383144472/job/138407087061) |
 | [#82](https://github.com/leeon3345/k3s-ha-observer/pull/82) | `internal/topology` 집계, api 필드, Hub 연결 | `cf4f16f` | `verify` success [run 45385923555](https://github.com/leeon3345/k3s-ha-observer/actions/runs/45385923555/job/138416664274). 첫 CI(`4a5656d`)가 `go test -race`에서 `/diag`의 topology 절이 루프 소유 표를 직접 읽는 경쟁을 잡았고, 복사본을 게시하도록 고쳐(`f1793e3`) 재통과 |
 | [#83](https://github.com/leeon3345/k3s-ha-observer/pull/83) | 토폴로지 탭(직접 그린 SVG) | `c6d1494` | `verify` success [run 45397164548](https://github.com/leeon3345/k3s-ha-observer/actions/runs/45397164548/job/138455893831) |
+| [#84](https://github.com/leeon3345/k3s-ha-observer/pull/84) | 이 Evidence 절, deploy 00·10·30·60, `verify.sh` 수집기 절, `task-014-check.sh` | `a5fe2d6` | `verify` success [run 45641213247](https://github.com/leeon3345/k3s-ha-observer/actions/runs/45641213247/job/139300042026) |
 
 로컬 실행(Mac, go1.27.4): 각 PR마다 `gofmt -l .` 출력 없음, `go vet ./...`(linux/arm64 포함)·`staticcheck ./...`·`go test -race -count=1 ./...` 종료 코드 0. Linux 전용 테스트(`internal/conntrack`의 `convert_linux_test.go`)는 `golang:1.27.4-bookworm`(linux/arm64) 컨테이너에서 실행했다. 판정은 CI다.
 
@@ -226,3 +227,12 @@ S1·S2는 수집기 바이너리가 있어야 하므로, Claude는 진단 모드
 - Pod IP 재사용은 호출 시점의 캐시로 분류해 재사용 직후 한 번 오분류할 수 있다. 출발 노드 항목이 없는 연결은 백엔드 노드 항목으로 대신 만들지 않으므로 누락된다(ADR-011 D2 "남는 위험").
 - Edge는 메모리에만 있다(ADR-007 K7 1차). 증거 번들에는 현재 Edge 목록이 실린다. DB 저장은 3단계.
 - 수집기는 노드 네트워크 설정을 바꿀 수 있는 신뢰 경계이고 UID 0이다. 읽기 전용 래퍼와 테스트는 우리 코드의 실수만 막는다. 침해된 수집기는 가짜 Edge를 보낼 수 있다. 보고서 한계 절에 적는다.
+
+### 첫 적용 기록 (2026-11-25, 사람 실행, master-1, 이미지 digest 갱신 전)
+
+`deploy/60`을 이전 digest(`sha256:eb1bb353…`, TASK-015 이미지)로 적용했을 때의 결과다. 새 이미지를 올리기 전이라 실패가 예상된 것이고, **ipBlock은 아직 판정하지 못했다.**
+
+- `apply.sh --dry-run`과 `apply.sh`: `observer-net`·`collector` SA 생성, `observer-hub-ingress` configured(ipBlock 6개). 60의 서버 dry-run은 `observer-net`의 PSA `warn: baseline`이 "NET_ADMIN, hostNetwork"를 경고했고(의도한 경고) 통과했다.
+- 수집기 3개 모두 CrashLoop: 로그 `agent: invalid configuration: flag provided but not defined: -mode`. 이전 이미지에 `--mode=conntrack`이 없어서다.
+- `verify.sh`: PASS 44, FAIL 7. V1·V2·V4·V6·V10과 수집기 절의 PSA 라벨, 서버 dry-run, 보안 필드 14개, RBAC 없음은 PASS. V4의 허용·차단 쌍(수집 포트 8080: 허용 출발지 REACHED, `default`의 Pod BLOCKED)도 ipBlock 추가 뒤에 그대로 PASS. FAIL 7개는 모두 이전 이미지의 결과다: 수집기 Ready 0/3과 재시작 5회, Hub가 `/v1/flows`에 404(Agent 토큰 403과 무토큰 401을 판정하지 못함), Hub `/diag`에 수집기 행 없음 3개.
+- 새 이미지(`sha256:aa416350…`)로 40·50·60을 같이 올린 뒤 같은 스크립트를 다시 실행해 판정한다. 그 결과는 이 절 아래에 이어 적는다.
