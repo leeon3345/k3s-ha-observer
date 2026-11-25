@@ -13,17 +13,21 @@ TASK-011 산출물이다. 근거는 [ADR-008](../docs/decisions/ADR-008-permissi
 
 | 순서 | 파일 | 내용 |
 |---|---|---|
-| 1 | `00-namespace.yaml` | `observer-system` + PSA `restricted`(enforce·warn·audit) |
-| 2 | `10-rbac.yaml` | SA `hub`·`agent`, ClusterRole 2개와 바인딩 |
+| 1 | `00-namespace.yaml` | `observer-system` + PSA `restricted`(enforce·warn·audit), `observer-net` + PSA `privileged`(enforce)·`baseline`(warn·audit) |
+| 2 | `10-rbac.yaml` | SA `hub`·`agent`, ClusterRole 2개와 바인딩, SA `collector`(`observer-net`, 권한 없음) |
 | 3 | `20-hub-service.yaml` | 수집 `observer-hub` ClusterIP `10.43.0.50`:8080, 조회 `observer-hub-query` NodePort 30080 → 8090 |
-| 4 | `30-networkpolicy-hub.yaml` | Hub ingress 제한: 수집 포트는 `observer.k3s/hub-client: "true"` Pod만, 조회 포트는 출발지 제한 없음 (egress 제한 없음) |
+| 4 | `30-networkpolicy-hub.yaml` | Hub ingress 제한: 수집 포트는 `observer.k3s/hub-client: "true"` Pod와 수집기의 출발 주소 6개(`10.42.N.0/32`·`10.42.N.1/32`, TASK-014 S4)만, 조회 포트는 출발지 제한 없음 (egress 제한 없음) |
 | 5 | `40-hub-deployment.yaml` | Hub replica 1 |
 | 6 | `50-agent-daemonset.yaml` | Agent DaemonSet |
+| 7 | `60-collector-daemonset.yaml` | conntrack 수집기 DaemonSet(`observer-net`, TASK-014) |
 
 순서의 이유: PSA 라벨은 Pod 입장 전에 있어야 하고, Service가 먼저 고정 주소를 잡아야 하며,
 NetworkPolicy는 Hub가 포트를 열기 전에 있어야 한다.
 
-`observer-net`(conntrack 수집기)과 그 DaemonSet은 여기 없다 — TASK-014다.
+`observer-net`은 PSA `privileged`인 유일한 Namespace다. 수집기(hostNetwork, `NET_ADMIN`, UID 0)만 산다.
+이 Namespace에 Pod를 만들 수 있는 주체는 관리자(사람)뿐이고, AI는 적용·수정하지 않는다.
+수집기는 K8s API 권한이 없고(`10-rbac.yaml`의 SA에 Role 없음) Hub 인증용 projected 토큰만 마운트한다.
+UID 0의 이유와 위험은 `60-collector-daemonset.yaml` 머리말과 TASK-014 Evidence(S2)에 있다.
 
 ## 실행 순서
 
@@ -37,8 +41,12 @@ scripts/create-secrets.sh
 # 3. 충돌 검사 → 서버 dry-run → 적용
 scripts/apply.sh
 
-# 4. 검증 (ADR-008 V1·V2·V4·V6·V10)
+# 4. 검증 (ADR-008 V1·V2·V4·V6·V10, 수집기 C: TASK-014)
 scripts/verify.sh
+
+# 5. 수집기 AC8~AC10과 ADR-011 V2·V6·V7 기록 (TASK-014)
+scripts/task-014-check.sh apply-order   # 순서만 보여 준다
+scripts/task-014-check.sh ac8
 ```
 
 `kubectl`을 `sudo k3s kubectl`로 쓰는 노드에서는 `KUBECTL="sudo k3s kubectl"`를 앞에 붙인다.
@@ -50,6 +58,7 @@ scripts/verify.sh
 ## 되돌리기
 
 ```bash
+kubectl delete -f deploy/60-collector-daemonset.yaml
 kubectl delete -f deploy/50-agent-daemonset.yaml
 kubectl delete -f deploy/40-hub-deployment.yaml
 kubectl delete -f deploy/30-networkpolicy-hub.yaml
@@ -63,7 +72,7 @@ kubectl delete -f deploy/00-namespace.yaml
 
 ## 이미지
 
-두 매니페스트 모두 digest로 고정하고 `imagePullPolicy: IfNotPresent`를 쓴다(ADR-010 D5).
+세 매니페스트(40·50·60) 모두 digest로 고정하고 `imagePullPolicy: IfNotPresent`를 쓴다(ADR-010 D5).
 
 현재 값은 TASK-001이 게시·검증한 이미지다(커밋 `775323f`, TASK-001 H3~H5):
 
@@ -73,7 +82,9 @@ docker.io/leeon3345/k3s-ha-observer@sha256:4a19d3fc3e562f45787852388caafb56d6dec
 
 **이 이미지는 수집 포트(8080) 하나만 연다.** `40-hub-deployment.yaml`의 readiness·liveness Probe는
 조회 포트(8090)를 보므로 이 이미지로는 Hub가 Ready가 되지 않는다. TASK-012 이미지를 올릴 때
-`40-hub-deployment.yaml`과 `50-agent-daemonset.yaml`의 digest를 같이 바꾼다.
+`40-hub-deployment.yaml`과 `50-agent-daemonset.yaml`의 digest를 같이 바꾼다. 수집기(`60`)는
+`--mode=conntrack`이 있는 TASK-014 이후 이미지부터 뜨므로 셋을 항상 같이 바꾼다
+(`scripts/build-push.sh --write-manifests`가 셋을 한 번에 고친다).
 
 TASK-001 이미지 상태에서 나머지를 먼저 올리고 검증하려면 `scripts/apply.sh --no-workloads`를 쓴다.
 매니페스트 6개를 모두 서버 dry-run(AC1)하고, 실제 적용은 Namespace·RBAC·Service·NetworkPolicy까지만

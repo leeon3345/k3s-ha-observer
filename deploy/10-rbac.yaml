@@ -3,7 +3,8 @@
 #
 # Nothing beyond the two roles below: no `nodes/proxy`, no Secret reads, no
 # write verbs other than `tokenreviews create` (which only answers "whose
-# token is this?").
+# token is this?"). The conntrack collector's ServiceAccount (TASK-014) has no
+# role at all: it reads the kernel, not the API server.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -92,3 +93,20 @@ subjects:
   - kind: ServiceAccount
     name: agent
     namespace: observer-system
+---
+# The conntrack collector (TASK-014, ADR-008 D4·D5, ADR-011 D5). No RBAC: it
+# never calls the API server. The ServiceAccount exists so the Hub can tell its
+# token apart from the main Agent's (the Hub's TokenReview answer names
+# system:serviceaccount:observer-net:collector, and POST /v1/flows accepts only
+# that). Its DaemonSet does not mount the default token; the Hub-audience
+# token is a projected volume.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: collector
+  namespace: observer-net
+  labels:
+    app.kubernetes.io/name: observer
+    app.kubernetes.io/component: collector
+    app.kubernetes.io/part-of: k3s-ha-observer
+automountServiceAccountToken: false
