@@ -214,8 +214,8 @@ S1·S2는 수집기 바이너리가 있어야 하므로, Claude는 진단 모드
 | AC5 | 충족 | `wire/flows_test.go`(검증 표, 개수 경계, 최악 크기 × 2000이 1 MiB 안에 들어감, 라운드트립), `FuzzFlowBatchDecodeValidate`, #80 머지 전에 CI `fuzz` 60초 success |
 | AC6 | 충족 | `conntrack/readonly_test.go`: 변경 API 호출이 없음을 소스 검사(`TestWrapperCallsNoMutatingMember`, `TestOnlyTheWrapperImportsNetlink`, `TestNoExportedMutatingName`, 검사기 자체의 변이 테스트). `diag_test.go` `TestOnceOutputHasNoAddressOrPort`: 진단 모드 출력에 IP·포트 없음. 실제 클러스터 출력(S1)에서도 개수만 나왔다 |
 | AC7 | 충족 | 경계 표에 `internal/conntrack`·`internal/topology` 두 행, Agent 쪽 패키지가 Hub 쪽을 import하지 않음(`TestPackageBoundaries`), `go.sum` 커밋, CI `verify` success(위 표) |
-| AC8 | 미실행(사람) | `deploy/` 매니페스트와 `verify.sh` 수집기 항목, `scripts/task-014-check.sh ac8`이 이 PR에 있다. 이미지 빌드·적용 뒤 사람이 실행 |
-| AC9 | 미실행(사람) | `task-014-check.sh v2`(재현율 표)·`v7`(E4 기록). 토폴로지 탭은 목업과 개발 서버로만 확인했다(스크린샷 `Claude outputs/task-014-topology-mock-incident.jpg`) |
+| AC8 | 충족 | 사람 실행 2026-11-25, master-1. 새 이미지 적용 뒤 `verify.sh` PASS 51 / FAIL 0, `task-014-check.sh ac8` Ready 3/3. 아래 "새 이미지 적용 기록" |
+| AC9 | 미실행(사람) | 수집기가 뜬 지금부터 `task-014-check.sh v2`(재현율 표)·`v7`(E4 기록)과 토폴로지 탭 스크린샷. 화면은 지금까지 목업과 개발 서버로만 확인했다(스크린샷 `Claude outputs/task-014-topology-mock-incident.jpg`) |
 | AC10 | 미실행(사람) | `task-014-check.sh v6 appear|idle` |
 
 ### 남는 일과 제한
@@ -236,3 +236,16 @@ S1·S2는 수집기 바이너리가 있어야 하므로, Claude는 진단 모드
 - 수집기 3개 모두 CrashLoop: 로그 `agent: invalid configuration: flag provided but not defined: -mode`. 이전 이미지에 `--mode=conntrack`이 없어서다.
 - `verify.sh`: PASS 44, FAIL 7. V1·V2·V4·V6·V10과 수집기 절의 PSA 라벨, 서버 dry-run, 보안 필드 14개, RBAC 없음은 PASS. V4의 허용·차단 쌍(수집 포트 8080: 허용 출발지 REACHED, `default`의 Pod BLOCKED)도 ipBlock 추가 뒤에 그대로 PASS. FAIL 7개는 모두 이전 이미지의 결과다: 수집기 Ready 0/3과 재시작 5회, Hub가 `/v1/flows`에 404(Agent 토큰 403과 무토큰 401을 판정하지 못함), Hub `/diag`에 수집기 행 없음 3개.
 - 새 이미지(`sha256:aa416350…`)로 40·50·60을 같이 올린 뒤 같은 스크립트를 다시 실행해 판정한다. 그 결과는 이 절 아래에 이어 적는다.
+
+### 새 이미지 적용 기록 (2026-11-25, 사람 실행, master-1, 이미지 `sha256:aa416350…`, 커밋 `a5fe2d6`)
+
+PR #85로 `deploy/40·50·60`의 digest를 같이 바꾼 뒤 `apply.sh`. Hub(Recreate)와 Agent가 재시작됐고, 수집기는 새 Pod로 교체됐다. `rollout status` 세 개 모두 성공.
+
+- `verify.sh`: **PASS 51, FAIL 0, SKIP 0.** 이전 적용의 FAIL 7개가 모두 사라졌다.
+  - 수집기 Ready 3/3, 재시작 없음. 보안 필드 14개, collector RBAC 없음(list pods·get secrets·create tokenreviews 모두 no).
+  - `/v1/flows`: Agent 토큰 **403**, 토큰 없음 **401**. `/v1/batches`: 수집기 토큰 **403**.
+  - Hub `/diag`의 수집기 표: master-1·2·3 모두 `OK`(적용됨, 중단 아님). 마지막 배치 `seq=9`, 항목 수 606·557·620, `dropped=0`, 나이 3초. 카운터 `applied=24 duplicate=0 forbidden=1 unauthenticated=1 rejected=0 too_large=0`(`forbidden`·`unauthenticated` 각 1은 이 스크립트가 보낸 시험 요청).
+  - V4 허용·차단 쌍은 ipBlock이 들어간 뒤에도 그대로: 허용 출발지 8080 REACHED, `default`의 Pod BLOCKED.
+- **ipBlock 판정: 이 K3s 정책 엔진에서 먹는다.** 세 노드(Hub는 master-3)의 수집기가 모두 Hub 수집 포트에 닿았다. 다른 노드(master-1·2)는 flannel `.0`, Hub와 같은 노드(master-3)는 cni0 `.1`로 오는데 `10.42.N.0/32`·`10.42.N.1/32` 6개만으로 통과했고 넓은 값은 필요 없었다. S4에서 "추정"으로 남긴 같은 노드 경로도 이 6개 안에서 통과한 것으로 확인됐다(`.1` 항목이 정책에서 필요했는지, 같은 노드가 정책을 건너뛰는지는 이 결과만으로는 가르지 못한다).
+- 수집기 로그: 각 수집기는 시작 직후 첫 배치 한 번이 `flow batch not delivered (request failed)`였다. Hub가 같은 시각에 교체되는 중이었기 때문으로 보며(Recreate), 재시도 없이 다음 덤프(10초 뒤)부터 전부 적용됐다(1분 시점 `dumps=7 sent=6 applied=6 send_failures=1`). 제한 1(전송 실패 배치의 세기 누락)의 실제 사례다. 첫 배치는 기준선이라 새 연결 세기에는 영향이 없었다.
+- 수집기 버전 `sha-a5fe2d6`. 수집기·Hub·Agent가 같은 이미지다.
