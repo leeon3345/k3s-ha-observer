@@ -132,3 +132,97 @@ S1·S2는 수집기 바이너리가 있어야 하므로, Claude는 진단 모드
 | Q4 | 토폴로지 배치 | 결정적 층 배치. 서비스 11개 규모에서 충분하고, 새로고침마다 위치가 바뀌지 않아 스크린샷 비교가 쉽다. 힘 기반 배치는 직접 구현 부담에 비해 이득이 적다 | 제안대로 (2026-11-24, Human) |
 | Q5 | 마감 대비 자르는 선 | 위 표의 "필수"만 11/27까지. "선택"은 실험과 보고서가 끝난 뒤 시간이 남으면 같은 Task에서 추가 커밋 | 제안대로 (2026-11-24, Human) |
 | Q6 | 수집기 실행 UID | S2 결과로 정한다. UID 0이 필요하면 보고서에 "컨테이너 root = 노드 root"(user namespace 불가) 위험을 적는다 | 제안대로 (2026-11-24, Human) |
+
+## Evidence
+
+작성: 구현 세션(2026-11-25). Status는 `APPROVED`로 둔다. `DONE`은 사람이 정한다. 아래는 AC8~AC10(사람 실행)을 제외하고 2026-11-25까지 한 일이다. deploy 매니페스트와 사람용 스크립트는 이 문서와 같은 PR에 들어간다.
+
+### PR과 CI
+
+| PR | 내용 | 머지 | CI |
+|---|---|---|---|
+| [#79](https://github.com/leeon3345/k3s-ha-observer/pull/79) | 승인 기록, 읽기 전용 `internal/conntrack`, 진단 모드 `--mode=conntrack --once`, `task-014-precheck.sh` | `685ae7c` | `verify` success [run 45331569594](https://github.com/leeon3345/k3s-ha-observer/actions/runs/45331569594/job/138233763547) |
+| [#80](https://github.com/leeon3345/k3s-ha-observer/pull/80) | wire 흐름 배치 `FlowBatch`·`Flow`·`/v1/flows` (별도 PR, AC5) | `b7929b2` | `verify` success [run 45379058749](https://github.com/leeon3345/k3s-ha-observer/actions/runs/45379058749/job/138392981919), `fuzz` success [run 45379070475](https://github.com/leeon3345/k3s-ha-observer/actions/runs/45379070475/job/138393028885)(`FuzzFlowBatchDecodeValidate` 60초) |
+| [#81](https://github.com/leeon3345/k3s-ha-observer/pull/81) | 수집기 본체, Hub `/v1/flows` 수신과 수집기 상태 분리 | `de26c07` | `verify` success [run 45383144472](https://github.com/leeon3345/k3s-ha-observer/actions/runs/45383144472/job/138407087061) |
+| [#82](https://github.com/leeon3345/k3s-ha-observer/pull/82) | `internal/topology` 집계, api 필드, Hub 연결 | `cf4f16f` | `verify` success [run 45385923555](https://github.com/leeon3345/k3s-ha-observer/actions/runs/45385923555/job/138416664274). 첫 CI(`4a5656d`)가 `go test -race`에서 `/diag`의 topology 절이 루프 소유 표를 직접 읽는 경쟁을 잡았고, 복사본을 게시하도록 고쳐(`f1793e3`) 재통과 |
+| [#83](https://github.com/leeon3345/k3s-ha-observer/pull/83) | 토폴로지 탭(직접 그린 SVG) | `c6d1494` | `verify` success [run 45397164548](https://github.com/leeon3345/k3s-ha-observer/actions/runs/45397164548/job/138455893831) |
+
+로컬 실행(Mac, go1.27.4): 각 PR마다 `gofmt -l .` 출력 없음, `go vet ./...`(linux/arm64 포함)·`staticcheck ./...`·`go test -race -count=1 ./...` 종료 코드 0. Linux 전용 테스트(`internal/conntrack`의 `convert_linux_test.go`)는 `golang:1.27.4-bookworm`(linux/arm64) 컨테이너에서 실행했다. 판정은 CI다.
+
+### 사람 결정과 변경 범위
+
+| 결정 | 근거 |
+|---|---|
+| TASK-014 APPROVED, Q1~Q6 제안대로 | 2026-11-24, Human |
+| 경계 표: 새 두 행(`internal/conntrack`→wire만, `internal/topology`) 외에 기존 행 `cmd/agent`에 `internal/conntrack`, `internal/hub`에 `internal/topology` 허용을 한 항목씩 더함 | 2026-11-24, Human. 두 줄만이면 `cmd/agent`가 conntrack을 부를 수 없어 멈추고 물어 승인받았다 |
+| 외부 라이브러리는 `ti-mo/conntrack v0.6.0`만 직접 추가. `go.mod`의 전이 의존 `ti-mo/netfilter`, `mdlayher/netlink`·`socket`, `josharian/native`, `golang.org/x/{net,sys,sync}`, `pkg/errors`, `go-cmp`는 그 라이브러리가 끌고 온 것 | Q1 |
+
+### 사람 사전 확인 S1~S4 (2026-11-24, 사람 실행, master-1, 이미지 `sha256:6f983162…`)
+
+수집기 이미지의 진단 모드(`--mode=conntrack --once`, 개수만 출력)와 `scripts/task-014-precheck.sh`로 했다. Namespace는 임시 `observer-net-precheck`(PSA `privileged`)다.
+
+**S1 (V16) — 필드가 읽힌다. `ti-mo/conntrack`을 그대로 쓴다.** 노드 master-1, UID 0.
+
+| 항목 | 첫 덤프 | NodePort 트래픽 뒤 두 번째 덤프 |
+|---|---|---|
+| TCP 항목 | 723 | 738 |
+| 상태 | ESTABLISHED 122, TIME_WAIT 586, CLOSE 15 (알 수 없음·누락 0) | ESTABLISHED 119, TIME_WAIT 602, CLOSE 17 |
+| `SEEN_REPLY`·`ASSURED`·`CONFIRMED` | 723·723·723 | 738·738·738 |
+| `DST_NAT` | 288 | 313 |
+| `SRC_NAT` | 0 (그때 masquerade 트래픽 없음) | 20 |
+| timeout | 722개가 0 초과, 최대 86399 s | 735개, 최대 86400 s |
+| ID | 723개 모두 0이 아니고 서로 다름 | 738개 |
+
+`nf_conntrack_tcp_timeout_established`는 읽기 전용 rootfs에서 86400으로 읽혔다(ADR-011 D2 "활성 판정").
+
+**S2 (V14 재시험) — 수집기 실행 UID는 0이다(Q6).** 같은 노드(master-1)에서 같은 이미지, `drop:[ALL]`·`add:[NET_ADMIN]`·`allowPrivilegeEscalation:false`·RO rootfs·seccomp `RuntimeDefault`·토큰 미마운트.
+
+| Pod | 덤프 | UID | CapEff | CapPrm | CapBnd |
+|---|---|---|---|---|---|
+| ct-diag-root | 성공(723개) | 0 | `0000000000001000` | `0000000000001000` | `0000000000001000` |
+| ct-diag-nonroot | `netlink receive: operation not permitted` | 65532 | `0000000000000000` | `0000000000000000` | `0000000000001000` |
+
+비루트에서는 `NET_ADMIN`(비트 12)이 bounding set에는 있지만 effective에는 올라오지 않았다(`CapAmb` 0). 파일 capability(`setcap`)는 `allowPrivilegeEscalation: false`와 맞지 않는다(ADR-011 D5). 그래서 `deploy/60`은 `runAsUser: 0`이고, 보고서 한계 절에 "컨테이너 root = 노드 root(user namespace는 hostNetwork와 병용 불가)" 위험을 적는다. ADR-011 V14의 미결("`CapEff` 미기록")이 이것으로 닫힌다.
+
+**S3 (V1, V12 c) — 출발 노드 항목이 모든 경로에서 생긴다. D2 개정은 필요 없다.** `kubectl debug node`(netshoot의 `conntrack`)로 봤다. 처음에는 `default`의 PSA baseline이 디버그 Pod를 거부했고, `observer-net-precheck`에서 실행하도록 스크립트를 고쳤다(`7929b29`).
+
+- 같은 노드 Pod 호출(V1): master-1의 frontend(`10.42.0.51`) → recommendationservice ClusterIP `10.43.216.131:8080`, reply 출발지 `10.42.0.52`(같은 노드 Pod). 출발 노드(master-1)에 항목이 있다. 같은 시험에서 frontend → cart·ad·currency·productcatalog(master-3 백엔드, 다른 노드 호출)도 출발 노드에 항목이 있고 reply 출발지가 백엔드 Pod IP였다(DR-8과 같다). checkoutservice 출발 항목은 주문이 없어 0개였다(V1 통과에는 쌍 하나면 충분하다).
+- Pod의 NodePort 호출(V12 c): 클라이언트 Pod `10.42.0.68`(master-1)이 자기 노드 `192.168.64.11:30349`와 다른 노드 `192.168.64.12:30349`를 호출. 둘 다 master-1에 항목이 있다.
+  - 자기 노드 NodePort: reply 출발지 `10.42.0.51`(frontend Pod), reply 목적지 `10.42.0.1`. **백엔드가 보인다.**
+  - 다른 노드 NodePort: reply 출발지 `192.168.64.12:30349`(`노드 IP:NodePort` 그대로), reply 목적지 `192.168.64.11`. **아직 변환 전이라 백엔드가 안 보인다.** ADR-011 D2의 추론이 맞았다. `internal/topology`는 이 경우 Service 이름을 목적지로 하는 "백엔드 미상" Edge를 만든다.
+- 받는 노드 쪽 항목(master-2 `--dport 30349`)은 디버그 Pod 이미지를 받는 중이라 조회하지 못했다. D2가 버리는 쪽이라 결정에는 필요 없다.
+- `frontend-external`은 `LoadBalancer`, `externalTrafficPolicy=Cluster`, NodePort 30349(V12 a). `net.bridge.bridge-nf-call-iptables = 1`(V1 전제).
+
+**S4 (ADR-008 V5) — Hub가 보는 수집기 출발 주소는 노드 Pod 대역의 `.0`·`.1`이다.** Hub는 master-3. hostNetwork 시험(`curl http://10.43.0.50:8080/` 뒤 `conntrack -L -d 10.43.0.50`).
+
+| 보낸 노드 | 출발 항목 | Hub가 본 출발지(reply 목적지) | 관측 |
+|---|---|---|---|
+| master-3(Hub와 같은 노드) | `src=192.168.64.13 dst=10.43.0.50` | `10.42.2.1`(cni0) | `TIME_WAIT [ASSURED]`: 연결이 끝까지 됨 |
+| master-1(다른 노드) | `src=192.168.64.11 dst=10.43.0.50` | `10.42.0.0`(master-1의 flannel) | `SYN_SENT [UNREPLIED]`: 정책에 막힘 |
+
+같은 노드에서 통과한 것은 노드가 자기 노드의 Pod로 보내는 트래픽을 NetworkPolicy가 막지 않기 때문으로 **추정**한다(미확인). `30-networkpolicy-hub.yaml`에는 노드별 `10.42.N.0/32`·`10.42.N.1/32` 6개(N=0,1,2)를 넣는다. Hub가 다른 노드로 옮겨도 같은 노드 경로가 `.1`로 바뀔 뿐이라 이 6개로 덮인다. `/16` 같은 넓은 값은 필요 없어 ADR-008 D6의 후퇴 조건에 걸리지 않는다. **이 값이 K3s 정책 엔진에서 실제로 먹는지는 `verify.sh`의 수집기 항목(수집기 → Hub `/v1/flows` 200)이 판정한다.**
+
+### AC별 판정 (2026-11-25 현재)
+
+| ID | 판정 | 근거 |
+|---|---|---|
+| AC1 | 충족 | `internal/topology` `TestClassify`(표): DR-8(호출 노드 항목은 Edge, 받는 노드 사본은 버림), V12(외부 → NodePort 진입, `10.42.N.0` 사본, 자기·다른 노드 NodePort), `10.42.N.0`·`.1`·노드 IP 출발, Agent Probe 출발(Observer 발), 같은 서브넷 외부 클라이언트 `192.168.64.1`(API 포트는 진입 아님), hostNetwork Pod 출발, Pod IP 재사용(두 Pod가 보고한 주소는 미상), 캐시 변경 `TestClassifyFollowsTheCache`, 워크로드 이름 `TestWorkloadNames` |
+| AC2 | 충족 | `internal/conntrack` `track_test.go`: `TestTimeWaitEntryIsCountedOnce`(12번 덤프에 1), `TestFirstDumpIsABaseline`(첫 덤프·재시작 뒤 첫 덤프 0), `TestUnansweredFromTheSecondDump`, `TestUnansweredThatVanishes`, `TestAnsweredBetweenDumpsIsNotUnanswered`, `TestCloseIsNotAnErrorSignal`, `TestReusedIDWithOtherTuplesIsNew` |
+| AC3 | 충족 | `topology_test.go`(가짜 시계): `TestNewEdgeAppearsAtTheNextDump`, `TestIdleAfterTenMinutesAndGoneWhenTheEntryLeaves`, `TestActivityRestartsTheIdleClock`, `TestSilenceDoesNotMakeAnEdgeGone`, `TestTheEdgeLimitDropsTheLeastRecentlyObserved`(상한 3으로 줄여 제거와 카운터), `TestNewConnectionsAndFailuresAreOverTheLastMinute` |
+| AC4 | 충족 | `collector/flows_test.go`: `TestEachPathTakesOnlyItsOwnAccount`(수집기 토큰 `/v1/batches` 403, Agent 토큰 `/v1/flows` 403), `TestCollectorStateAndAgentHeartbeatDoNotMix`(같은 노드 이름, boot 교체 독립). `hub_test.go`: 실제 검증기 + 가짜 API 서버의 `TestFlowPathTakesOnlyTheCollectorAccount`, `TestFlowBatchBecomesAnEdge` |
+| AC5 | 충족 | `wire/flows_test.go`(검증 표, 개수 경계, 최악 크기 × 2000이 1 MiB 안에 들어감, 라운드트립), `FuzzFlowBatchDecodeValidate`, #80 머지 전에 CI `fuzz` 60초 success |
+| AC6 | 충족 | `conntrack/readonly_test.go`: 변경 API 호출이 없음을 소스 검사(`TestWrapperCallsNoMutatingMember`, `TestOnlyTheWrapperImportsNetlink`, `TestNoExportedMutatingName`, 검사기 자체의 변이 테스트). `diag_test.go` `TestOnceOutputHasNoAddressOrPort`: 진단 모드 출력에 IP·포트 없음. 실제 클러스터 출력(S1)에서도 개수만 나왔다 |
+| AC7 | 충족 | 경계 표에 `internal/conntrack`·`internal/topology` 두 행, Agent 쪽 패키지가 Hub 쪽을 import하지 않음(`TestPackageBoundaries`), `go.sum` 커밋, CI `verify` success(위 표) |
+| AC8 | 미실행(사람) | `deploy/` 매니페스트와 `verify.sh` 수집기 항목, `scripts/task-014-check.sh ac8`이 이 PR에 있다. 이미지 빌드·적용 뒤 사람이 실행 |
+| AC9 | 미실행(사람) | `task-014-check.sh v2`(재현율 표)·`v7`(E4 기록). 토폴로지 탭은 목업과 개발 서버로만 확인했다(스크린샷 `Claude outputs/task-014-topology-mock-incident.jpg`) |
+| AC10 | 미실행(사람) | `task-014-check.sh v6 appear|idle` |
+
+### 남는 일과 제한
+
+- **사람**: 새 이미지 빌드(`scripts/build-push.sh`)와 digest 커밋, `observer-net` 등 적용, AC8~AC10, V9 부하(선택), V13·V15(선택). 이미지가 바뀌면 Hub·Agent가 재시작되므로 실험 기록 시점에 맞춘다.
+- **제한 1 — 전송 실패한 배치의 세기 누락**: 수집기는 재시도하지 않는다(배치가 전체 표라서 다음 것이 대신한다). 전송이 실패한 그 한 번의 `new`·`unanswered` 표시는 다음 배치로 넘어가지 않아 새 연결 수·응답 없는 시도 수가 그만큼 빠진다.
+- **제한 2 — Probe만 대상은 선이 아니라 상자**: Probe는 호출자가 누군지 알려 주지 않아 "Probe만 알려진" Edge를 만들 수 없다. 그래서 모든 Edge는 `source: observed`이고, ADR-009 D6의 "Probe로만 알려진 대상은 연한 점선"은 관측된 연결이 없는 서비스를 연한 점선 상자로 그리는 것으로 구현했다.
+- **제한 3 — DaemonSet 소유자 이름**: Task 본문은 소유자가 없거나 ReplicaSet이 아니면 Pod 이름을 쓰라고 했지만, 기존 `k8s.WorkloadName`과 같게 DaemonSet·StatefulSet Pod는 소유자 이름을 쓴다. 재시작마다 Edge가 새로 생기지 않게 하려는 것이다(사람 확인 대기).
+- Pod IP 재사용은 호출 시점의 캐시로 분류해 재사용 직후 한 번 오분류할 수 있다. 출발 노드 항목이 없는 연결은 백엔드 노드 항목으로 대신 만들지 않으므로 누락된다(ADR-011 D2 "남는 위험").
+- Edge는 메모리에만 있다(ADR-007 K7 1차). 증거 번들에는 현재 Edge 목록이 실린다. DB 저장은 3단계.
+- 수집기는 노드 네트워크 설정을 바꿀 수 있는 신뢰 경계이고 UID 0이다. 읽기 전용 래퍼와 테스트는 우리 코드의 실수만 막는다. 침해된 수집기는 가짜 Edge를 보낼 수 있다. 보고서 한계 절에 적는다.

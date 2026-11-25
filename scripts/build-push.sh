@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the Hub/Agent image, pushes it to Docker Hub and prints the index
-# digest to put into deploy/40 and deploy/50 (TASK-012 Scope 6).
+# digest to put into deploy/40, deploy/50 and deploy/60 (TASK-012 Scope 6,
+# TASK-014 Scope 7).
 #
 # Run it on the Mac, in this repository, on the commit to publish. The person
 # who runs it decides to publish: it pushes to a public repository
@@ -9,8 +10,8 @@
 # done beforehand and fails on the push if it was not.
 #
 #   scripts/build-push.sh                   build, push, print the digest
-#   scripts/build-push.sh --write-manifests also rewrite image: in deploy/40 and
-#                                           deploy/50 in the working tree
+#   scripts/build-push.sh --write-manifests also rewrite image: in deploy/40, 50
+#                                           and 60 in the working tree
 #
 # Nothing is committed here. Tell the digest to the session (or review the
 # rewritten deploy files), and it is committed on the Task branch.
@@ -91,7 +92,7 @@ printf '  digest  %s\n' "$DIGEST"
 printf '  image:  %s\n' "$REF"
 
 if [ "$WRITE" = yes ]; then
-	for f in deploy/40-hub-deployment.yaml deploy/50-agent-daemonset.yaml; do
+	for f in deploy/40-hub-deployment.yaml deploy/50-agent-daemonset.yaml deploy/60-collector-daemonset.yaml; do
 		n=$(grep -c "^ *image: ${IMG}@sha256:" "$f" || true)
 		[ "$n" = 1 ] || die "$f has $n image: lines for $IMG, expected 1; not rewriting"
 		tmp=$(mktemp "${TMPDIR:-/tmp}/deploy.XXXXXX")

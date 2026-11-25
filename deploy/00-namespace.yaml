@@ -1,7 +1,11 @@
 # Namespace and Pod Security Admission for the observer workloads
 # (TASK-011 Scope 1, ADR-008 D1 and D3).
 #
-# `observer-net` (conntrack collector) is TASK-014 and is not created here.
+# `observer-net` (the conntrack collector, TASK-014, ADR-008 D2, ADR-011 D5) is
+# the second Namespace below. It is the only one that is `privileged`, because
+# the collector is hostNetwork with NET_ADMIN and no lower PSA level admits
+# that. Nothing else lives there, and only the operator creates Pods in it: a
+# Pod that can be created there is a node network capability (Playbook §6).
 # Labelling the emptied `default` Namespace with `baseline` is a separate
 # decision for the operator: scripts/default-ns-psa.sh.
 apiVersion: v1
@@ -15,3 +19,16 @@ metadata:
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/warn: restricted
     pod-security.kubernetes.io/audit: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observer-net
+  labels:
+    app.kubernetes.io/part-of: k3s-ha-observer
+    # enforce privileged is what admits hostNetwork + NET_ADMIN. warn and
+    # audit stay at baseline so that every Pod created here says out loud, at
+    # apply time and in the audit log, that it asks for more than baseline.
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/warn: baseline
+    pod-security.kubernetes.io/audit: baseline

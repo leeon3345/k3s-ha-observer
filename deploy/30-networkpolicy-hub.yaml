@@ -5,9 +5,16 @@
 # Applied before the workloads so there is no window in which the ingest port
 # is open to the whole cluster.
 #
-# No rule for the conntrack collector yet: it is hostNetwork, so a podSelector
-# does not match it. Its source address has to be measured first (ADR-008 V5)
-# and then added as an ipBlock — TASK-014.
+# The conntrack collector (TASK-014) is hostNetwork, so a podSelector does not
+# match it; it is admitted by source address. ADR-008 V5 was measured on this
+# cluster on 2026-11-24 (TASK-014 Evidence S4): a hostNetwork sender on the
+# Hub's own node reaches the Hub as that node's cni0 address (10.42.N.1), and
+# a sender on any other node as its own flannel address (10.42.N.0). Those
+# are the six /32 below, three nodes times two addresses. No wider block is
+# needed (ADR-008 D6: stop and report if one ever is). Whether this engine
+# enforces the block is what scripts/verify.sh decides: the collectors reach
+# the Hub with 200, the main Agent's token on /v1/flows is refused 403, and the
+# deny probe from `default` stays BLOCKED.
 #
 # Fallback (ADR-008 D6): if the allow/deny pair test fails because the K3s
 # built-in controller is not enforcing, or kubelet probes get blocked, delete
@@ -37,6 +44,21 @@ spec:
         - podSelector:
             matchLabels:
               observer.k3s/hub-client: "true"
+        # The conntrack collectors, by the addresses their traffic carries
+        # (see the header). A node address that is added to the cluster needs
+        # its two lines here.
+        - ipBlock:
+            cidr: 10.42.0.0/32
+        - ipBlock:
+            cidr: 10.42.0.1/32
+        - ipBlock:
+            cidr: 10.42.1.0/32
+        - ipBlock:
+            cidr: 10.42.1.1/32
+        - ipBlock:
+            cidr: 10.42.2.0/32
+        - ipBlock:
+            cidr: 10.42.2.1/32
       ports:
         - protocol: TCP
           port: 8080

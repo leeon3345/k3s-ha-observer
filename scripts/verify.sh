@@ -7,6 +7,15 @@
 #   V4   NetPol     allow/deny pair on the ingest port, both allowed on query
 #   V6   kubelet    Hub stays Ready with no restarts
 #   V10  default    `default` rejects a hostNetwork Pod
+#   C    collector  TASK-014: observer-net PSA, the DaemonSet (Ready, security
+#                   fields), no RBAC, the collectors reach the Hub's /v1/flows
+#                   with 200 from every node, and each path refuses the other's
+#                   account (Agent token on /v1/flows = 403, collector token
+#                   on /v1/batches = 403, no token = 401). The 200 from the
+#                   collectors is what decides that the ipBlock in 30-
+#                   networkpolicy-hub.yaml is enforced by this cluster's policy
+#                   engine (ADR-008 D6): a source address it did not open
+#                   would show as a collector that never reaches the Hub.
 #
 # V4 and V6 need a running Hub that listens on the query port, which only the
 # TASK-012 image does; until then they are reported as SKIP.
@@ -28,7 +37,10 @@
 set -uo pipefail
 
 NS=observer-system
+NET_NS=observer-net
 FIXED_CLUSTER_IP=10.43.0.50
+# The query port through its NodePort, for the dashboard token's /diag (C).
+HUB_QUERY_URL=${HUB_QUERY_URL:-http://192.168.64.11:30080}
 PROBE_IMAGE=${PROBE_IMAGE:-busybox:1.37.0}
 PROBE_SETTLE=${PROBE_SETTLE:-5}
 PROBE_POD_ALLOW=observer-netpol-probe-allow
@@ -127,6 +139,46 @@ cani() {
 		ok "$1: $2 $3 = $got"
 	else
 		bad "$1: $2 $3 = $got (기대 $4)"
+	fi
+}
+
+# cani_ns NAMESPACE SERVICEACCOUNT VERB RESOURCE EXPECTED: cani for a
+# ServiceAccount that does not live in $NS.
+cani_ns() {
+	local got
+	if kube auth can-i "$3" "$4" -n "$1" --as="system:serviceaccount:$1:$2" -q >/dev/null 2>&1; then
+		got=yes
+	else
+		got=no
+	fi
+	if [ "$got" = "$5" ]; then
+		ok "$2: $3 $4 = $got"
+	else
+		bad "$2: $3 $4 = $got (기대 $5)"
+	fi
+}
+
+# field_is LABEL NAMESPACE KIND NAME JSONPATH EXPECTED: one field of an object.
+field_is() {
+	local got
+	got=$(kube -n "$2" get "$3" "$4" -o jsonpath="$5" 2>/dev/null)
+	if [ "$got" = "$6" ]; then
+		ok "$1 = ${got:-(없음)}"
+	else
+		bad "$1 = ${got:-(없음)} (기대 ${6:-(없음)})"
+	fi
+}
+
+# post_code TOKEN URL: the HTTP status of an empty POST. The token goes to curl
+# on stdin, never on a command line; an empty TOKEN sends no header. A refusal
+# for the account or the token comes before the body is read, so no state is
+# created by it.
+post_code() {
+	if [ -n "$1" ]; then
+		printf 'header = "Authorization: Bearer %s"\n' "$1" |
+			curl -s -o /dev/null -w '%{http_code}' -m 8 -K - -X POST -H 'Content-Type: application/json' -d '{}' "$2" 2>/dev/null
+	else
+		curl -s -o /dev/null -w '%{http_code}' -m 8 -X POST -H 'Content-Type: application/json' -d '{}' "$2" 2>/dev/null
 	fi
 }
 
@@ -293,6 +345,143 @@ else
 	judge_probe "허용 출발지(hub-client 라벨, $NS)" "$allow_out" REACHED REACHED
 	judge_probe "차단 출발지($DENY_NS)" "$deny_out" BLOCKED REACHED
 	cleanup
+fi
+
+head2 "C 수집기 (TASK-014) — observer-net, 권한, Hub와의 인증·정책"
+if ! kube get namespace "$NET_NS" >/dev/null 2>&1; then
+	skip "$NET_NS 가 없다 (deploy/00-namespace.yaml 적용 전)"
+elif ! kube -n "$NET_NS" get daemonset observer-collector >/dev/null 2>&1; then
+	field_is "$NET_NS PSA enforce" "$NET_NS" namespace "$NET_NS" '{.metadata.labels.pod-security\.kubernetes\.io/enforce}' privileged
+	if out=$(kube apply --dry-run=server -f "$DEPLOY_DIR/60-collector-daemonset.yaml" 2>&1); then
+		ok "60-collector-daemonset.yaml 서버 dry-run 통과 ($NET_NS PSA privileged가 받는다)"
+	else
+		printf '%s\n' "$out" | sed 's/^/        /'
+		bad "60-collector-daemonset.yaml 서버 dry-run 실패"
+	fi
+	skip "수집기 DaemonSet이 없다 (60-collector-daemonset.yaml 적용 전). Namespace, PSA와 dry-run만 확인했다"
+else
+	field_is "$NET_NS PSA enforce" "$NET_NS" namespace "$NET_NS" '{.metadata.labels.pod-security\.kubernetes\.io/enforce}' privileged
+	field_is "$NET_NS PSA warn" "$NET_NS" namespace "$NET_NS" '{.metadata.labels.pod-security\.kubernetes\.io/warn}' baseline
+	field_is "$NET_NS PSA audit" "$NET_NS" namespace "$NET_NS" '{.metadata.labels.pod-security\.kubernetes\.io/audit}' baseline
+
+	if out=$(kube apply --dry-run=server -f "$DEPLOY_DIR/60-collector-daemonset.yaml" 2>&1); then
+		ok "60-collector-daemonset.yaml 서버 dry-run 통과 ($NET_NS PSA privileged가 받는다)"
+	else
+		printf '%s\n' "$out" | sed 's/^/        /'
+		bad "60-collector-daemonset.yaml 서버 dry-run 실패"
+	fi
+
+	# AC8: Ready n/n
+	want=$(kube -n "$NET_NS" get daemonset observer-collector -o jsonpath='{.status.desiredNumberScheduled}' 2>/dev/null)
+	have=$(kube -n "$NET_NS" get daemonset observer-collector -o jsonpath='{.status.numberReady}' 2>/dev/null)
+	kube -n "$NET_NS" get pods -l app.kubernetes.io/component=collector -o wide 2>&1 | sed 's/^/        /'
+	if [ -n "${want:-}" ] && [ "${want:-0}" -gt 0 ] && [ "${have:-0}" = "$want" ]; then
+		ok "수집기 Ready $have/$want"
+	else
+		bad "수집기 Ready ${have:-0}/${want:-?}"
+	fi
+	restarts=$(kube -n "$NET_NS" get pods -l app.kubernetes.io/component=collector \
+		-o go-template='{{range .items}}{{range .status.containerStatuses}}{{.restartCount}} {{end}}{{end}}' 2>/dev/null)
+	case ${restarts:-} in
+	*[1-9]*) bad "수집기 재시작이 있다: $restarts (kubectl -n $NET_NS logs <pod> --previous)" ;;
+	*) ok "수집기 재시작 없음" ;;
+	esac
+
+	# The security fields of TASK-014 Scope 7, read from the DaemonSet as the
+	# cluster holds it. Why UID 0: TASK-014 Evidence S2.
+	T='{.spec.template.spec'
+	C="$T.containers[0].securityContext"
+	field_is "hostNetwork" "$NET_NS" daemonset observer-collector "$T.hostNetwork}" true
+	field_is "hostPID" "$NET_NS" daemonset observer-collector "$T.hostPID}" ""
+	field_is "hostIPC" "$NET_NS" daemonset observer-collector "$T.hostIPC}" ""
+	field_is "privileged" "$NET_NS" daemonset observer-collector "$C.privileged}" false
+	field_is "allowPrivilegeEscalation" "$NET_NS" daemonset observer-collector "$C.allowPrivilegeEscalation}" false
+	field_is "readOnlyRootFilesystem" "$NET_NS" daemonset observer-collector "$C.readOnlyRootFilesystem}" true
+	field_is "capabilities.drop" "$NET_NS" daemonset observer-collector "$C.capabilities.drop[*]}" ALL
+	field_is "capabilities.add" "$NET_NS" daemonset observer-collector "$C.capabilities.add[*]}" NET_ADMIN
+	field_is "seccompProfile" "$NET_NS" daemonset observer-collector "$T.securityContext.seccompProfile.type}" RuntimeDefault
+	field_is "runAsUser (S2 결과)" "$NET_NS" daemonset observer-collector "$T.securityContext.runAsUser}" 0
+	field_is "automountServiceAccountToken" "$NET_NS" daemonset observer-collector "$T.automountServiceAccountToken}" false
+	field_is "volumes (토큰 하나뿐)" "$NET_NS" daemonset observer-collector "$T.volumes[*].name}" hub-token
+	field_is "token audience" "$NET_NS" daemonset observer-collector "$T.volumes[0].projected.sources[0].serviceAccountToken.audience}" observer-hub
+	field_is "hostPath 없음" "$NET_NS" daemonset observer-collector "$T.volumes[*].hostPath.path}" ""
+
+	cani_ns "$NET_NS" collector list pods no
+	cani_ns "$NET_NS" collector get secrets no
+	cani_ns "$NET_NS" collector create tokenreviews.authentication.k8s.io no
+
+	# The ingest port and the two accounts. Needs a Hub that is up, curl, and a
+	# way to mint tokens; `kubectl create token` asks the API server for a
+	# short-lived token and stores nothing.
+	if [ "${hub_ready:-0}" != 1 ]; then
+		skip "Hub가 Ready가 아니라 /v1/flows 판정을 할 수 없다"
+	elif ! command -v curl >/dev/null 2>&1; then
+		skip "curl이 없어 /v1/flows 판정을 할 수 없다"
+	else
+		flows_url="http://$FIXED_CLUSTER_IP:8080/v1/flows"
+		batches_url="http://$FIXED_CLUSTER_IP:8080/v1/batches"
+		agent_tok=$(kube -n "$NS" create token agent --audience=observer-hub 2>/dev/null)
+		coll_tok=$(kube -n "$NET_NS" create token collector --audience=observer-hub 2>/dev/null)
+		if [ -z "$agent_tok" ] || [ -z "$coll_tok" ]; then
+			skip "kubectl create token이 되지 않아 계정 교차 판정을 건너뛴다"
+		else
+			code=$(post_code "$agent_tok" "$flows_url")
+			case $code in
+			403) ok "Agent 토큰으로 /v1/flows = 403 (수집기 계정만 받는다)" ;;
+			000) bad "이 노드에서 수집 포트 $FIXED_CLUSTER_IP:8080에 닿지 못했다 (30-networkpolicy-hub.yaml의 ipBlock이 이 노드의 출발 주소를 열지 못했거나 Hub가 응답하지 않는다)" ;;
+			*) bad "Agent 토큰으로 /v1/flows = $code (기대 403)" ;;
+			esac
+			code=$(post_code "$coll_tok" "$batches_url")
+			if [ "$code" = 403 ]; then ok "수집기 토큰으로 /v1/batches = 403"; else bad "수집기 토큰으로 /v1/batches = $code (기대 403)"; fi
+			code=$(post_code "" "$flows_url")
+			if [ "$code" = 401 ]; then ok "토큰 없이 /v1/flows = 401"; else bad "토큰 없이 /v1/flows = $code (기대 401)"; fi
+		fi
+		agent_tok=""
+		coll_tok=""
+
+		# The collectors' own batches, from /diag of the Hub: every node's
+		# collector has been applied, none is stopped, none was refused. This is
+		# the "수집기 → Hub /v1/flows 200" from every node, with the source
+		# address each node's traffic carries.
+		dash=$(kube -n "$NS" get secret observer-dashboard-token -o jsonpath='{.data.token}' 2>/dev/null | base64 -d 2>/dev/null)
+		if [ -z "$dash" ] || ! command -v python3 >/dev/null 2>&1; then
+			skip "대시보드 토큰 또는 python3이 없어 Hub /diag의 수집기 표를 읽지 못했다"
+		else
+			diag=$(printf 'header = "Authorization: Bearer %s"\n' "$dash" | curl -fsS -m 10 -K - "$HUB_QUERY_URL/diag" 2>/dev/null)
+			dash=""
+			if [ -z "$diag" ]; then
+				skip "Hub /diag를 읽지 못했다 ($HUB_QUERY_URL)"
+			else
+				nodes=$(kube get nodes -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null)
+				# The node names are the words of $nodes on purpose.
+				# shellcheck disable=SC2086
+				printf '%s' "$diag" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+f = d.get("flows") or {}
+c = f.get("counters") or {}
+rows = {r["node"]: r for r in (f.get("collectors") or [])}
+print("        flows counters: applied=%s duplicate=%s forbidden=%s unauthenticated=%s rejected=%s too_large=%s" % tuple(c.get(k, "?") for k in ("applied_total", "duplicate_total", "forbidden_total", "unauthenticated_total", "rejected_total", "too_large_total")))
+for n in sys.argv[1:]:
+    r = rows.get(n)
+    if r is None:
+        print("NODE %s MISSING" % n)
+    else:
+        print("NODE %s %s seq=%s flows=%s dropped=%s age=%.0fs" % (n, "STOPPED" if r.get("stopped") else "OK", r.get("last_seq"), r.get("last_flows"), r.get("last_dropped"), r.get("age_seconds", 0)))
+' $nodes >"${TMPDIR:-/tmp}/verify-flows.$$" 2>&1
+				while IFS= read -r line; do
+					case $line in
+					"        flows counters"*) printf '%s\n' "$line" ;;
+					"NODE "*" OK "*) ok "수집기 ${line#NODE }" ;;
+					"NODE "*" STOPPED "*) bad "수집기가 멈췄다: ${line#NODE }" ;;
+					"NODE "*" MISSING") bad "Hub에 이 노드의 수집기 행이 없다: ${line#NODE } (이 노드의 출발 주소가 ipBlock에 없거나 수집기가 뜨지 않았다)" ;;
+					*) printf '        %s\n' "$line" ;;
+					esac
+				done <"${TMPDIR:-/tmp}/verify-flows.$$"
+				rm -f "${TMPDIR:-/tmp}/verify-flows.$$"
+			fi
+		fi
+	fi
 fi
 
 head2 "V10 default PSA — hostNetwork Pod을 거부한다"
