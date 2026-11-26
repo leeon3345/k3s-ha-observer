@@ -109,6 +109,7 @@ type event struct {
 type edgeState struct {
 	via          string
 	observer     bool
+	system       bool
 	lastObserved time.Time
 	// lastActivity is the last time something happened on the Edge: a new
 	// connection, a failed attempt, a state that is not steady, or an
@@ -240,6 +241,7 @@ func (s *State) apply(ix *index, b *FlowBatchFromNode) {
 	type agg struct {
 		via      string
 		observer bool
+		system   bool
 		present  bool
 		open     int
 		news     int
@@ -264,6 +266,7 @@ func (s *State) apply(ix *index, b *FlowBatchFromNode) {
 			a.via = h.via
 		}
 		a.observer = h.observer
+		a.system = h.system
 		if f.Unanswered {
 			a.fails++
 		}
@@ -294,6 +297,7 @@ func (s *State) apply(ix *index, b *FlowBatchFromNode) {
 			e.via = a.via
 		}
 		e.observer = a.observer
+		e.system = a.system
 		if a.present {
 			e.byNode[node] = nodeObs{present: true, open: a.open, at: recv}
 			e.lastObserved = recv
@@ -408,6 +412,7 @@ func (s *State) render(ix *index, probes ProbeView, now time.Time) api.Topology 
 			LastSeenAt:       e.lastObserved.UTC(),
 			ViaService:       e.via,
 			Observer:         e.observer,
+			System:           e.system,
 			State:            e.stateAt(now, s.opts.IdleAfter),
 			NewConns1m:       sumSince(e.news, cutoff),
 			ActiveConns:      e.open(),

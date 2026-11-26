@@ -1,14 +1,14 @@
 # TASK-016: 대시보드 가독성·정보 위계 개편 적용
 
-- Status: DRAFT
+- Status: APPROVED (2026-11-26, Human)
 - Related ADR: [ADR-009](../../decisions/ADR-009-dashboard.md) D4·D6·D7 (Accepted — **D6은 이 Task가 개정을 요구한다, Q1**), [ADR-011](../../decisions/ADR-011-observed-communication.md) D6 (Accepted), [ADR-001](../../decisions/ADR-001-observer-architecture.md) D2 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) 라이브러리 정책 (Accepted)
 - Date: 2026-11-26
 - Branch: `task/016-dashboard-redesign`
 - 선행: TASK-010·014 머지(완료). 디자인 세션 산출물 `dashboard-redesign/`(아래 Background)
-- 패키지: `internal/api/static`(`index.html`·`style.css`·`app.js`), `internal/api`(테스트만. `assetver`를 넣는 경우 `api.go` 라우트와 `internal/archtest` 경계 표 한 줄)
-- 마감: 12/1 제출. 실험(E1~E5)과 보고서를 남기려면 **11/28까지 머지**가 목표다. 배포(Hub 재시작)는 실험이 끝난 뒤 사람이 정한다(Scope 5)
+- 패키지: `internal/api/static`(`index.html`·`style.css`·`app.js`), `internal/api`(`TopologyEdge`에 `system` 필드 하나와 테스트), `internal/topology`(Q5, UI와 다른 커밋)
+- 마감: 12/1 제출. **11/27 안에 머지**한다(Q3). 머지 직후 사람이 배포하고, 실험(E1~E5)은 개편 배포 뒤에 시작한다(Scope 5)
 
-> `APPROVED` 전에는 구현하지 않는다(Playbook §4). 이미지 빌드·배포는 사람이 한다. Hub·Agent 재시작은 진행 중인 실험 기록을 끊으므로, digest 갱신 Commit은 사람이 "배포해도 됨"이라고 한 뒤에만 한다.
+> `APPROVED` 전에는 구현하지 않는다(Playbook §4). 이미지 빌드·배포는 사람이 한다. Q3으로 개편을 실험보다 먼저 배포하므로 "배포해도 됨"을 기다리지 않는다. 다만 digest 갱신 Commit은 사람이 새 이미지의 digest를 알려 준 뒤에 한다.
 
 ## Background
 
@@ -42,7 +42,12 @@
    - 말줄임으로 잘리는 판정 근거·장애 사유 문장의 전문을 클릭 상세 또는 툴팁에서 읽을 수 있게 한다(목록은 AC6).
 3. **ADR-009 개정 반영** — Q1 결정에 따라 D6(색·라벨 표현)과 D4 개정 기록을 남긴다. 개정은 사람이 `Accepted`로 승인하기 전에는 구현 근거로 쓰지 않는다(CLAUDE.md).
 4. **측정 재현** — `dashboard-redesign/tools/measure.py`로 Chromium에서 live(스냅샷)·incident·normal·토폴로지를 다시 측정해 기준값과 비교한다(Q4 — 도구 설치 승인).
-5. **배포 (사람)** — 이미지 빌드·digest 갱신·적용은 사람이 한다. 실험 중에는 하지 않는다.
+5. **토폴로지 잡음 Edge 분류** (`internal/topology`, `internal/api`, Q5, UI와 다른 커밋)
+   - 규칙 1: 목적지가 observer workload(`observer-system`·`observer-net`)이면 `observer: true`. 기본 숨김, 기존 토글로 표시.
+   - 규칙 2: 출발지가 인프라 Namespace(`kube-system`)이거나 목적지가 `default/kubernetes`인 Edge에 `system: true`(새 `omitempty` 필드). 기본 숨김, 별도 토글로 표시.
+   - 분류 표 테스트에 두 규칙을 추가한다. 기존 TASK-014 테스트는 바꾸지 않고, Online Boutique 사이 Edge의 분류·매핑 결과는 바뀌지 않는다.
+6. **Q1 표현 규칙** — 노드 상태색, Edge 선 종류·색, 유휴·gone·5분 미관측(연한 회색 + 짧은 점선), 비색 구분(DOWN·WARN 글자), 라벨 `p95 …ms·probe`(정상 Edge는 기본 숨김), `--mock` 보라 계열.
+7. **배포 (사람)** — 머지 직후 이미지 빌드·적용은 사람이 한다. AI는 `build-push.sh` 명령과 적용 순서를 정리해 주고, digest 갱신 Commit은 digest를 받은 뒤 한다. 실험은 이 배포 뒤에 시작한다.
 
 ### Out of Scope
 
@@ -50,8 +55,7 @@
 |---|---|
 | 캐시 버스터 `assetver` 연결 | **제안: 이 Task에서 뺀다**(Q2). 필요하면 후속 PR |
 | Hub 쪽 문제 4건(아래 "범위 밖으로 올리는 것") | 별도 Task 또는 ADR |
-| 토폴로지 분류(`internal/topology`) 변경 | Q5 |
-| `internal/engine`, `internal/hub`, API 응답 형식 | 범위 밖. 화면이 읽는 필드는 그대로 |
+| `internal/engine`, `internal/hub`, API 응답 형식 | 범위 밖. API는 `TopologyEdge.system` 하나만 더한다(Q5). 그 밖의 필드는 그대로 |
 | 새 라이브러리·폰트·이미지 파일 | `knownStatic`에 없는 파일은 테스트가 막는다 |
 | `mock.js`·`mock-data.js` 변경 | 범위 밖 |
 | `dashboard-redesign/`의 `evidence/`·`tools/` 커밋 | 커밋하지 않는다(PNG 약 4.7MB). 측정 요약만 Task Evidence에 적는다 |
@@ -80,6 +84,8 @@
 | AC9 | (사람) 배포 뒤 실제 Hub에서 정상·장애(E 실험 중) 화면, 토폴로지(트래픽 실행 중, "RTT 모두 표시" 켠 것 포함) 스크린샷. 좁은 창(634px) 확인 | 스크린샷 |
 | AC10 | (사람) Q1 결정이 ADR-009에 `Accepted`로 반영됨 | ADR diff |
 | AC11 | CI(`verify`)가 head 커밋에서 success | CI 링크 |
+| AC12 | (Q5) 분류 표 테스트에 규칙 1·2가 추가되고 기존 TASK-014 테스트는 바뀌지 않는다(`git diff`로 확인). Online Boutique 사이 Edge(예: `frontend → cartservice`, `external → frontend`)의 `from`·`to`·`via_service`·`observer`가 이전과 같다. 라이브 스냅샷의 `external → observer-hub`는 `observer: true`, `kube-system/* → default/kubernetes`는 `system: true`가 된다 | 테스트 로그, diff |
+| AC13 | (Q1) 표현 규칙 확인 표: 노드 정상 초록·지연 노랑·장애 빨강, Edge 정상 진한 회색 실선·지연 노랑 실선·실패 빨강 점선·의심 후보 노랑 점선, 유휴·gone·5분 미관측은 연한 회색 짧은 점선, 상태가 글자(DOWN·WARN)와 선 모양으로도 드러남, 라벨 `p95 …ms·probe`, 정상 Edge 라벨 기본 숨김과 "RTT 모두 표시", `--mock` 보라 계열 | 목업 incident·normal 스크린샷, 확인 표 |
 
 ## Test Plan
 
@@ -101,9 +107,107 @@
 
 | ID | 질문 | 제안 | 결정 |
 |---|---|---|---|
-| Q1 | ADR-009 D6(Accepted, 사람 결정)과 다른 점: ① 색 — D6은 "정상 초록, 지연 노랑, 실패 빨강", 개편안은 정상 Edge를 회색으로 하고 문제만 색 ② 라벨 — D6·TASK-014는 "p95 … ms + 출처 probe", 개편안은 선 위 "1.4ms"로 줄이고 "probe"는 범례·툴팁에만 둠 ③ 정상 Edge 라벨 기본 숨김(커서를 올리거나 "RTT 모두 표시"). L2의 "Edge별 RTT" 증빙은 체크를 켠 캡처가 된다 | ADR-009 D4("실험에서 한눈에 안 보이면 고치고 개정한다")를 근거로 D6을 한 번 개정한다. ①은 채택. ②는 선 위 라벨에 `·probe`를 붙여 출처를 선 위에 남긴다. ③은 채택하되 증빙 캡처는 "RTT 모두 표시"를 켠 화면으로 한다. 개정문은 AI가 초안만 쓰고 승인은 사람 | |
-| Q2 | `assetver` 캐시 버스터를 이 Task에 넣나 | 뺀다. 지금도 `no-cache`로 서빙해 낡은 파일이 남는 문제가 없고, 넣으면 `api.go`·`TestAssetsAreServed`(`src="app.js"` 문자열·`no-cache` 검사)·경계 표 한 줄이 같이 바뀐다. 필요해지면 별도 PR | |
-| Q3 | 개편 적용 시점 | 11/28까지 머지하되 배포는 E1~E5 실험이 끝난 뒤. 머지는 배포가 아니다(digest 갱신은 "배포해도 됨" 뒤). 실험 중 화면이 바뀌면 스크린샷 비교가 어긋난다 | |
-| Q4 | `measure.py` 실행에 `pip install playwright`와 Chromium 다운로드가 필요하다 | 사람이 허용하면 AI가 설치하고 측정한다. 허용하지 않으면 디자인 세션 측정값을 그대로 쓰고 "재현하지 못함"을 Evidence에 적는다 | |
-| Q5 | 라이브 토폴로지 노이즈: `external → observer-system/observer-hub`(`observer`가 false라 기본 표시)와 `kube-system/* → default/kubernetes` 4개 Edge가 기본 화면의 대부분이다. 보너스 증빙 캡처에 불리하다 | 이 Task 밖. TASK-014 후속 소규모 Task로 `internal/topology` 분류 개정(목적지가 observer workload면 `observer: true`, 인프라 Namespace 처리)을 올린다. 사람 결정 필요 | |
-| Q6 | 디자인 산출물 전달 | `dashboard-redesign/`는 레포 루트에 Git 없이 있고 개발 세션의 worktree에서는 보이지 않는다. 적용 시 사람이 `web/` 3개를 worktree의 `internal/api/static/`에 복사해 주거나, 경로를 알려준다. `evidence/`·`tools/`는 커밋하지 않는다 | |
+| Q1 | ADR-009 D6(Accepted, 사람 결정)과 다른 점: ① 색 — D6은 "정상 초록, 지연 노랑, 실패 빨강", 개편안은 정상 Edge를 회색으로 하고 문제만 색 ② 라벨 — D6·TASK-014는 "p95 … ms + 출처 probe", 개편안은 선 위 "1.4ms"로 줄이고 "probe"는 범례·툴팁에만 둠 ③ 정상 Edge 라벨 기본 숨김(커서를 올리거나 "RTT 모두 표시"). L2의 "Edge별 RTT" 증빙은 체크를 켠 캡처가 된다 | ADR-009 D4("실험에서 한눈에 안 보이면 고치고 개정한다")를 근거로 D6을 한 번 개정한다. ①은 채택. ②는 선 위 라벨에 `·probe`를 붙여 출처를 선 위에 남긴다. ③은 채택하되 증빙 캡처는 "RTT 모두 표시"를 켠 화면으로 한다. 개정문은 AI가 초안만 쓰고 승인은 사람 | 색은 "상태 3색 + 중립 1색 + 목업 1색" 원칙. 서비스 노드: 정상 초록·지연 노랑·장애 빨강. Edge: 정상 진한 회색 실선, 지연 노랑 실선, 실패 빨강 점선, 의존 구간 의심(후보) 노랑 점선. 유휴·gone·5분 미관측은 연한 회색 + 짧은 점선(투명도만으로 구분하지 않음). meta-only 상자는 연한 점선 테두리. 색만으로 구분하지 않고 선 모양·글자(DOWN/WARN)로도 드러낸다. 라벨은 선 위 "p95 1.4ms·probe". 정상 Edge 라벨은 기본 숨김, hover와 "RTT 모두 표시"로 표시하고 L2 증빙 캡처는 체크를 켠 화면. `--mock`은 상태 3색과 겹치지 않는 보라 계열. ADR-009 D6·D4 개정문 초안은 AI가 쓰고(근거: D4 "실험에서 한눈에 안 보이면 고치고 개정"), Accepted 승인은 사람이 diff를 보고 한다 (2026-11-26, Human) |
+| Q2 | `assetver` 캐시 버스터를 이 Task에 넣나 | 뺀다. 지금도 `no-cache`로 서빙해 낡은 파일이 남는 문제가 없고, 넣으면 `api.go`·`TestAssetsAreServed`(`src="app.js"` 문자열·`no-cache` 검사)·경계 표 한 줄이 같이 바뀐다. 필요해지면 별도 PR | 제안대로 — `assetver`를 뺀다 (2026-11-26, Human) |
+| Q3 | 개편 적용 시점 | 11/28까지 머지하되 배포는 E1~E5 실험이 끝난 뒤. 머지는 배포가 아니다(digest 갱신은 "배포해도 됨" 뒤). 실험 중 화면이 바뀌면 스크린샷 비교가 어긋난다 | **바꾼다.** 개편을 먼저 배포하고 그다음 E1~E5 실험을 돌린다(실험 중 장애 화면 스크린샷이 최종 UI와 같아야 한다). 11/27 안에 머지하고, 머지 뒤 "배포해도 됨"을 기다리지 않고 바로 `build-push.sh` 명령과 적용 순서를 정리해 준다. 실험은 개편 배포 뒤에 시작한다 (2026-11-26, Human) |
+| Q4 | `measure.py` 실행에 `pip install playwright`와 Chromium 다운로드가 필요하다 | 사람이 허용하면 AI가 설치하고 측정한다. 허용하지 않으면 디자인 세션 측정값을 그대로 쓰고 "재현하지 못함"을 Evidence에 적는다 | 허용한다. 설치나 측정이 막히면 30분 넘게 붙잡지 않고 디자인 세션 측정값을 쓰고 Evidence에 "재현하지 못함"을 적은 뒤 넘어간다 (2026-11-26, Human) |
+| Q5 | 라이브 토폴로지 노이즈: `external → observer-system/observer-hub`(`observer`가 false라 기본 표시)와 `kube-system/* → default/kubernetes` 4개 Edge가 기본 화면의 대부분이다. 보너스 증빙 캡처에 불리하다 | 이 Task 밖. TASK-014 후속 소규모 Task로 `internal/topology` 분류 개정(목적지가 observer workload면 `observer: true`, 인프라 Namespace 처리)을 올린다. 사람 결정 필요 | **이 Task 범위에 넣는다.** "패키지"에 `internal/topology` 추가, UI와 다른 커밋으로 나눈다. 규칙 1: 목적지가 observer workload(observer-system·observer-net)면 `observer: true`(기본 숨김, 기존 토글). 규칙 2: 출발지가 인프라 Namespace(kube-system)인 Edge와 목적지가 `default/kubernetes`인 Edge는 기본 숨김, 토글로 표시. 분류 표 테스트에 두 규칙을 추가하고 기존 TASK-014 테스트는 바꾸지 않는다. Online Boutique 사이 Edge의 분류·매핑 결과는 바뀌면 안 된다 (2026-11-26, Human) |
+| Q6 | 디자인 산출물 전달 | `dashboard-redesign/`는 레포 루트에 Git 없이 있고 개발 세션의 worktree에서는 보이지 않는다. 적용 시 사람이 `web/` 3개를 worktree의 `internal/api/static/`에 복사해 주거나, 경로를 알려준다. `evidence/`·`tools/`는 커밋하지 않는다 | 원본은 `/Users/leeon/Desktop/분산시스템/k3s-ha-observer/dashboard-redesign/web/`. 거기서 3개 파일을 worktree의 `internal/api/static/`로 직접 복사한다. `evidence/`·`tools/`는 커밋하지 않는다 (2026-11-26, Human) |
+
+## Evidence
+
+2026-11-26, 개발 세션. 사람이 한 확인(AC9·AC10)과 CI 링크는 아직 없다.
+
+### 변경 커밋 (`task/016-dashboard-apply`)
+
+| 커밋 | 내용 |
+|---|---|
+| c9b943a | TASK-016 APPROVED와 Q1~Q6 결정 기록(Status·Q 열·INDEX만) |
+| 9a8fc1b | Task 본문에 결정 반영(패키지·마감·Scope·AC12·AC13) |
+| 3f37e82 | `internal/topology` 잡음 Edge 분류(Q5), `api.TopologyEdge.System`, 새 테스트 파일 |
+| 6b02ec6 | 개편 파일 3개 적용, `--mock` 복구, `TestMockBar` 갱신 |
+| c474339 | Q1 색·선·라벨 규칙, 시스템 Edge 토글, 말줄임 툴팁 |
+| 6972b20 | ADR-009 D4·D6 개정 1 초안(`Accepted` 승인 대기) |
+| 7a77591 | 원인 분류 열 툴팁 |
+
+### 실행한 검증
+
+| 명령 | 결과 |
+|---|---|
+| `gofmt -l .` | 출력 없음 |
+| `go vet ./...` / `GOOS=linux GOARCH=arm64 go vet ./...` | 오류 없음 |
+| `staticcheck ./...` | 오류 없음 |
+| `go test -race ./...` | 전 패키지 ok (로컬에는 Postgres 서비스가 없다. 그 테스트는 CI가 판정한다) |
+| `node --check internal/api/static/app.js` | 구문 오류 없음 |
+| Chromium 측정 `dashboard-redesign/tools/measure.py` (Playwright, venv에 설치, 약 6초) | 아래 표 |
+
+### Acceptance Criteria
+
+| ID | 판정 | 근거 |
+|---|---|---|
+| AC1 | 충족 | `go test ./internal/api/...` 통과. 기존 테스트의 변경은 `mock_test.go`의 `TestMockBar`뿐이다: 비교 목록을 새 토큰 이름으로 바꾸고, 토큰이 없으면 실패하는 가드를 더했다(비교가 공허해지지 않게) |
+| AC2 | 충족 | 기존 정적 파일 테스트가 모두 통과(`TestStaticFileSet`, `TestNoExternalReferences`, `TestHTMLUsesOnlyThisOrigin`, `TestScriptsDoNotBuildMarkup`). `app.js` 85,926바이트로 상한 98,304바이트 안 |
+| AC3 | 충족 | 아래 "AC13 확인 표"와 같은 화면(`task-016-after-incident-topology.png`)에서 실선·점선·상자·굵기·흐림·토글·검색·상세·수집 중단 띠·범례를 확인. 코드 변경은 개정된 항목(색·선·라벨)과 시스템 토글뿐 |
+| AC4 | 충족 | `--mock: #d946ef`. `TestMockBar` 통과(상태 색·accent와 다름). 목업 화면 상단의 보라 막대(스크린샷) |
+| AC5 | 충족 | 아래 측정 표. WebKit은 이번에 측정하지 않았다(디자인 세션 WebKitGTK 값은 `dashboard-redesign/evidence/after-webkit.json`) |
+| AC6 | 충족 | 아래 말줄임 표. 잘리는 문장은 모두 `title` 툴팁에 전문이 있고, 장애 행을 누르면 서랍에 전문이 있다 |
+| AC7 | 목업 충족, 실데이터는 사람(AC9) | 전체 상태 요약(KPI 4장), UP/WARN/DOWN 카드, 15분 차트 2개, 장애 발생·복구 시각과 판정 근거, 5초 갱신, 의심·도달 불가, 1440×900 무스크롤(`pageScroll` sh=ih=900) |
+| AC8 | 충족 | 한국어 변환은 `LOCAL` 패턴 4개에만 걸리고 나머지는 원문 그대로이며 원문은 `title`에 남는다(`ltext`·`whyRaw`). 엔진 문구가 바뀌면 깨지는 패턴: `suspected Ns, unreachable Ns, recovery N receipts`(`heartbeat.go`), `N consecutive receipts under Ns apart`(`heartbeat.go`), `ADR-NNN DN recovery`(`heartbeat.go`), `last receipt …; auth failures seen hub-wide: N (…)`(`heartbeat.go`). 패턴이 깨지면 영문이 그대로 보일 뿐 화면은 깨지지 않는다 |
+| AC9 | 미실행(사람) | 배포 뒤 실제 Hub 스크린샷 |
+| AC10 | 대기(사람) | ADR-009 개정 1 초안을 `Accepted`로 승인 |
+| AC11 | PR 뒤 | CI 링크는 머지 뒤 기록 |
+| AC12 | 충족 | `go test ./internal/topology`: 새 `classify_quiet_test.go`에 규칙 1 사례 5개·규칙 2 사례 4개와 Online Boutique 사이 Edge 불변 사례 6개. 기존 `classify_test.go`·`topology_test.go`·`fixture_test.go`는 바뀌지 않았다(`git diff origin/main -- internal/topology`는 `classify.go`·`topology.go`·새 테스트 파일뿐). 라이브 스냅샷에 규칙을 적용하면 `observer` 14개(Agent·Hub 출발 13 + `external → observer-hub`), `system` 5개(`kube-system/*` 4개와 `observer-hub → default/kubernetes` 1개 — 마지막은 observer이기도 하다) |
+| AC13 | 충족 | 아래 확인 표 |
+
+### 측정 (Chromium, 1440×900)
+
+| 항목 | 개편 전 | 개편 후(이번 재측정) |
+|---|---|---|
+| 글자 크기 종류 (live / incident / normal) | 19 / 20 / 20 | 5 / 5 / 5 |
+| 글자 크기 종류 (토폴로지 live / incident) | 13 / 15 | 3 / 3 |
+| 11px 미만 텍스트 (live / incident / normal) | 272 / 328 / 253 | 0 / 0 / 0 |
+| 잘린 텍스트(`overflow:hidden` + `scrollHeight`) | 0 | 0 |
+| SVG 실제 렌더 최소 글자 | 8.6px | 11.04px(incident 토폴로지), 11.99px(나머지) |
+| 페이지 스크롤 | 없음 | 없음(634px 좁은 창은 한 열로 스크롤, 의도) |
+| 콘솔 에러·요청 실패·HTTP 4xx | — | 없음(live·incident·normal) |
+| Hub 무응답 12초 | — | "데이터 없음(Hub 응답 없음)" + 원인 툴팁, 페이지 오류 없음 |
+
+`live` 시나리오는 `dashboard-redesign/tools/api-snapshot.json`(11/26 21:30 Hub 응답)에 Q5 규칙을 적용한 변형을 응답한다. 실제 Hub 응답이 아니다.
+
+### 말줄임 (측정의 `ellipsized` 전체)
+
+| 시나리오 | 문장 | 전문을 읽는 곳 |
+|---|---|---|
+| live | 10초 이내 간격으로 2회 연속 수신 · 기준 의심 10초 · 도달 불가 (3행) | 행 `title`, 서랍 "판정 근거" |
+| incident | 경로 차단 또는 호스트 무응답 (2행, 원인 분류 열) | 열 `title`(7a77591), 서랍 |
+| incident | 마지막 Heartbeat 47초 전, 두 지점 모두 Probe 시간 초과 | 행·열 `title`, 서랍 |
+| incident | 2개 지점 모두 연결 시간 초과 (연속 10회) · 기준 연속 3회 실패 (2행) | 행·열 `title`, 서랍 |
+| incident | 1분 오류율 6.2%, 응답 p95 684 ms · 기준 오류율 5% 이… | 행·열 `title`, 서랍 |
+| incident | master-3 · 최근 15분 (차트 제목) | 제목 `title`(c474339) |
+| normal | 2개 지점에서 연결 거부 2회, 14초 뒤 정상 · 기준 연속 2회 실패 | 행·열 `title`, 서랍 |
+
+툴팁은 마우스를 올려야 보인다. 터치 환경에서는 장애 행을 눌러 서랍을 쓴다.
+
+### AC13 확인 표 (목업 incident 토폴로지, `task-016-after-incident-topology.png`)
+
+| 규칙 | 결과 |
+|---|---|
+| 노드 정상 초록 / 지연·의심 노랑 / DOWN 빨강 | 확인(currencyservice 등 초록, checkoutservice·recommendationservice 노랑, cartservice·redis-cart 빨강). 라이브 스냅샷은 정상 노드 전부 초록 |
+| Edge 정상 = 진한 회색 실선 | 확인(`external → frontend` 외 정상 호출 선) |
+| Edge 지연 = 노랑 실선 | 확인(`WARN` 글자가 붙은 `external → frontend`·`recommendationservice → productcatalogservice`) |
+| Edge 실패 = 빨강 점선 | 확인(`실패` 글자가 붙은 `frontend → cartservice`·`checkoutservice → cartservice`) |
+| 의존 구간 의심 = 노랑 점선 | 확인(`의심` 글자가 붙은 `frontend → checkoutservice` 등) |
+| 유휴·gone·5분 미관측 = 연한 회색 짧은 점선 | 확인(`emailservice` 선, 마커도 회색). 투명도만이 아니라 모양이 다름 |
+| 색만으로 구분하지 않음 | 확인: 문제 있는 선에 `DOWN`·`WARN`·`실패`·`의심` 글자, 약한 선은 점선 모양, 노드는 아이콘(✓·△·✕) |
+| 라벨 `p95 …ms·probe`, 정상 라벨 기본 숨김, hover·"RTT 모두 표시" | 확인(`task-016-after-topology-all-labels.png`는 체크를 켠 화면) |
+| 도달 불가 | 빨강(마지막 해석, ADR 초안 해석 1) |
+| `--mock` 보라 계열 | `#d946ef`, 상태 색과 다름 |
+
+### 한계와 사람이 확인할 것
+
+1. **"RTT 모두 표시"에서 라벨이 겹친다.** 목업 incident처럼 한 서비스로 여러 선이 모이는 곳에서 겹친다(`task-016-after-topology-all-labels.png`). 열 사이 간격이 라벨 너비(약 96px)보다 좁을 때 노드 가장자리와도 몇 px 겹친다. 증빙 캡처는 선이 적은 상태(라이브)에서 찍거나, 서비스를 눌러 경로를 강조한 화면을 쓴다.
+2. **구 Hub 응답에는 `system`이 없다.** 이 이미지를 배포하기 전 Hub가 보낸 응답이면 `kube-system` Edge가 숨겨지지 않는다. 화면과 Hub가 한 이미지라 배포하면 같이 바뀐다.
+3. **AI가 해석한 점 다섯 가지**(ADR-009 개정 1 초안 끝): 도달 불가를 빨강으로 합친 것, accent 보라를 3+1+1 밖에 둔 것, 대상 DOWN Edge를 빨강 실선+`DOWN`으로 둔 것, `system`을 `observer`와 별도 필드·토글로 만든 것, `--mock` 값 유지. 아니면 알려 주면 고친다.
+4. **측정은 Chromium만** 다시 돌렸다. WebKit·Safari 실기는 측정하지 않았다.
+5. 디자인 세션이 `assetver`(캐시 버스터)를 만들어 두었으나 Q2에 따라 이 Task에 넣지 않았다.
+6. **Hub 쪽 문제 H1~H4는 이 Task 밖이다.** 개시 근거 보존(H1)과 Point 중복 구조(H2)는 별도 Task 후보, 18:35~21:21 도달 불가의 원인(H3)은 로그 확인이 필요하다.

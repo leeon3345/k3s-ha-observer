@@ -13,8 +13,15 @@
   var SINCE_INCIDENTS = '1h';  // closed incidents listed besides the open ones
   var WINDOW = '15m';          // chart window, ADR-007
   var STALE_MS = 20000;        // a series silent this long is shown as stale
+  var LOAD_LIMIT_MS = 10000;   // "수신 중…" longer than this becomes "데이터 없음(원인)"
 
   var params = new URLSearchParams(location.search);
+  // The Hub serves app.js as app.js?v=<content hash>. Scripts this file loads
+  // itself carry the same version, so no version string is written by hand.
+  var ASSET_V = (function () {
+    var cs = document.currentScript;
+    try { return cs ? new URL(cs.src).searchParams.get('v') || '' : ''; } catch (e) { return ''; }
+  })();
   // Opened from a file (the design mock-up, ADR-009 V2) there is no Hub, so the
   // page runs on the bundled mock data. ?mock=normal|incident|grace|offline
   // chooses a scenario on any origin.
@@ -22,11 +29,11 @@
 
   var S = {
     summary: null, nodes: [], services: [], incidents: [],
-    connected: true, lastOk: 0, loaded: false,
+    connected: true, lastOk: 0, loaded: false, startedAt: Date.now(), lastErr: '',
     selNode: null, selSvc: null, pickedNode: false, pickedSvc: false,
     seen: new Set(), fresh: new Map(),
     charts: {}, tab: 'overview', openIncidentId: null,
-    topo: null, topoErr: false, topSel: null, topEdge: null, topShowObs: false, topQuery: ''
+    topo: null, topoErr: false, topSel: null, topEdge: null, topShowObs: false, topShowSys: false, topQuery: '', topHover: null, topAllLabels: false
   };
 
   /* ---------- tiny DOM helpers ---------- */
@@ -64,6 +71,28 @@
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
   function $(id) { return document.getElementById(id); }
 
+  /* Line icons, one colour (currentColor), drawn here instead of emoji or
+     text glyphs so they look the same on every OS and font. 24-unit grid. */
+  var ICONS = {
+    ok: ['M5 12.5l4.5 4.5L19 7.5'],
+    caution: ['M12 4l9 16H3z', 'M12 10v4', 'M12 17.2v.3'],
+    critical: ['M6 6l12 12', 'M18 6L6 18'],
+    unknown: ['M12 12h.01'],
+    suspect: ['M9.2 9a2.8 2.8 0 1 1 3.9 2.6c-.7.3-1.1.9-1.1 1.6v.6', 'M12 17v.3'],
+    unreach: ['M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18', 'M5.6 5.6l12.8 12.8'],
+    info: ['M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18', 'M12 11v6', 'M12 7.5v.3'],
+    chevron: ['M9 6l6 6-6 6'],
+    down: ['M12 5v14', 'M6 13l6 6 6-6'],
+    up: ['M12 19V5', 'M6 11l6-6 6 6'],
+    close: ['M6 6l12 12', 'M18 6L6 18'],
+    entry: ['M4 12h13', 'M12 6l6 6-6 6']
+  };
+  function icon(name, cls) {
+    var s = sv('svg', { class: 'icon' + (cls ? ' ' + cls : ''), viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' });
+    (ICONS[name] || ICONS.unknown).forEach(function (d) { s.append(sv('path', { d: d })); });
+    return s;
+  }
+
   /* ---------- formatting (KST, ADR-009 D7) ---------- */
 
   var kstFmt = new Intl.DateTimeFormat('en-GB', {
@@ -95,16 +124,53 @@
 
   /* ---------- vocabulary ---------- */
 
+  /* State → [label, icon, class]. The class picks the one status colour:
+       up        --status-ok        UP, 정상
+       warn      --status-caution   WARN (지연·자원), 의심 (10초)
+       unr       --status-critical  도달 불가 (15초, 원인 단정 불가)
+       down      --status-critical  DOWN
+     Three state colours (green, yellow, red) and nothing else on the page is
+     coloured but the mock bar (TASK-016 Q1). 도달 불가 is told from DOWN by its
+     word and icon, not by a fourth colour. */
   var ST = {
-    up: ['UP', '✓', 'up'], healthy: ['정상', '✓', 'up'],
-    warn: ['WARN', '▲', 'warn'], down: ['DOWN', '✕', 'down'],
-    suspected: ['의심', '?', 'susp'], unreachable: ['도달 불가', '⊘', 'susp'],
-    unknown: ['확인 중', '·', 'unk']
+    up: ['UP', 'ok', 'up'], healthy: ['정상', 'ok', 'up'],
+    warn: ['WARN', 'caution', 'warn'], down: ['DOWN', 'critical', 'down'],
+    suspected: ['의심', 'suspect', 'susp'], unreachable: ['도달 불가', 'unreach', 'unr'],
+    unknown: ['확인 중', 'unknown', 'unk']
   };
-  function st(key) { var x = ST[key]; return x ? { t: x[0], i: x[1], c: x[2] } : { t: String(key || '?'), i: '·', c: 'unk' }; }
+  function st(key) { var x = ST[key]; return x ? { t: x[0], i: x[1], c: x[2] } : { t: String(key || '?'), i: 'unknown', c: 'unk' }; }
+  // A state as icon + word. The original value stays in the tooltip.
   function badge(key) {
     var x = st(key);
-    return h('span', { class: 'badge ' + x.c }, h('i', { class: 'ic', 'aria-hidden': 'true', text: x.i }), x.t);
+    return h('span', { class: 'state ' + x.c, title: key || null }, icon(x.i), h('span', { text: x.t }));
+  }
+  var RANK = { down: 4, unreachable: 4, suspected: 3, warn: 2, unknown: 1 };
+  function rankOf(state) { return RANK[state] || 0; }
+
+  /* Evidence lines the Hub writes in English are shown in Korean when they
+     follow a known pattern; anything else is shown as sent. The original
+     text is kept for the tooltip. */
+  var LOCAL = [
+    [/^suspected (\d+)s, unreachable (\d+)s, recovery (\d+) receipts$/, function (m) { return '의심 ' + m[1] + '초 · 도달 불가 ' + m[2] + '초 · 복구 ' + m[3] + '회 연속 수신'; }],
+    [/^(\d+) consecutive receipts under (\d+)s apart$/, function (m) { return m[2] + '초 이내 간격으로 ' + m[1] + '회 연속 수신'; }],
+    [/^ADR-(\d+) (D\d+) recovery$/, function (m) { return 'ADR-' + m[1] + ' ' + m[2] + ' · Heartbeat 복구'; }],
+    [/^last receipt (\S+?Z); auth failures seen hub-wide: (\d+) \(requests arrive but fail authentication\)$/, function (m) {
+      var t = ms(m[1]);
+      return '마지막 수신 ' + (isNaN(t) ? m[1] : tHMS(t) + ' KST') + ' · Hub 전체 인증 실패 ' + m[2] + '건(요청은 도착했지만 인증 실패)';
+    }]
+  ];
+  function localize(s) {
+    if (!s) return s;
+    for (var i = 0; i < LOCAL.length; i++) {
+      var m = LOCAL[i][0].exec(s);
+      if (m) return LOCAL[i][1](m);
+    }
+    return s;
+  }
+  // A text node that reads in Korean and keeps the Hub's words in a tooltip.
+  function ltext(s) {
+    var k = localize(s);
+    return k === s ? h('span', { text: s }) : h('span', { title: s, text: k });
   }
 
   var CAUSE = {
@@ -140,7 +206,9 @@
   };
   function outcomeText(o) { return OUTCOME[o] || o || '–'; }
 
-  function level(pct) { return pct == null ? '' : pct >= 85 ? 'lv-down' : pct >= 70 ? 'lv-warn' : ''; }
+  // Bars stay grey: the Hub decides what is too high (its thresholds are on
+  // the charts and in the incidents), the screen does not invent another.
+  function level() { return ''; }
 
   /* ---------- data access ---------- */
 
@@ -166,12 +234,7 @@
     });
   }
 
-  /* ---------- summary and banners ---------- */
-
-  function pill(cls, icon, text, n) {
-    return h('span', { class: 'pill ' + cls + (n === 0 ? ' zero' : '') },
-      h('i', { class: 'ic', 'aria-hidden': 'true', text: icon }), text, h('b', { text: String(n) }));
-  }
+  /* ---------- KPI row, observer, banners ---------- */
 
   function observerIssues(o) {
     var out = [];
@@ -184,73 +247,135 @@
     return out;
   }
 
-  function renderSummary() {
-    var el = $('summary');
-    clear(el);
-    var s = S.summary;
-    if (!s) return;
-    $('cluster').textContent = s.cluster || '';
-
-    el.append(
-      h('div', { class: 'sum' },
-        h('div', { class: 'sum-total' }, h('span', { class: 'big num', text: String(s.nodes.total) }), h('span', { class: 'lab', text: '노드' })),
-        h('div', { class: 'pills' },
-          pill('up', '✓', '정상', s.nodes.healthy),
-          pill('susp', '?', '의심', s.nodes.suspected),
-          pill('susp', '⊘', '도달 불가', s.nodes.unreachable))),
-      h('div', { class: 'sum' },
-        h('div', { class: 'sum-total' }, h('span', { class: 'big num', text: String(s.services.total) }), h('span', { class: 'lab', text: '서비스' })),
-        h('div', { class: 'pills' },
-          pill('up', '✓', 'UP', s.services.up),
-          pill('warn', '▲', 'WARN', s.services.warn),
-          pill('down', '✕', 'DOWN', s.services.down),
-          s.services.suspected ? pill('susp', '?', '의심', s.services.suspected) : null)),
-      h('div', { class: 'sum' },
-        h('div', { class: 'sum-total' },
-          h('span', { class: 'big num', text: String(s.open_incidents) }), h('span', { class: 'lab', text: '열린 장애' }))),
-      observerChip(s.observer));
+  // KPI card: a status bar on the left, one 48 px number, a 12 px label.
+  // Only min-height is set in CSS, so a long Korean label wraps instead of
+  // being cut off (Safari measures Korean line boxes taller than Chrome).
+  function kpi(opts) {
+    return h('div', { class: 'kpi ' + (opts.state || 'unk') + (opts.lead ? ' lead' : ''), title: opts.title || null },
+      h('div', { class: 'kpi-k', text: opts.label }),
+      h('div', { class: 'kpi-v' },
+        h('span', { class: 'kpi-n num', text: opts.value }),
+        opts.unit ? h('span', { class: 'kpi-u', text: opts.unit }) : null),
+      h('div', { class: 'kpi-s', text: opts.sub }));
+  }
+  function stateClassOf(list, field) {
+    var top = 0, cls = 'up';
+    list.forEach(function (x) {
+      var r = rankOf(x[field || 'state']);
+      if (r > top) { top = r; cls = st(x[field || 'state']).c; }
+    });
+    return cls;
+  }
+  function counts(parts) {
+    var bits = parts.filter(function (p) { return p[1] > 0; }).map(function (p) { return p[0] + ' ' + p[1]; });
+    return bits;
   }
 
-  function observerChip(o) {
+  function renderKpis() {
+    var el = $('kpis');
+    clear(el);
+    var s = S.summary;
+    if (!s) { el.append(emptyState('kpi-empty')); return; }
+    $('cluster').textContent = s.cluster || '';
+
+    var openInc = S.incidents.filter(function (i) { return i.open; });
+    var bySev = {};
+    openInc.forEach(function (i) { bySev[i.severity] = (bySev[i.severity] || 0) + 1; });
+    var incBits = counts([['DOWN', bySev.down], ['도달 불가', bySev.unreachable], ['의심', bySev.suspected], ['WARN', bySev.warn]]);
+    el.append(kpi({
+      lead: true, label: '열린 장애', value: String(s.open_incidents),
+      state: openInc.length ? stateClassOf(openInc, 'severity') : 'up',
+      sub: openInc.length ? incBits.join(' · ') : '현재 진행 중인 장애가 없습니다',
+      title: '최근 1시간 종료 ' + (S.incidents.length - openInc.length) + '건 별도'
+    }));
+
+    var sv_ = s.services;
+    var svcBits = counts([['DOWN', sv_.down], ['의심', sv_.suspected], ['WARN', sv_.warn], ['확인 중', sv_.unknown]]);
+    el.append(kpi({
+      label: '서비스 정상', value: String(sv_.up), unit: '/ ' + sv_.total,
+      state: stateClassOf(S.services),
+      sub: svcBits.length ? svcBits.join(' · ') : '모든 서비스 응답 정상'
+    }));
+
+    var nd = s.nodes;
+    var nodeBits = counts([['도달 불가', nd.unreachable], ['의심', nd.suspected], ['확인 중', nd.unknown]]);
+    el.append(kpi({
+      label: '노드 정상', value: String(nd.healthy), unit: '/ ' + nd.total,
+      state: stateClassOf(S.nodes),
+      sub: nodeBits.length ? nodeBits.join(' · ') : 'Heartbeat 정상 수신'
+    }));
+
+    // The slowest live service: the one number that says whether calls are
+    // getting slower before anything is DOWN.
+    var slow = null;
+    S.services.forEach(function (x) { if (x.response_ms != null && (!slow || x.response_ms > slow.response_ms)) slow = x; });
+    el.append(kpi({
+      label: '가장 느린 응답 (p95)',
+      value: slow ? fix(slow.response_ms, slow.response_ms < 10 ? 1 : 0) : '–', unit: slow ? 'ms' : null,
+      state: slow ? st(slow.state).c : 'unk',
+      sub: slow ? slow.name : '응답 측정값 없음'
+    }));
+  }
+
+  function renderObserver() {
+    var el = $('observer');
+    clear(el);
+    var o = S.summary && S.summary.observer;
     var issues = S.connected ? observerIssues(o) : ['Hub 연결 끊김'];
     var title = (o && o.notes && o.notes.length) ? o.notes.join('\n') : null;
-    var chip = issues.length
-      ? h('span', { class: 'pill obs', title: title }, h('i', { class: 'ic', 'aria-hidden': 'true', text: 'ⓘ' }), '관측자 ', h('b', { text: issues.join(' · ') }))
-      : h('span', { class: 'pill up' }, h('i', { class: 'ic', 'aria-hidden': 'true', text: '✓' }), '관측자 ', h('b', { text: '정상' }));
-    return h('div', { class: 'sum' }, chip);
+    var cls = !S.connected ? 'down' : issues.length ? 'warn' : 'up';
+    if (!S.summary && S.connected) return;
+    el.append(h('span', { class: 'state ' + cls, title: title },
+      icon(cls === 'up' ? 'ok' : cls === 'down' ? 'critical' : 'caution'),
+      h('span', { text: '관측자 ' + (issues.length ? issues.join(' · ') : '정상') })));
+  }
+
+  function banner(strong, sub, alert) {
+    return h('div', { class: 'banner', role: alert ? 'alert' : null },
+      icon('info'), h('strong', { text: strong }), sub ? h('span', { class: 'sub', text: sub }) : null);
   }
 
   function renderBanners() {
     var el = $('banners');
     clear(el);
     var secs = Math.round((Date.now() - S.lastOk) / 1000);
-    if (!S.connected) {
-      el.append(h('div', { class: 'banner', role: 'alert' },
-        h('i', { class: 'ic', 'aria-hidden': 'true', text: 'ⓘ' }),
-        h('strong', { text: 'Hub 연결 끊김' }), ', 마지막 갱신 ' + secs + '초 전',
-        h('span', { class: 'sub', text: ' · 마지막 화면을 유지하고 계속 다시 연결합니다' })));
+    if (!S.connected && S.lastOk) {
+      el.append(banner('Hub 연결 끊김 · 마지막 갱신 ' + secs + '초 전', '마지막 화면을 유지하고 계속 다시 연결합니다', true));
     }
     var o = S.summary && S.summary.observer;
     if (o && o.restart_grace) {
-      el.append(h('div', { class: 'banner' },
-        h('i', { class: 'ic', 'aria-hidden': 'true', text: 'ⓘ' }),
-        h('strong', { text: '관측자 재시작 후 유예 중' }),
-        h('span', { class: 'sub', text: (o.grace_remaining_s ? ' · 남은 ' + o.grace_remaining_s + '초 · ' : ' · ') +
-          '이 동안 Heartbeat 부재와 값 기반 판정은 보류되며, 아래 상태는 마지막으로 알려진 값입니다' })));
+      el.append(banner('관측자 재시작 후 유예 중',
+        (o.grace_remaining_s ? '남은 ' + o.grace_remaining_s + '초 · ' : '') +
+        '이 동안 Heartbeat 부재와 값 기반 판정은 보류되며, 아래 상태는 마지막으로 알려진 값입니다'));
     }
+  }
+
+  // Before the first answer the panels say "수신 중…"; after LOAD_LIMIT_MS
+  // without one they say why there is nothing, with the reason in a tooltip.
+  function emptyState(cls) {
+    var late = Date.now() - S.startedAt > LOAD_LIMIT_MS;
+    if (!late) return h('div', { class: 'empty ' + (cls || '') }, h('span', { text: '수신 중…' }));
+    var why = S.lastErr ? 'Hub 응답 없음' : '응답 지연';
+    return h('div', { class: 'empty ' + (cls || ''), title: '시작 후 ' + Math.round(LOAD_LIMIT_MS / 1000) + '초 동안 Hub에서 첫 응답을 받지 못했습니다' + (S.lastErr ? ' (' + S.lastErr + ')' : '') },
+      h('span', { text: '데이터 없음(' + why + ')' }));
   }
 
   function renderClock() {
     var u = $('updated');
-    if (!S.lastOk) { u.textContent = '불러오는 중…'; u.classList.remove('stale'); }
-    else {
+    if (!S.lastOk) {
+      var late = Date.now() - S.startedAt > LOAD_LIMIT_MS;
+      u.textContent = late ? '데이터 없음(Hub 응답 없음)' : '수신 중…';
+      u.title = late ? '첫 응답을 아직 받지 못했습니다' + (S.lastErr ? ' (' + S.lastErr + ')' : '') : '';
+      u.classList.toggle('stale', late);
+    } else {
       u.textContent = Math.round((Date.now() - S.lastOk) / 1000) + '초 전 갱신';
+      u.title = '5초마다 자동 갱신';
       u.classList.toggle('stale', !S.connected);
     }
     $('now').textContent = tHMS(Date.now()) + ' KST';
   }
 
-  /* ---------- node strip ---------- */
+  /* ---------- nodes ---------- */
 
   function meter(label, pct) {
     return h('div', { class: 'meter' + (pct == null ? ' na' : '') },
@@ -270,30 +395,43 @@
     return h('span', { class: 'num' }, fix(v, i === 0 ? 0 : 1), h('small', { text: u[i] }));
   }
 
+  // One line of node status: the most important fact only (state, then
+  // missing data, then clock warning), never several at once.
+  function nodeNote(n) {
+    if (n.state !== 'healthy' && n.cpu_pct == null && n.mem_pct == null && n.disk_pct == null) return '측정값 없음';
+    if (n.clock_warning) return '시계 경고';
+    return n.last_heartbeat_at ? 'HB ' + ago(n.last_heartbeat_at) : 'HB 없음';
+  }
+  // One status line under the name: a bad state first (with its word), and
+  // for a healthy node only the heartbeat age, the bar already says ok.
+  function nodeLine(n) {
+    if (n.state !== 'healthy') return h('span', { class: 'node-st', title: nodeNote(n) }, badge(n.state));
+    return h('span', { class: 'node-st num', title: '정상 (healthy)', text: nodeNote(n) });
+  }
+
   function renderNodes() {
     var el = $('nodes');
     clear(el);
+    el.append(h('div', { class: 'panel-h' },
+      h('h2', { text: '노드' }), h('span', { class: 'meta', text: '누르면 자원 차트가 바뀝니다' })));
+    if (!S.loaded && !S.nodes.length) { el.append(emptyState()); return; }
+    var list = h('div', { class: 'node-list' });
     S.nodes.forEach(function (n) {
       var x = st(n.state);
-      var card = h('button', {
+      list.append(h('button', {
         type: 'button', class: 'node ' + x.c + (S.selNode === n.name ? ' sel' : ''),
         'aria-pressed': S.selNode === n.name ? 'true' : 'false',
-        title: n.cause ? causeText(n.cause) : null,
+        title: n.cause ? causeText(n.cause) + ' (' + n.cause + ')' : null,
         onclick: function () { S.selNode = n.name; S.pickedNode = true; renderNodes(); loadCharts(); }
       },
         h('div', { class: 'node-id' },
-          h('div', { class: 'node-name' }, h('span', { class: 'ellip', text: n.name })),
-          h('div', { class: 'node-sub' }, badge(n.state),
-            h('span', { class: 'num', text: n.last_heartbeat_at ? 'HB ' + ago(n.last_heartbeat_at) : 'HB 없음' }),
-            n.state !== 'healthy' && n.cpu_pct == null && n.mem_pct == null && n.disk_pct == null
-              ? h('span', { class: 'nodata-note', text: '측정값 없음' }) : null,
-            n.clock_warning ? h('span', { class: 'clockwarn', text: '시계 경고' }) : null),
-          h('div', { class: 'node-net', title: '네트워크 I/O (수신 / 송신)' },
-            h('span', { class: 'dir', text: '↓' }), rate(n.net_rx_bytes_per_s),
-            h('span', { class: 'dir', text: '↑' }), rate(n.net_tx_bytes_per_s))),
-        meter('CPU', n.cpu_pct), meter('메모리', n.mem_pct), meter('디스크', n.disk_pct));
-      el.append(card);
+          h('span', { class: 'node-name ellip', text: n.name }), nodeLine(n)),
+        meter('CPU', n.cpu_pct), meter('메모리', n.mem_pct), meter('디스크', n.disk_pct),
+        h('div', { class: 'node-net', title: '네트워크 I/O (수신 / 송신)' },
+          h('span', null, icon('down'), rate(n.net_rx_bytes_per_s)),
+          h('span', null, icon('up'), rate(n.net_tx_bytes_per_s)))));
     });
+    el.append(list);
   }
 
   /* ---------- service cards ---------- */
@@ -301,39 +439,45 @@
   function renderServices() {
     var el = $('services');
     clear(el);
-    var counts = { up: 0, warn: 0, down: 0 };
-    S.services.forEach(function (s) { if (counts[s.state] != null) counts[s.state]++; });
+    var bad = S.services.filter(function (s) { return s.state !== 'up'; }).length;
     el.append(h('div', { class: 'panel-h' },
-      h('h2', { text: '서비스' }), h('span', { class: 'meta', text: S.services.length + '개 · 카드를 누르면 응답 시간 차트가 바뀝니다' })));
+      h('h2', { text: '서비스' }),
+      h('span', { class: 'meta', text: S.services.length + '개' + (bad ? ' · 이상 ' + bad + '개를 앞에 둡니다' : '') + ' · 누르면 응답 시간 차트가 바뀝니다' })));
+    if (!S.loaded && !S.services.length) { el.append(emptyState()); return; }
 
+    // Worst first, then by name: a problem is always top-left.
+    var list = S.services.slice().sort(function (a, b) {
+      return (rankOf(b.state) - rankOf(a.state)) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    });
     var grid = h('div', { class: 'svc-grid' });
-    var rows = Math.max(1, Math.ceil(S.services.length / 4));
-    grid.style.gridTemplateRows = 'repeat(' + rows + ', minmax(0, 1fr))';
-    S.services.forEach(function (s) {
+    list.forEach(function (s) {
       var x = st(s.state);
-      var bad = s.state !== 'up';
-      var card = h('button', {
+      var isBad = s.state !== 'up';
+      var tip = [s.name + ' · ' + x.t + ' (' + s.state + ')',
+        '응답 p95 ' + (s.response_ms == null ? '–' : fix(s.response_ms, 1) + ' ms'),
+        '오류율 1분 ' + (s.error_rate_1m_pct == null ? '–' : fix(s.error_rate_1m_pct, 1) + ' %'),
+        'CPU ' + (s.cpu_pct == null ? (s.no_limit ? 'limit 없음' : '–') : fix(s.cpu_pct, 0) + ' %') +
+        ' · MEM ' + (s.mem_pct == null ? (s.no_limit ? 'limit 없음' : '–') : fix(s.mem_pct, 0) + ' %')];
+      if (s.cause) tip.push('원인: ' + causeText(s.cause) + ' (' + s.cause + ')');
+      if (s.since) tip.push('상태 시작 ' + tFull(ms(s.since)));
+      var res = h('span', { class: 'row-what' },
+        'CPU ', val(s.cpu_pct, '%', 0), '  MEM ', val(s.mem_pct, '%', 0));
+      if (s.no_limit && s.cpu_pct == null) res = h('span', { class: 'row-what', text: 'limit 없음' });
+      grid.append(h('button', {
         type: 'button', class: 'svc ' + x.c + (S.selSvc === s.name ? ' sel' : ''),
-        'aria-pressed': S.selSvc === s.name ? 'true' : 'false',
+        'aria-pressed': S.selSvc === s.name ? 'true' : 'false', title: tip.join('\n'),
         onclick: function () { S.selSvc = s.name; S.pickedSvc = true; renderServices(); loadCharts(); }
       },
-        h('div', { class: 'svc-name ellip', title: s.name, text: s.name }),
-        h('div', { class: 'svc-state' }, badge(s.state),
-          s.cause ? h('span', { class: 'svc-cause ellip', title: causeText(s.cause), text: causeText(s.cause) }) : null),
-        h('div', { class: 'svc-kv' },
-          h('div', null, h('span', { text: '응답' }), h('span', { class: 'v' + (bad && s.response_ms == null ? ' bad' : '') }, val(s.response_ms, 'ms', 0))),
-          h('div', null, h('span', { text: '오류 1m' }), h('span', { class: 'v' + (s.error_rate_1m_pct > 0 && bad ? ' bad' : '') }, val(s.error_rate_1m_pct, '%', 1)))),
-        h('div', { class: 'svc-bars' },
-          meterSmall('CPU', s.cpu_pct, s.no_limit), meterSmall('MEM', s.mem_pct, s.no_limit)));
-      grid.append(card);
+        h('div', { class: 'svc-name ellip', text: s.name }),
+        h('div', { class: 'row-meta' },
+          h('span', { class: 'row-what' },
+            h('span', { class: 'k', text: '응답 ' }), val(s.response_ms, 'ms', s.response_ms != null && s.response_ms < 10 ? 1 : 0),
+            h('span', { class: 'k', text: ' · 오류 ' }), val(s.error_rate_1m_pct, '%', 1))),
+        h('div', { class: 'row-meta sub' },
+          isBad && s.cause ? h('span', { class: 'row-what cause ellip', text: causeText(s.cause) }) : res,
+          h('span', { class: 'row-when' }, badge(s.state)))));
     });
     el.append(grid);
-  }
-
-  function meterSmall(label, pct, noLimit) {
-    var m = meter(label, pct);
-    if (noLimit && pct == null) m.querySelector('.val').textContent = 'limit 없음';
-    return m;
   }
 
   /* ---------- incidents ---------- */
@@ -341,9 +485,13 @@
   function whyText(inc) {
     var e = inc.evidence || {};
     var bits = [];
-    if (e.actual) bits.push(e.actual);
-    if (e.threshold) bits.push('기준 ' + e.threshold);
+    if (e.actual) bits.push(localize(e.actual));
+    if (e.threshold) bits.push('기준 ' + localize(e.threshold));
     return bits.join(' · ');
+  }
+  function whyRaw(inc) {
+    var e = inc.evidence || {};
+    return [e.rule, e.actual, e.threshold ? 'threshold ' + e.threshold : null].filter(Boolean).join(' · ');
   }
 
   function incRow(inc, child, onOpen) {
@@ -354,22 +502,26 @@
     var when = tHMS(openedMs);
     var last = isNaN(endMs) ? '–' : dur(endMs - openedMs);
     var recovered = inc.open ? '' : (inc.recovered_at ? tHMS(ms(inc.recovered_at)) : (inc.closed_at ? tHMS(ms(inc.closed_at)) : '–'));
+    // A closed incident reads as recovered, not with the severity it had:
+    // a red word next to "열린 장애 없음" would contradict it.
+    var stateCell = inc.open ? badge(inc.severity)
+      : h('span', { class: 'state rec', title: '종료됨 · 당시 심각도 ' + x.t + ' (' + inc.severity + ')' }, icon('ok'), h('span', { text: '복구됨' }));
     var row = h('button', {
       type: 'button', 'data-id': inc.id,
-      class: 'inc-row ' + (child ? 'child ' : '') + (inc.open ? '' : 'closed ') + (isFresh ? 'fresh' : ''),
-      title: whyText(inc),
+      class: 'inc-row ' + (inc.open ? x.c : 'rec') + (child ? ' child' : '') + (inc.open ? '' : ' closed') + (isFresh ? ' fresh' : ''),
+      title: [whyText(inc), whyRaw(inc)].filter(Boolean).join('\n'),
       onclick: function () { onOpen(inc); }
     },
-      h('span', null, badge(inc.severity)),
-      h('span', { class: 'tgt ellip' }, inc.target, h('small', { text: kindText(inc.kind) }),
+      h('span', { class: 'c-state' }, stateCell),
+      h('span', { class: 'tgt ellip', title: inc.target + ' · ' + kindText(inc.kind) }, inc.target, h('small', { text: kindText(inc.kind) }),
         inc.pending ? h('small', { class: 'pending', title: '아직 DB에 기록하지 못했습니다', text: '저장 대기' }) : null),
-      h('span', { class: 'ellip', text: causeText(inc.class) }),
+      h('span', { class: 'ellip', title: inc.class ? causeText(inc.class) + ' (' + inc.class + ')' : null, text: causeText(inc.class) }),
       h('span', { class: 'when num', text: when }),
       h('span', { class: 'dur num', text: last }),
       h('span', { class: 'rec num', text: inc.open ? '진행 중' : recovered }),
-      h('span', { class: 'why ellip', text: whyText(inc) }),
-      h('span', { class: 'go', 'aria-hidden': 'true', text: '›' }));
-    row.setAttribute('aria-label', x.t + ' ' + inc.target + ' ' + kindText(inc.kind));
+      h('span', { class: 'why ellip', title: whyText(inc), text: whyText(inc) }),
+      h('span', { class: 'go' }, icon('chevron')));
+    row.setAttribute('aria-label', (inc.open ? x.t : '복구됨') + ' ' + inc.target + ' ' + kindText(inc.kind));
     return row;
   }
 
@@ -402,21 +554,22 @@
     var closed = S.incidents.length - open;
     el.append(h('div', { class: 'panel-h' },
       h('h2', { text: '장애' }),
-      h('span', { class: 'meta', text: '열림 ' + open + ' · 최근 종료 ' + closed + ' · 행을 누르면 판정 근거를 펼칩니다' })));
+      h('span', { class: 'meta', text: '진행 중 ' + open + ' · 최근 1시간 복구 ' + closed + ' · 행을 누르면 판정 근거를 봅니다' })));
 
     var body = h('div', { class: 'inc-body' });
     if (!S.incidents.length) {
-      body.append(h('div', { class: 'inc-empty' },
-        h('div', { class: 'ok', text: '✓ 열린 장애 없음' }),
-        h('div', { text: '최근 1시간 동안 기록된 장애가 없습니다' })));
+      body.append(S.loaded ? h('div', { class: 'inc-empty' },
+        h('div', { class: 'state up' }, icon('ok'), h('span', { text: '열린 장애 없음' })),
+        h('div', { class: 'muted', text: '최근 1시간 동안 기록된 장애가 없습니다' })) : emptyState());
       el.append(body);
       return;
     }
     body.append(h('div', { class: 'inc-head' },
-      h('span', { text: '심각도' }), h('span', { text: '대상' }), h('span', { text: '원인 분류' }),
+      h('span', { text: '상태' }), h('span', { text: '대상' }), h('span', { text: '원인 분류' }),
       h('span', { text: '시작' }), h('span', { text: '지속' }), h('span', { text: '복구' }), h('span', { text: '판정 근거' }), h('span')));
     // Closed incidents alone would read as if something were still wrong.
-    if (!open) body.append(h('div', { class: 'inc-ok', text: '✓ 열린 장애 없음' }));
+    if (!open) body.append(h('div', { class: 'inc-ok' }, h('span', { class: 'state up' }, icon('ok'), h('span', { text: '열린 장애 없음' })),
+      h('span', { class: 'muted', text: '아래는 최근 1시간 안에 복구된 장애입니다' })));
     var grouped = groupIncidents(S.incidents);
     var rows = [], sep = null, sepRow = -1;
     grouped.forEach(function (r) {
@@ -440,7 +593,7 @@
     var limit = body.getBoundingClientRect().bottom - 1;
     var hidden = 0;
     if (bottoms.length && bottoms[bottoms.length - 1] > limit) {
-      var room = limit - 26; // the "more" strip takes the last line
+      var room = limit - 36; // the "more" strip takes the last line
       bottoms.forEach(function (b, i) {
         if (b > room) { rows[i].hidden = true; hidden++; }
       });
@@ -448,7 +601,7 @@
     if (sep && rows[sepRow].hidden) sep.hidden = true;
     if (hidden) {
       body.append(h('div', { class: 'inc-more' },
-        h('button', { type: 'button', onclick: openAllIncidents, text: '외 ' + hidden + '건 더 보기 ›' })));
+        h('button', { type: 'button', onclick: openAllIncidents }, '외 ' + hidden + '건 더 보기', icon('chevron'))));
     }
   }
 
@@ -527,8 +680,8 @@
     ])));
 
     var ev = [
-      ['규칙', e.rule], ['기준', e.threshold], ['실제 값', e.actual],
-      ['근거 시각', e.result_at ? tFull(ms(e.result_at)) : null], ['비고', e.note]
+      ['규칙', e.rule ? ltext(e.rule) : null], ['기준', e.threshold ? ltext(e.threshold) : null], ['실제 값', e.actual ? ltext(e.actual) : null],
+      ['근거 시각', e.result_at ? tFull(ms(e.result_at)) : null], ['비고', e.note ? ltext(e.note) : null]
     ];
     body.append(sec('판정 근거', kv(ev)));
 
@@ -536,9 +689,15 @@
       var tb = h('table', { class: 'tbl' }, h('thead', null, h('tr', null,
         h('th', { text: '지점(Agent)' }), h('th', { text: '결과' }), h('th', { text: '연속' }), h('th', { text: '값' }), h('th', { text: '시각' }))));
       var tbody = h('tbody');
-      e.points.forEach(function (p) {
+      var seenPt = {};
+      e.points.filter(function (p) {
+        var k = [p.agent, p.outcome, p.streak, p.value_ms, p.at].join('|');
+        if (seenPt[k]) return false;
+        seenPt[k] = true;
+        return true;
+      }).forEach(function (p) {
         tbody.append(h('tr', null,
-          h('td', { text: p.agent }), h('td', { text: outcomeText(p.outcome) }),
+          h('td', { text: p.agent }), h('td', { title: p.outcome || null, text: outcomeText(p.outcome) }),
           h('td', { class: 'num', text: String(p.streak) }),
           h('td', { class: 'num', text: p.value_ms ? fix(p.value_ms, 0) + ' ms' : '–' }),
           h('td', { class: 'num', text: p.at ? tHMS(ms(p.at)) : '–' })));
@@ -569,22 +728,30 @@
 
   function openAllIncidents() {
     var list = h('div', { class: 'dlist' });
+    if (!S.incidents.length) list.append(h('p', { class: 'muted', text: '최근 1시간 동안 기록된 장애가 없습니다.' }));
     groupIncidents(S.incidents).forEach(function (r) {
       var row = incRow(r.inc, r.child, openIncident);
       row.classList.add('plain');
       list.append(row);
     });
-    showDrawer('장애 전체 ' + S.incidents.length + '건', list);
+    showDrawer('장애 기록 · 최근 1시간 ' + S.incidents.length + '건', list);
   }
 
   /* ---------- charts (ADR-009 D2: drawn directly in SVG) ---------- */
 
+  // Series are told apart by line style (solid, dashed, dotted), not by
+  // colour: colour on this page means state, and a threshold crossing is the
+  // only thing drawn in a status colour.
   var SERIES_META = {
-    cpu: { label: 'CPU', cls: 's-cpu', color: 'var(--s-cpu)' },
-    memory: { label: '메모리', cls: 's-memory', color: 'var(--s-mem)' },
-    disk: { label: '디스크', cls: 's-disk', color: 'var(--s-disk)' },
-    response_ms: { label: '응답 시간 p95', cls: 's-response_ms', color: 'var(--s-rt)' }
+    cpu: { label: 'CPU', cls: 's-cpu' },
+    memory: { label: '메모리', cls: 's-memory' },
+    disk: { label: '디스크', cls: 's-disk' },
+    response_ms: { label: '응답 시간 p95', cls: 's-response_ms' }
   };
+  function swatch(cls) {
+    return sv('svg', { class: 'swatch', viewBox: '0 0 20 8', 'aria-hidden': 'true' },
+      sv('line', { class: 's-line ' + cls, x1: 1, x2: 19, y1: 4, y2: 4 }));
+  }
 
   function niceCeil(v) {
     if (!(v > 0)) return 1;
@@ -621,13 +788,12 @@
     var silentFor = 0;
     legendKeys.forEach(function (k) {
       var m = SERIES_META[k];
-      var sw = h('i');
-      sw.style.background = m.color;
+      var sw = swatch(m.cls);
       var found = resp && resp.series ? resp.series.filter(function (x) { return x.name === k && x.points && x.points.length; })[0] : null;
       var item = h('span', null, sw, m.label);
       if (found) {
         var lastPt = found.points[found.points.length - 1];
-        item.append(' ', h('b', { class: 'num' }, fix(lastPt[1], found.unit === '%' ? 1 : 0), h('small', { text: found.unit })));
+        item.title = '마지막 값 ' + fix(lastPt[1], found.unit === '%' ? 1 : 0) + ' ' + found.unit;
         silentFor = Math.max(silentFor, genMs - lastPt[0]);
       }
       legend.append(item);
@@ -636,7 +802,7 @@
     // value must not read as the current one.
     if (silentFor > STALE_MS) legend.append(h('span', { class: 'stale-note', text: '수집 중단 ' + dur(silentFor) }));
     el.append(h('div', { class: 'panel-h' },
-      h('h2', { text: title }), h('span', { class: 'meta', text: targetLabel }),
+      h('h2', { text: title }), h('span', { class: 'meta', title: targetLabel, text: targetLabel }),
       resp && resp.clock_warning ? h('span', { class: 'meta clockwarn', text: '시계 경고: x축이 어긋날 수 있음' }) : null,
       h('span', { class: 'sp' }), legend));
     var b = h('div', { class: 'panel-b' });
@@ -664,7 +830,11 @@
       c.resp.series.forEach(function (s) { if (c.keys.indexOf(s.name) >= 0 && s.points && s.points.length) series.push(s); });
     }
     if (!series.length) {
-      host.append(h('div', { class: 'nodata', text: c.err ? '데이터를 불러오지 못했습니다' : '표시할 데이터가 없습니다' }));
+      var waiting = !c.resp && !c.err && Date.now() - S.startedAt <= LOAD_LIMIT_MS;
+      host.append(h('div', {
+        class: 'nodata',
+        title: c.err ? 'Hub가 /api/v1/metrics에 답하지 않았습니다 (' + c.err.message + ')' : waiting ? null : '선택한 대상의 최근 15분 시계열이 비어 있습니다'
+      }, waiting ? '수신 중…' : c.err ? '데이터 없음(Hub 응답 없음)' : '데이터 없음(최근 15분 수집값 없음)'));
       c.geo = null;
       return;
     }
@@ -677,7 +847,7 @@
       (s.thresholds || []).forEach(function (t) { if (t.value > maxV) maxV = t.value; });
     });
     var y1 = isPct ? 100 : niceCeil(maxV * 1.12);
-    var m = { l: 42, r: 12, t: 10, b: 22 };
+    var m = { l: 46, r: 14, t: 14, b: 26 };
     var iw = W - m.l - m.r, ih = H - m.t - m.b;
     var X = function (t) { return m.l + (t - x0) / (x1 - x0) * iw; };
     var Y = function (v) { return m.t + ih - Math.max(0, Math.min(v, y1)) / y1 * ih; };
@@ -688,7 +858,7 @@
       var yy = m.t + ih - ih * i / 4;
       svg.append(sv('line', { class: 'grid-line', x1: m.l, x2: W - m.r, y1: yy, y2: yy }));
       var lab = y1 * i / 4;
-      svg.append(sv('text', { class: 'axis-label', x: m.l - 6, y: yy + 3.5, 'text-anchor': 'end' },
+      svg.append(sv('text', { class: 'axis-label', x: m.l - 8, y: yy + 4, 'text-anchor': 'end' },
         (isPct ? Math.round(lab) : (lab >= 100 ? Math.round(lab) : +lab.toFixed(1))) + ''));
     }
     for (i = 0; i <= 5; i++) {
@@ -723,7 +893,7 @@
         staleDrawn[key] = true;
         var xa = X(Math.max(sp[0], x0)), xb = X(sp[1]);
         svg.append(sv('rect', { class: 'stale', x: xa, y: m.t, width: Math.max(0, xb - xa), height: ih }));
-        if (xb - xa > 70) svg.append(sv('text', { class: 'stale-label', x: (xa + xb) / 2, y: m.t + 14, 'text-anchor': 'middle' }, '수집 중단'));
+        if (xb - xa > 70) svg.append(sv('text', { class: 'stale-label', x: (xa + xb) / 2, y: m.t + 16, 'text-anchor': 'middle' }, '수집 중단'));
       });
     });
     series.forEach(function (s, idx) {
@@ -778,18 +948,17 @@
       var p = nearest(s.points, t);
       // A point far from the cursor means the series has a gap there.
       if (!p || Math.abs(p[0] - t) > 20000) return;
-      var meta = SERIES_META[s.name] || { cls: 's-cpu', label: s.name, color: 'var(--s-cpu)' };
+      var meta = SERIES_META[s.name] || { cls: 's-cpu', label: s.name };
       px = geo.X(p[0]);
       g.append(sv('circle', { class: 'hover-dot ' + meta.cls, cx: px, cy: geo.Y(p[1]), r: 3.5 }));
-      rows.push({ label: meta.label, v: p[1], unit: s.unit, color: meta.color, t: p[0] });
+      rows.push({ label: meta.label, v: p[1], unit: s.unit, cls: meta.cls, t: p[0] });
     });
     if (!rows.length) { tip.hidden = true; return; }
     g.insertBefore(sv('line', { class: 'hover-line', x1: px, x2: px, y1: geo.m.t, y2: geo.m.t + geo.ih }), g.firstChild);
     clear(tip);
     tip.append(h('div', { class: 't', text: tHMS(rows[0].t) + ' KST' }));
     rows.forEach(function (r) {
-      var sw = h('i');
-      sw.style.background = r.color;
+      var sw = swatch(r.cls);
       tip.append(h('div', { class: 'r' }, h('span', null, sw, r.label),
         h('span', { class: 'num' }, fix(r.v, r.unit === '%' ? 1 : 0), h('small', { text: r.unit }))));
     });
@@ -807,7 +976,6 @@
   // The chart targets follow the operator's last click; until there is one
   // they follow the worst node and the worst service, so a problem is on a
   // chart without anyone looking for it.
-  var RANK = { down: 4, unreachable: 4, suspected: 3, warn: 2, unknown: 1 };
   function worst(list) {
     var best = null, bs = 0;
     list.forEach(function (x) { var r = RANK[x.state] || 0; if (r > bs) { best = x; bs = r; } });
@@ -864,26 +1032,37 @@
       trackFresh();
       S.connected = true; S.lastOk = Date.now();
       pickTargets();
-      renderSummary(); renderBanners(); renderClock(); renderNodes(); renderServices(); renderIncidents();
+      S.loaded = true; S.lastErr = '';
+      renderKpis(); renderObserver(); renderBanners(); renderClock(); renderNodes(); renderServices(); renderIncidents();
       if (S.tab === 'topology') renderTopology();
-      S.loaded = true;
       return loadCharts();
     });
   }
 
   function poll() {
     var started = Date.now();
-    loadAll().catch(function () {
+    loadAll().catch(function (err) {
       if (S.connected) { S.connected = false; }
+      S.lastErr = err && err.message ? err.message : String(err);
       // Keep the last screen; only the banner and the clock change.
-      renderBanners(); renderClock(); renderSummary();
+      renderBanners(); renderClock(); renderObserver();
+      if (!S.loaded) renderPlaceholders();
     }).then(function () {
       setTimeout(poll, Math.max(500, POLL_MS - (Date.now() - started)));
     });
   }
 
+  // Panels before the first answer: "수신 중…", then the reason after 10 s.
+  function renderPlaceholders() {
+    renderKpis(); renderNodes(); renderServices(); renderIncidents();
+    ['chart-res', 'chart-rt'].forEach(function (id) {
+      renderChartPanel(id, id === 'chart-res' ? '노드 자원' : '응답 시간', '최근 15분', id === 'chart-res' ? ['cpu', 'memory', 'disk'] : ['response_ms'], null, S.lastErr ? new Error(S.lastErr) : null);
+    });
+  }
+
   function tickSecond() {
     renderClock();
+    if (!S.loaded && Math.abs(Date.now() - S.startedAt - LOAD_LIMIT_MS) < 1000) { renderPlaceholders(); renderObserver(); }
     if (!S.connected) renderBanners();
     if (freshExpiring() && S.loaded && S.tab === 'overview') renderIncidents();
   }
@@ -907,10 +1086,26 @@
                        Agent to the target: not the RTT of the real requests */
 
   var TOPO_STALE_MS = 5 * 60 * 1000;   // ADR-009 D6: faded after 5 minutes unseen
-  var NODE_W = 172, NODE_H = 34, COL_W = 292, ROW_H = 60, PAD_X = 24, PAD_Y = 30;
+  // Spacing: leaves 64 apart (30 clear between boxes), columns at least 92
+  // clear so the short RTT labels sit between boxes instead of on them.
+  var NODE_W = 172, NODE_H = 34, COL_W = 340, MIN_GAP = 92, ROW_H = 64, PAD_X = 10, PAD_Y = 36, MIN_SCALE = 0.92;
   var EDGE_STATE = {
     active: '활성', idle: '유휴 (10분 이상 활동 없음)', gone: '사라짐 (연결 항목이 없음)'
   };
+
+  // The width a label needs, measured with the page's own font: the labels sit
+  // in the gap between two columns of services, so an estimate by character
+  // count would either clip them or waste the gap.
+  var measureCtx = null;
+  function textWidth(str, px) {
+    try {
+      if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
+      measureCtx.font = px + 'px ' + (getComputedStyle(document.body).fontFamily || 'sans-serif');
+      return measureCtx.measureText(str).width;
+    } catch (err) {
+      return str.length * 7.3;
+    }
+  }
 
   function topoSvc(name) {
     for (var i = 0; i < S.services.length; i++) if (S.services[i].name === name) return S.services[i];
@@ -943,8 +1138,8 @@
     return { color: color, dotted: dotted, kind: kind };
   }
   function edgeWidth(e) {
-    if (e.active_conns >= 3 || e.new_conns_1m >= 5) return 4;
-    return e.active_conns >= 1 ? 2.5 : 1.5;
+    if (e.active_conns >= 3 || e.new_conns_1m >= 5) return 3;
+    return e.active_conns >= 1 ? 2 : 1.25;
   }
   function edgeFaded(e) {
     if (e.state === 'idle' || e.state === 'gone') return true;
@@ -952,10 +1147,27 @@
     return !isNaN(t) && Date.now() - t > TOPO_STALE_MS;
   }
 
+  // An Edge of the observer itself, or of the cluster's own system traffic
+  // (kube-system callers, the Kubernetes API Service), is hidden until its
+  // toggle is on (ADR-011 D6, TASK-016 Q5).
+  function edgeShown(e) {
+    return (S.topShowObs || !e.observer) && (S.topShowSys || !e.system);
+  }
   function visibleEdges() {
     var t = S.topo;
     if (!t) return [];
-    return (t.edges || []).filter(function (e) { return S.topShowObs || !e.observer; });
+    return (t.edges || []).filter(edgeShown);
+  }
+
+  // The words that say an Edge is not normal, so its state does not rest on
+  // colour alone: 실패/의심 for what was observed or suspected on the line, DOWN
+  // or WARN for the state of the service it goes to.
+  function edgeTag(sty) {
+    if (sty.kind === 'fail') return '실패';
+    if (sty.kind === 'susp') return '의심';
+    if (sty.color === 'down') return 'DOWN';
+    if (sty.color === 'warn') return 'WARN';
+    return '';
   }
 
   // layout places every node. A layer is the longest path from the entry
@@ -963,7 +1175,7 @@
   // service that calls it; an Edge that would close a cycle is left out of the
   // count. Callers with no caller of their own join the frontend's layer, and
   // nodes no Edge touches go last. Inside a layer, by name.
-  function layout(nodes, edges) {
+  function layout(nodes, edges, availW) {
     var names = nodes.map(function (n) { return n.name; });
     var has = {};
     names.forEach(function (n) { has[n] = true; });
@@ -1010,21 +1222,64 @@
     names.forEach(function (n) { if (dist[n] == null) { dist[n] = maxLayer + 1; lonely = true; } });
     var cols = (lonely ? maxLayer + 1 : maxLayer) + 1;
 
+    // Mind-map layout. Every service gets one parent: a caller exactly one
+    // layer to its left (there is always one, the layer is the longest
+    // path), the one with the fewest children so far. Those parent links
+    // form a tree drawn as branches; the services stack leaf by leaf and a
+    // parent sits in the middle of its children. Every other observed call
+    // is still drawn, as a faint secondary line (ADR-009 D6 keeps all Edges).
+    var preds = {};
+    usable.forEach(function (e, i) { if (!back[i]) (preds[e.to] = preds[e.to] || []).push(e.from); });
+    var parent = {}, kids = {}, nkids = {};
+    names.slice().sort(function (a, b) { return (dist[a] - dist[b]) || (a < b ? -1 : a > b ? 1 : 0); }).forEach(function (n) {
+      var cands = (preds[n] || []).filter(function (m) { return dist[m] === dist[n] - 1; });
+      if (!cands.length) return;
+      cands.sort(function (a, b) { return ((nkids[a] || 0) - (nkids[b] || 0)) || (a < b ? -1 : a > b ? 1 : 0); });
+      parent[n] = cands[0];
+      nkids[cands[0]] = (nkids[cands[0]] || 0) + 1;
+      (kids[cands[0]] = kids[cands[0]] || []).push(n);
+    });
+    Object.keys(kids).forEach(function (k) { kids[k].sort(); });
+    var isolated = {};
+    names.forEach(function (n) { if (lonely && dist[n] === cols - 1 && !preds[n] && !out[n]) isolated[n] = true; });
+    var treeRoots = names.filter(function (n) { return !parent[n] && !isolated[n]; }).sort(function (a, b) {
+      var ra = a === 'external' ? 0 : a === 'frontend' ? 1 : 2, rb = b === 'external' ? 0 : b === 'frontend' ? 1 : 2;
+      return (ra - rb) || (a < b ? -1 : a > b ? 1 : 0);
+    });
+    var row = {}, next = 0;
+    function place(n) {
+      var ks = kids[n] || [];
+      if (!ks.length) { row[n] = next++; return; }
+      ks.forEach(place);
+      row[n] = (row[ks[0]] + row[ks[ks.length - 1]]) / 2;
+    }
+    treeRoots.forEach(place);
+    var iso = Object.keys(isolated).sort();
+    iso.forEach(function (n, i) { row[n] = i; });
+    var rows = Math.max(1, next, iso.length);
     var byLayer = [];
     for (var c = 0; c < cols; c++) byLayer.push([]);
-    names.slice().sort().forEach(function (n) { byLayer[dist[n]].push(n); });
-    var rows = 1;
-    byLayer.forEach(function (l) { if (l.length > rows) rows = l.length; });
-    var W = PAD_X * 2 + (cols - 1) * COL_W + NODE_W;
+    names.forEach(function (n) { byLayer[dist[n]].push(n); });
+
+    // Columns close up to fit the panel at the smallest readable scale, but
+    // keep at least MIN_GAP between boxes for the Edge labels.
+    var colW = COL_W;
+    if (availW && cols > 1) {
+      var fit = (availW / MIN_SCALE - PAD_X * 2 - NODE_W) / (cols - 1);
+      colW = Math.max(NODE_W + MIN_GAP, Math.min(COL_W, fit));
+    }
+    var W = PAD_X * 2 + (cols - 1) * colW + NODE_W;
     var H = PAD_Y * 2 + (rows - 1) * ROW_H + NODE_H;
-    var pos = {};
+    var pos = {}, layerCy = [];
     byLayer.forEach(function (l, li) {
-      var top = PAD_Y + ((rows - l.length) * ROW_H) / 2;
-      l.forEach(function (n, ri) {
-        pos[n] = { x: PAD_X + li * COL_W, y: top + ri * ROW_H, layer: li };
+      layerCy[li] = [];
+      l.forEach(function (n) {
+        pos[n] = { x: PAD_X + li * colW, y: PAD_Y + row[n] * ROW_H, layer: li };
+        layerCy[li].push(pos[n].y + NODE_H / 2);
       });
+      layerCy[li].sort(function (a, b) { return a - b; });
     });
-    return { pos: pos, W: Math.max(W, 520), H: Math.max(H, 220), cols: cols, lonely: lonely };
+    return { pos: pos, W: Math.max(W, 520), H: Math.max(H, 220), cols: cols, lonely: lonely, colW: colW, layerCy: layerCy, parent: parent };
   }
 
   // path draws a curve from the right of the caller to the left of the target;
@@ -1036,8 +1291,35 @@
     var u = 1 - t;
     return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
   }
-  function edgePath(a, b) {
+  // Smooth left-to-right branch with horizontal tangents at both ends.
+  function hcurve(x1, y1, x2, y2) {
+    var dx = (x2 - x1) / 2;
+    return { d: 'C' + (x1 + dx) + ' ' + y1 + ' ' + (x2 - dx) + ' ' + y2 + ' ' + x2 + ' ' + y2, c: [x1, y1, x1 + dx, y1, x2 - dx, y2, x2, y2] };
+  }
+  function edgePath(a, b, L) {
     var x1 = a.x + NODE_W, y1 = a.y + NODE_H / 2, c1x, c1y, c2x, c2y, x2, y2;
+    // An Edge that skips a layer does not cross the boxes in between: it
+    // passes each skipped column through the free lane nearest its course.
+    if (L && b.layer > a.layer + 1) {
+      x2 = b.x; y2 = b.y + NODE_H / 2;
+      var d = 'M' + x1 + ' ' + y1, cx = x1, cy = y1, last = null;
+      for (var li = a.layer + 1; li < b.layer; li++) {
+        var t = (li - a.layer) / (b.layer - a.layer);
+        var want = y1 + (y2 - y1) * t, ys = L.layerCy[li] || [], lane = want;
+        if (ys.length) {
+          var lanes = [ys[0] - ROW_H / 2];
+          ys.forEach(function (y) { lanes.push(y + ROW_H / 2); });
+          lane = lanes.reduce(function (best, y) { return Math.abs(y - want) < Math.abs(best - want) ? y : best; }, lanes[0]);
+        }
+        var lx = PAD_X + li * L.colW, rx = lx + NODE_W;
+        d += hcurve(cx, cy, lx, lane).d + 'L' + rx + ' ' + lane;
+        cx = rx; cy = lane;
+      }
+      last = hcurve(cx, cy, x2, y2);
+      d += last.d;
+      var q = last.c;
+      return { d: d, mx: bez(q[0], q[2], q[4], q[6], 0.5), my: bez(q[1], q[3], q[5], q[7], 0.5) };
+    }
     if (b.layer > a.layer) {
       x2 = b.x; y2 = b.y + NODE_H / 2;
       var dx = (x2 - x1) / 2;
@@ -1068,7 +1350,7 @@
     }
     if (t.collectors_stopped && t.collectors_stopped.length) {
       band.append(h('div', { class: 'banner', role: 'alert' },
-        h('i', { class: 'ic', 'aria-hidden': 'true', text: 'ⓘ' }),
+        icon('info'),
         h('strong', { text: '수집 중단 ' + t.collectors_stopped.join(', ') }),
         h('span', { class: 'sub', text: ' · 이 노드의 conntrack 수집기가 30초 넘게 보고하지 않습니다. 이 노드에서 나가는 Edge는 갱신되지 않으며, "유휴(트래픽 없음)"와 다릅니다.' })));
     }
@@ -1076,9 +1358,14 @@
     var inUse = {};
     edges.forEach(function (e) { inUse[e.from] = true; inUse[e.to] = true; });
     // With the observer's Edges hidden, a node only they reach is not drawn.
-    var nodes = (t.nodes || []).filter(function (n) { return S.topShowObs || inUse[n.name] || n.meta_only; });
+    var nodes = (t.nodes || []).filter(function (n) { return inUse[n.name] || n.meta_only; });
+    var hiddenObs = 0, hiddenSys = 0;
+    (t.edges || []).forEach(function (e) {
+      if (edgeShown(e)) return;
+      if (e.system && !S.topShowSys) hiddenSys++; else hiddenObs++;
+    });
     $('topo-meta').textContent = nodes.length + '개 서비스 · Edge ' + edges.length + '개' +
-      (t.edges && t.edges.length !== edges.length ? ' (Observer 발 ' + (t.edges.length - edges.length) + '개 숨김)' : '');
+      (hiddenObs ? ' (Observer ' + hiddenObs + '개 숨김)' : '') + (hiddenSys ? ' (시스템 ' + hiddenSys + '개 숨김)' : '');
 
     if (!nodes.length) {
       host.append(h('div', { class: 'topo-empty' },
@@ -1088,17 +1375,17 @@
       return;
     }
 
-    var L = layout(nodes, edges);
+    var L = layout(nodes, edges, host.clientWidth);
     var q = S.topQuery;
     // Drawn at a readable size: it shrinks to fit the panel but not below
-    // 78%, and then the panel scrolls, rather than shrinking the text to
-    // nothing.
-    var scale = Math.max(0.78, Math.min(1.15, (host.clientWidth || L.W) / L.W));
+    // 92%, so 12 px text never renders under 11 px; past that the panel
+    // scrolls rather than shrinking the text.
+    var scale = Math.max(MIN_SCALE, Math.min(1.15, (host.clientWidth || L.W) / L.W));
     var svg = sv('svg', { viewBox: '0 0 ' + L.W + ' ' + L.H, width: Math.round(L.W * scale), height: Math.round(L.H * scale),
       role: 'img', 'aria-label': '서비스 호출 그래프' });
     var defs = sv('defs');
-    ['up', 'warn', 'down', 'unk'].forEach(function (c) {
-      defs.append(sv('marker', { id: 'arr-' + c, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' },
+    ['up', 'warn', 'down', 'unk', 'idle'].forEach(function (c) {
+      defs.append(sv('marker', { id: 'arr-' + c, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 5, markerHeight: 5, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' },
         sv('path', { d: 'M0 0L10 5L0 10z', class: 'arrow ' + c })));
     });
     svg.append(defs);
@@ -1116,18 +1403,25 @@
     // Edges first, so the nodes sit on top of them.
     var gE = sv('g', { class: 'edges' });
     var labels = sv('g', { class: 'labels' });
-    edges.forEach(function (e) {
+    var edgeItems = [];
+    topoItems = edgeItems;
+    // Secondary calls first (underneath), branches of the tree on top.
+    var isTree = function (e) { return L.parent[e.to] === e.from; };
+    edges.slice().sort(function (x, y) { return (isTree(x) ? 1 : 0) - (isTree(y) ? 1 : 0); }).forEach(function (e) {
       var a = L.pos[e.from], b = L.pos[e.to];
       if (!a || !b) return;
-      var sty = edgeStyle(e), p = edgePath(a, b);
+      var sty = edgeStyle(e), p = edgePath(a, b, L);
       var incident = S.topSel && (e.from === S.topSel || e.to === S.topSel);
       var picked = S.topEdge && S.topEdge.from === e.from && S.topEdge.to === e.to;
-      var cls = 'edge c-' + sty.color + (sty.dotted ? ' dotted' : '') + (sty.kind ? ' ' + sty.kind : '') +
+      var problem = sty.color !== 'up' || sty.dotted || e.probe_timeout;
+      var aux = !isTree(e);
+      var cls = 'edge c-' + sty.color + (aux ? ' aux' : ' branch') + (sty.dotted ? ' dotted' : '') + (sty.kind ? ' ' + sty.kind : '') +
         (edgeFaded(e) ? ' faded' : '') + (S.topSel ? (incident ? ' hl' : ' dim') : '') + (picked ? ' picked' : '') +
         (e.observer ? ' observer' : '');
       // A dotted line at the thinnest width would all but vanish, and a failure is
       // the thing the screen must not lose.
-      var path = sv('path', { class: cls, d: p.d, 'stroke-width': sty.dotted ? Math.max(2.5, edgeWidth(e)) : edgeWidth(e), 'marker-end': 'url(#arr-' + sty.color + ')' });
+      var sw = sty.dotted ? Math.max(2, edgeWidth(e)) : (aux && !problem ? 1 : edgeWidth(e));
+      var path = sv('path', { class: cls, d: p.d, 'stroke-width': sw, 'marker-end': 'url(#arr-' + (edgeFaded(e) ? 'idle' : sty.color) + ')' });
       var hit = sv('path', { class: 'edge-hit', d: p.d });
       var g = sv('g', { class: 'edge-g', tabindex: '0', role: 'button',
         'aria-label': e.from + ' → ' + e.to + ' Edge 상세' }, path, hit);
@@ -1136,15 +1430,35 @@
       g.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); } });
       gE.append(g);
 
-      var txt = null;
-      if (e.rtt_ms != null) txt = 'p95 ' + fix(e.rtt_ms, e.rtt_ms < 10 ? 1 : 0) + 'ms·probe';
-      else if (e.probe_timeout) txt = 'probe 시간 초과';
-      if (txt) {
-        var w = txt.length * 6.5 + 8;
-        labels.append(sv('g', { class: 'elabel' + (e.probe_timeout ? ' bad' : '') + (edgeFaded(e) ? ' faded' : '') + (S.topSel && !incident ? ' dim' : '') },
-          sv('rect', { x: p.mx - w / 2, y: p.my - 9, width: w, height: 17, rx: 3 }),
-          sv('text', { x: p.mx, y: p.my + 4, 'text-anchor': 'middle' }, txt)));
+      // Short label on the line (the legend says what it is); the full
+      // wording is the tooltip. A label is always shown when the Edge has a
+      // problem or is picked; the others appear while the cursor is on the
+      // line or on one of its two services (or with "RTT 모두 표시").
+      var txt = null, full = null;
+      if (e.rtt_ms != null) { txt = 'p95 ' + fix(e.rtt_ms, e.rtt_ms < 10 ? 1 : 0) + 'ms·probe'; full = 'Probe TCP 연결 RTT p95 ' + fix(e.rtt_ms, 1) + ' ms (' + e.from + ' 노드 Agent → ' + e.to + ')'; }
+      else if (e.probe_timeout) { txt = '시간 초과·probe'; full = 'Probe 시간 초과 (' + e.from + ' → ' + e.to + ')'; }
+      // An Edge with a problem always says so in words, with or without a probe value.
+      var tag = edgeFaded(e) ? '' : edgeTag(sty);
+      if (tag) full = (full ? full + ' · ' : '') + '선 상태: ' + tag;
+      var lines = [];
+      if (tag) lines.push(tag);
+      if (txt) lines.push(txt);
+      var item = { e: e, g: g, path: path, key: e.from + '\u0000' + e.to, label: null };
+      if (lines.length) {
+        var tw = 0;
+        lines.forEach(function (l) { tw = Math.max(tw, textWidth(l, 12)); });
+        var always = problem || picked || incident;
+        // A line of its own for the word that says what is wrong keeps the
+        // label as narrow as the value, which has to fit the gap between two
+        // columns of services.
+        item.spec = { w: Math.ceil(tw) + 10, h: lines.length * 16 + 4, lines: lines, tagged: !!tag, full: full, always: always,
+          cls: 'elabel' + (always ? '' : ' opt') + (e.probe_timeout ? ' bad' : '') + (tag === 'DOWN' || tag === '실패' ? ' c-down' : (tag ? ' c-warn' : '')) + (edgeFaded(e) ? ' faded' : '') + (S.topSel && !incident ? ' dim' : '') };
       }
+      g.addEventListener('mouseenter', function () { S.topHover = { edge: item.key }; applyHover(); });
+      g.addEventListener('mouseleave', function () { S.topHover = null; applyHover(); });
+      g.addEventListener('focus', function () { S.topHover = { edge: item.key }; applyHover(); });
+      g.addEventListener('blur', function () { S.topHover = null; applyHover(); });
+      edgeItems.push(item);
     });
     svg.append(gE);
     svg.append(labels);
@@ -1161,21 +1475,88 @@
         (match ? ' match' : '') + (S.topSel === n.name ? ' sel' : '');
       var g = sv('g', { class: cls, transform: 'translate(' + pos.x + ' ' + pos.y + ')', tabindex: '0', role: 'button',
         'aria-label': n.name + (n.state ? ' ' + x.t : '') + (n.meta_only ? ' 관측된 연결 없음' : '') },
-        sv('rect', { width: NODE_W, height: NODE_H, rx: 7 }),
-        sv('text', { class: 'glyph', x: 11, y: NODE_H / 2 + 4 }, isExt ? '⇢' : x.i),
-        sv('text', { class: 'name', x: 24, y: NODE_H / 2 + 4 }, clip(n.name, 22)),
+        sv('rect', { width: NODE_W, height: NODE_H, rx: NODE_H / 2 }),
+        (function () {
+          var ic = icon(isExt ? 'entry' : x.i, 'glyph');
+          ic.setAttribute('x', 8); ic.setAttribute('y', (NODE_H - 14) / 2);
+          ic.setAttribute('width', 14); ic.setAttribute('height', 14);
+          return ic;
+        })(),
+        sv('text', { class: 'name', x: 28, y: NODE_H / 2 + 4 }, clip(n.name, 21)),
         sv('title', null, n.name));
       var pick = function () { S.topSel = S.topSel === n.name ? null : n.name; S.topEdge = null; renderTopology(); };
       g.addEventListener('click', pick);
       g.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); } });
+      g.addEventListener('mouseenter', function () { S.topHover = { node: n.name }; applyHover(); });
+      g.addEventListener('mouseleave', function () { S.topHover = null; applyHover(); });
       gN.append(g);
     });
     svg.append(gN);
     if (L.lonely) {
-      svg.append(sv('text', { class: 'colnote', x: PAD_X + (L.cols - 1) * COL_W, y: 16 }, '관측된 연결 없음'));
+      svg.append(sv('text', { class: 'colnote', x: PAD_X + (L.cols - 1) * L.colW, y: 16 }, '관측된 연결 없음'));
     }
     host.append(svg);
+    host.classList.toggle('all-labels', !!S.topAllLabels);
+    // Labels are placed after the SVG is in the page, so each can be put on
+    // a point of its own line (getPointAtLength), never beside it.
+    placeOnPaths(edgeItems, nodes.map(function (n) { return L.pos[n.name]; }).filter(Boolean)).forEach(function (it) {
+      var lb = it.at;
+      it.label = sv('g', { class: it.spec.cls },
+        sv('title', null, it.spec.full),
+        sv('rect', { x: lb.x - it.spec.w / 2, y: lb.y - it.spec.h / 2, width: it.spec.w, height: it.spec.h, rx: 4 }));
+      it.spec.lines.forEach(function (line, li) {
+        it.label.append(sv('text', { class: it.spec.tagged && li === 0 ? 'tag' : null, x: lb.x, y: lb.y - it.spec.h / 2 + 14 + li * 16, 'text-anchor': 'middle' }, line));
+      });
+      labels.append(it.label);
+    });
+    applyHover();
     renderTopologySide();
+  }
+
+  // Hovering a line, or a service, lifts its lines and shows their labels;
+  // everything else steps back. Kept in S so a 5-second refresh does not
+  // drop it from under the cursor.
+  var topoItems = [];
+  function applyHover() {
+    var hv = S.topHover, host = $('topo-svg');
+    var edgesG = host.querySelector('.edges');
+    if (!edgesG) return;
+    edgesG.classList.toggle('focusing', !!hv);
+    var labG = host.querySelector('.labels');
+    if (labG) labG.classList.toggle('focusing', !!hv);
+    topoItems.forEach(function (it) {
+      var on = !!hv && (hv.edge ? hv.edge === it.key : (it.e.from === hv.node || it.e.to === hv.node));
+      it.g.classList.toggle('rel', on);
+      if (it.label) it.label.classList.toggle('on', on);
+    });
+  }
+
+  function placeOnPaths(items, boxes) {
+    var M = 2, rects = boxes.map(function (b) { return { x: b.x - M, y: b.y - M, w: NODE_W + 2 * M, h: NODE_H + 2 * M }; });
+    function hits(r) {
+      for (var i = 0; i < rects.length; i++) {
+        var o = rects[i];
+        if (r.x < o.x + o.w && r.x + r.w > o.x && r.y < o.y + o.h && r.y + r.h > o.y) return true;
+      }
+      return false;
+    }
+    var ts = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82];
+    var withLabel = items.filter(function (it) { return it.spec; });
+    // Labels always on screen claim their spot first.
+    withLabel.sort(function (a, b) { return (b.spec.always ? 1 : 0) - (a.spec.always ? 1 : 0); });
+    withLabel.forEach(function (it) {
+      var len = 0;
+      try { len = it.path.getTotalLength(); } catch (err) { len = 0; }
+      var at = null, first = null;
+      for (var k = 0; k < ts.length; k++) {
+        var pt = len ? it.path.getPointAtLength(len * ts[k]) : { x: 0, y: 0 };
+        if (!first) first = pt;
+        var r = { x: pt.x - it.spec.w / 2 - M, y: pt.y - it.spec.h / 2 - M, w: it.spec.w + 2 * M, h: it.spec.h + 2 * M };
+        if (!hits(r)) { at = pt; rects.push(r); break; }
+      }
+      it.at = at || first;
+    });
+    return withLabel;
   }
 
 
@@ -1211,7 +1592,7 @@
       : sty.kind === 'susp' ? '이 Edge에서 실패가 관측된 것은 아닙니다. 호출자의 "의존 구간 의심"(ADR-006 D3)과 대상 서비스 상태로 후보로만 표시합니다.' : null;
     side.append(
       h('div', { class: 'panel-h' }, h('h2', { class: 'ellip', text: e.from + ' → ' + e.to }),
-        h('span', { class: 'sp' }), h('button', { type: 'button', class: 'x', 'aria-label': '선택 해제', text: '✕', onclick: function () { S.topEdge = null; renderTopology(); } })),
+        h('span', { class: 'sp' }), h('button', { type: 'button', class: 'x', 'aria-label': '선택 해제', onclick: function () { S.topEdge = null; renderTopology(); } }, icon('close'))),
       h('div', { class: 'side-b' },
         note ? h('div', { class: 'callout', text: note }) : null,
         sec('관측 (conntrack)', kv([
@@ -1235,14 +1616,14 @@
     var t = S.topo, svc = topoSvc(name), edges = (t && t.edges) || [];
     var node = null;
     ((t && t.nodes) || []).forEach(function (n) { if (n.name === name) node = n; });
-    var ins = edges.filter(function (e) { return e.to === name && (S.topShowObs || !e.observer); });
-    var outs = edges.filter(function (e) { return e.from === name && (S.topShowObs || !e.observer); });
+    var ins = edges.filter(function (e) { return e.to === name && edgeShown(e); });
+    var outs = edges.filter(function (e) { return e.from === name && edgeShown(e); });
     var incident = null;
     S.incidents.forEach(function (i) { if (i.open && i.target === name && !incident) incident = i; });
     var ev = (incident && incident.evidence) || {};
     side.append(
       h('div', { class: 'panel-h' }, h('h2', { class: 'ellip', text: name }), h('span', { class: 'sp' }),
-        h('button', { type: 'button', class: 'x', 'aria-label': '선택 해제', text: '✕', onclick: function () { S.topSel = null; renderTopology(); } })),
+        h('button', { type: 'button', class: 'x', 'aria-label': '선택 해제', onclick: function () { S.topSel = null; renderTopology(); } }, icon('close'))),
       h('div', { class: 'side-b' },
         sec('서비스 상태', svc ? kv([
           ['상태', badge(svc.state)],
@@ -1263,20 +1644,23 @@
     el.append(
       h('div', { class: 'lg-row' },
         h('b', { text: '선' }),
-        line('solid c-up', '실선: 연결을 실제로 관측'),
-        line('dotted c-down', '빨간 점선: 응답 없는 시도 관측'),
-        line('dotted c-warn', '노란 점선: 의존 구간 의심(후보, 관측 근거 없음)'),
-        h('span', { class: 'lg' }, h('i', { class: 'lg-box' }), '연한 점선 상자: 관측된 연결 없음(메타데이터·Probe만)')),
+        line('solid c-up', '진한 회색 실선: 정상, 연결을 실제로 관측'),
+        line('solid c-warn', '노란 실선: 대상 지연·WARN'),
+        line('solid c-down', '빨간 실선: 대상 DOWN·도달 불가'),
+        line('dotted c-down', '빨간 점선: 응답 없는 시도 관측(실패)'),
+        line('dotted c-warn', '노란 점선: 의존 구간 의심(후보, 관측 근거 없음)')),
+      h('div', { class: 'lg-row' },
+        h('b', { text: '약함' }),
+        line('idle', '연한 회색 짧은 점선: 유휴·사라짐·5분 이상 미관측'),
+        h('span', { class: 'lg' }, h('i', { class: 'lg-box' }), '연한 점선 상자: 관측된 연결 없음(메타데이터·Probe만)'),
+        h('b', { text: '굵기' }),
+        line('w1', '유휴'), line('w2', '연결 1~2'), line('w3', '연결 3+ 또는 새 연결 많음')),
       h('div', { class: 'lg-row' },
         h('b', { text: '색' }),
-        line('solid c-up', '정상'), line('solid c-warn', '지연·의심'), line('solid c-down', '실패'),
-        h('span', { class: 'lg-note', text: '대상 서비스 상태와 Edge 실패 중 나쁜 쪽' }),
-        h('b', { text: '굵기' }),
-        line('w1', '유휴'), line('w2', '연결 1~2'), line('w3', '연결 3+ 또는 새 연결 많음'),
-        h('span', { class: 'lg' }, h('i', { class: 'lg-line solid c-unk faded' }), '흐림: 유휴·사라짐·5분 이상 미관측')),
+        h('span', { class: 'lg-note', text: '상자 테두리: 초록 정상 · 노랑 지연·의심 · 빨강 DOWN·도달 불가. 색만으로 읽지 않도록 문제 있는 선에는 DOWN·WARN·실패·의심 글자가 붙습니다.' })),
       h('div', { class: 'lg-row lg-warn' },
         h('b', { text: '라벨' }),
-        h('span', { text: '"p95 … ms · probe"는 호출자가 있는 노드의 Agent → 대상 Service로 연 TCP 연결 RTT의 p95입니다. 호출자 Pod → 대상의 실제 요청 RTT가 아닙니다.' })));
+        h('span', { text: '"p95 …ms·probe" = Probe TCP 연결 RTT p95(호출자 노드의 Agent → 대상 Service, 실제 요청 RTT 아님) · "시간 초과" = Probe 무응답. 정상 Edge의 라벨은 선이나 서비스에 커서를 올리거나 "RTT 모두 표시"를 켜면 보입니다.' })));
   }
 
   /* ---------- tabs and start-up ---------- */
@@ -1300,7 +1684,11 @@
     buildTopologyLegend();
     $('topo-q').addEventListener('input', function (ev) { S.topQuery = ev.target.value.trim().toLowerCase(); renderTopology(); });
     $('topo-obs').addEventListener('change', function (ev) { S.topShowObs = ev.target.checked; renderTopology(); });
+    $('topo-sys').addEventListener('change', function (ev) { S.topShowSys = ev.target.checked; renderTopology(); });
+    $('topo-rtt').addEventListener('change', function (ev) { S.topAllLabels = ev.target.checked; $('topo-svg').classList.toggle('all-labels', S.topAllLabels); });
+    $('drawer-close').append(icon('close'));
     $('drawer-close').addEventListener('click', closeDrawer);
+    $('all-incidents').addEventListener('click', openAllIncidents);
     $('backdrop').addEventListener('click', closeDrawer);
     document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$('drawer').hidden) closeDrawer(); });
 
@@ -1314,10 +1702,11 @@
       }, 120);
     });
     if (window.ResizeObserver) {
-      new ResizeObserver(function () { clearTimeout(rt); rt = setTimeout(redrawCharts, 80); }).observe(document.querySelector('.charts'));
+      new ResizeObserver(function () { clearTimeout(rt); rt = setTimeout(redrawCharts, 80); }).observe(document.querySelector('.side'));
     }
     setInterval(tickSecond, 1000);
     renderClock();
+    renderPlaceholders();
     poll();
   }
 
@@ -1329,7 +1718,8 @@
     bar.textContent = '목업 데이터 — 실제 Hub 데이터가 아닙니다 ';
     bar.append(h('small', { text: '(시나리오: ' + mockName + ')' }));
     bar.hidden = false;
-    loadScript('mock-data.js').then(function () { return loadScript('mock.js'); }).then(function () {
+    var q = ASSET_V ? '?v=' + encodeURIComponent(ASSET_V) : '';
+    loadScript('mock-data.js' + q).then(function () { return loadScript('mock.js' + q); }).then(function () {
       backend = window.ObserverMock.create(mockName);
       start();
     }).catch(function (e) { document.body.textContent = String(e); });
