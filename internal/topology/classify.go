@@ -42,14 +42,22 @@ const (
 
 // podInfo is what the index keeps of a Pod.
 type podInfo struct {
-	node     string
-	workload string
-	observer bool
+	node      string
+	namespace string
+	workload  string
+	observer  bool
 }
 
 // svcInfo is a Service as the graph names it.
 type svcInfo struct {
-	name string
+	name      string
+	namespace string
+	// observer is true for a Service of the observer itself: the Hub's own
+	// ports, which the operator's browser reaches through a NodePort.
+	observer bool
+	// kubeAPI is the `default/kubernetes` Service: every controller and
+	// operator Pod talks to it, so it says nothing about the application.
+	kubeAPI bool
 }
 
 // index is the lookup structure of one snapshot, built once per Build call.
@@ -78,6 +86,18 @@ var observerNamespaces = map[string]bool{
 
 const partOfLabel = "app.kubernetes.io/part-of"
 const partOfValue = "k3s-ha-observer"
+
+// infraNamespaces are the Namespaces of the platform itself (TASK-016 Q5). An
+// Edge whose caller is a Pod there is `system`, hidden by default like the
+// observer's own Edges but under its own toggle, because it is the cluster's
+// traffic and not the observer's.
+var infraNamespaces = map[string]bool{
+	"kube-system": true,
+}
+
+func isObserverObject(namespace string, labels map[string]string) bool {
+	return observerNamespaces[namespace] || labels[partOfLabel] == partOfValue
+}
 
 func newIndex(snap k8s.Snapshot, namespace string) *index {
 	ix := &index{
@@ -121,9 +141,10 @@ func newIndex(snap k8s.Snapshot, namespace string) *index {
 			continue
 		}
 		info := podInfo{
-			node:     p.Spec.NodeName,
-			workload: ix.qualify(p.Metadata.Namespace, k8s.WorkloadName(*p)),
-			observer: observerNamespaces[p.Metadata.Namespace] || p.Metadata.Labels[partOfLabel] == partOfValue,
+			node:      p.Spec.NodeName,
+			namespace: p.Metadata.Namespace,
+			workload:  ix.qualify(p.Metadata.Namespace, k8s.WorkloadName(*p)),
+			observer:  isObserverObject(p.Metadata.Namespace, p.Metadata.Labels),
 		}
 		ips := []string{p.Status.PodIP}
 		for _, x := range p.Status.PodIPs {
@@ -149,7 +170,12 @@ func newIndex(snap k8s.Snapshot, namespace string) *index {
 
 	for i := range snap.Services {
 		s := &snap.Services[i]
-		info := svcInfo{name: ix.qualify(s.Metadata.Namespace, s.Metadata.Name)}
+		info := svcInfo{
+			name:      ix.qualify(s.Metadata.Namespace, s.Metadata.Name),
+			namespace: s.Metadata.Namespace,
+			observer:  isObserverObject(s.Metadata.Namespace, s.Metadata.Labels),
+			kubeAPI:   s.Metadata.Namespace == "default" && s.Metadata.Name == "kubernetes",
+		}
 		ips := append([]string{s.Spec.ClusterIP}, s.Spec.ClusterIPs...)
 		for _, ip := range ips {
 			if ip == "" || ip == "None" {
@@ -192,7 +218,20 @@ func (ix *index) inPodRange(a netip.Addr) bool {
 type hit struct {
 	from, to string
 	via      string
+	// observer: the caller or the destination belongs to the observer itself
+	// (ADR-011 D6, TASK-016 Q5 rule 1). system: the caller is a Pod of an
+	// infrastructure Namespace or the destination is the Kubernetes API Service
+	// (TASK-016 Q5 rule 2). The screen hides both by default.
 	observer bool
+	system   bool
+}
+
+// dest is where a Pod-origin entry went, as far as the two quiet-Edge rules
+// need to know.
+type dest struct {
+	to, via  string
+	observer bool
+	kubeAPI  bool
 }
 
 // classify decides one entry of the table of node. ok is false for an entry
@@ -210,11 +249,15 @@ func (ix *index) classify(node string, f wire.Flow) (h hit, reason string, ok bo
 		if p.node != node {
 			return hit{}, dropOtherNode, false
 		}
-		to, via, found := ix.target(f)
+		d, found := ix.target(f)
 		if !found {
 			return hit{}, dropNotService, false
 		}
-		return hit{from: p.workload, to: to, via: via, observer: p.observer}, "", true
+		return hit{
+			from: p.workload, to: d.to, via: d.via,
+			observer: p.observer || d.observer,
+			system:   infraNamespaces[p.namespace] || d.kubeAPI,
+		}, "", true
 	}
 
 	// Rule 2: external entry. The source is outside every node's Pod range
@@ -224,11 +267,11 @@ func (ix *index) classify(node string, f wire.Flow) (h hit, reason string, ok bo
 	// and not Service entries.
 	if !ix.inPodRange(src) && ix.nodeIP[f.OrigDst] == node {
 		if svc, isNodePort := ix.nodePorts[int(f.OrigDport)]; isNodePort {
-			to := svc.name
+			to, obs := svc.name, svc.observer
 			if b, isPod := ix.pods[f.ReplySrc]; isPod {
-				to = b.workload
+				to, obs = b.workload, obs || b.observer
 			}
-			return hit{from: External, to: to, via: svc.name}, "", true
+			return hit{from: External, to: to, via: svc.name, observer: obs}, "", true
 		}
 		return hit{}, dropNotService, false
 	}
@@ -245,27 +288,30 @@ func (ix *index) classify(node string, f wire.Flow) (h hit, reason string, ok bo
 // a Pod; a backend that is not a Pod (the API server on a node address, or a
 // NodePort of another node that is not translated yet) leaves the Service
 // itself as the target, which is the "백엔드 미상" Edge of the Task.
-func (ix *index) target(f wire.Flow) (to, via string, ok bool) {
+func (ix *index) target(f wire.Flow) (d dest, ok bool) {
 	dst := f.OrigDst
 	if svc, isSvc := ix.services[dst]; isSvc {
-		return ix.backendOr(f, svc.name), svc.name, true
+		return ix.viaService(f, svc), true
 	}
 	if p, isPod := ix.pods[dst]; isPod {
-		return p.workload, "", true
+		return dest{to: p.workload, observer: p.observer}, true
 	}
 	if _, isNode := ix.nodeIP[dst]; isNode {
 		if svc, isNodePort := ix.nodePorts[int(f.OrigDport)]; isNodePort {
-			return ix.backendOr(f, svc.name), svc.name, true
+			return ix.viaService(f, svc), true
 		}
 	}
-	return "", "", false
+	return dest{}, false
 }
 
-func (ix *index) backendOr(f wire.Flow, fallback string) string {
+// viaService is the destination of a call that went through a Service: the
+// backend workload when the reply names a Pod, the Service itself otherwise.
+func (ix *index) viaService(f wire.Flow, svc svcInfo) dest {
+	d := dest{to: svc.name, via: svc.name, observer: svc.observer, kubeAPI: svc.kubeAPI}
 	if b, isPod := ix.pods[f.ReplySrc]; isPod {
-		return b.workload
+		d.to, d.observer = b.workload, d.observer || b.observer
 	}
-	return fallback
+	return d
 }
 
 // isOpen reports whether the entry is a connection that is still open: a

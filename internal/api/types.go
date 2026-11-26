@@ -300,6 +300,11 @@ type TopologyEdge struct {
 	// Agent or a collector); the screen hides those Edges by default
 	// (ADR-011 D6).
 	Observer bool `json:"observer,omitempty"`
+	// System is true when the caller is a Pod of an infrastructure Namespace
+	// (kube-system) or the destination is the Kubernetes API Service. These
+	// say nothing about the application, so the screen hides them by default
+	// under a toggle of their own (TASK-016 Q5).
+	System bool `json:"system,omitempty"`
 	// State is EdgeActive, EdgeIdle or EdgeGone.
 	State string `json:"state,omitempty"`
 	// NewConns1m, ActiveConns and FailedAttempts1m are the "관측" signals:
