@@ -515,7 +515,7 @@
       h('span', { class: 'c-state' }, stateCell),
       h('span', { class: 'tgt ellip', title: inc.target + ' · ' + kindText(inc.kind) }, inc.target, h('small', { text: kindText(inc.kind) }),
         inc.pending ? h('small', { class: 'pending', title: '아직 DB에 기록하지 못했습니다', text: '저장 대기' }) : null),
-      h('span', { class: 'ellip', title: inc.class || null, text: causeText(inc.class) }),
+      h('span', { class: 'ellip', title: inc.class ? causeText(inc.class) + ' (' + inc.class + ')' : null, text: causeText(inc.class) }),
       h('span', { class: 'when num', text: when }),
       h('span', { class: 'dur num', text: last }),
       h('span', { class: 'rec num', text: inc.open ? '진행 중' : recovered }),
