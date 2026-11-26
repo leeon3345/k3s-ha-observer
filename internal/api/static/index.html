@@ -57,8 +57,17 @@
           <label class="chk"><input id="topo-rtt" type="checkbox"> RTT 모두 표시</label>
           <label class="chk"><input id="topo-obs" type="checkbox"> Observer Edge 표시</label>
           <label class="chk"><input id="topo-sys" type="checkbox"> 시스템 Edge 표시</label>
+          <label class="chk"><input id="topo-lg" type="checkbox" checked> 범례 표시</label>
         </div>
-        <div class="panel-b"><div id="topo-svg" class="topo-svg"></div></div>
+        <div class="panel-b">
+          <div id="topo-svg" class="topo-svg"></div>
+          <div class="topo-zoom" role="group" aria-label="확대·축소">
+            <button id="topo-zm" type="button" class="zbtn" aria-label="축소">−</button>
+            <span id="topo-zv" class="zval" aria-live="polite">100%</span>
+            <button id="topo-zp" type="button" class="zbtn" aria-label="확대">+</button>
+            <button id="topo-zf" type="button" class="zbtn" aria-label="전체가 보이게 맞춤">전체 맞춤</button>
+          </div>
+        </div>
         <div id="topo-legend" class="topo-legend" aria-label="범례"></div>
       </section>
       <aside id="topo-side" class="panel topo-side" aria-label="상세"></aside>

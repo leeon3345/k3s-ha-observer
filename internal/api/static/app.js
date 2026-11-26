@@ -33,7 +33,7 @@
     selNode: null, selSvc: null, pickedNode: false, pickedSvc: false,
     seen: new Set(), fresh: new Map(),
     charts: {}, tab: 'overview', openIncidentId: null,
-    topo: null, topoErr: false, topSel: null, topEdge: null, topShowObs: false, topShowSys: false, topQuery: '', topHover: null, topAllLabels: false
+    topo: null, topoErr: false, topSel: null, topEdge: null, topShowObs: false, topShowSys: false, topScale: null, topEff: 1, topFit: 1, topQuery: '', topHover: null, topAllLabels: false
   };
 
   /* ---------- tiny DOM helpers ---------- */
@@ -1089,6 +1089,11 @@
   // Spacing: leaves 64 apart (30 clear between boxes), columns at least 92
   // clear so the short RTT labels sit between boxes instead of on them.
   var NODE_W = 172, NODE_H = 34, COL_W = 340, MIN_GAP = 92, ROW_H = 64, PAD_X = 10, PAD_Y = 36, MIN_SCALE = 0.92;
+  // Zoom: the picture shrinks to fit when the observer or system Edges are shown
+  // (the graph is then much larger), and "전체 맞춤" always fits the whole graph.
+  // The + and - buttons set a scale of the operator's own; any toggle goes back
+  // to the automatic one.
+  var TOPO_FIT_MIN = 0.4, ZOOM_MIN = 0.3, ZOOM_MAX = 2.5, ZOOM_STEP = 1.25;
   var EDGE_STATE = {
     active: '활성', idle: '유휴 (10분 이상 활동 없음)', gone: '사라짐 (연결 항목이 없음)'
   };
@@ -1380,7 +1385,15 @@
     // Drawn at a readable size: it shrinks to fit the panel but not below
     // 92%, so 12 px text never renders under 11 px; past that the panel
     // scrolls rather than shrinking the text.
-    var scale = Math.max(MIN_SCALE, Math.min(1.15, (host.clientWidth || L.W) / L.W));
+    var availW = host.clientWidth || L.W, availH = host.clientHeight || L.H;
+    var fitScale = Math.min(1.15, availW / L.W, availH / L.H);
+    var scale;
+    if (S.topScale != null) scale = S.topScale;
+    else if (S.topShowObs || S.topShowSys) scale = Math.max(TOPO_FIT_MIN, fitScale);
+    else scale = Math.max(MIN_SCALE, Math.min(1.15, availW / L.W));
+    S.topEff = scale;
+    S.topFit = Math.max(ZOOM_MIN, fitScale);
+    $('topo-zv').textContent = Math.round(scale * 100) + '%';
     var svg = sv('svg', { viewBox: '0 0 ' + L.W + ' ' + L.H, width: Math.round(L.W * scale), height: Math.round(L.H * scale),
       role: 'img', 'aria-label': '서비스 호출 그래프' });
     var defs = sv('defs');
@@ -1683,8 +1696,14 @@
     });
     buildTopologyLegend();
     $('topo-q').addEventListener('input', function (ev) { S.topQuery = ev.target.value.trim().toLowerCase(); renderTopology(); });
-    $('topo-obs').addEventListener('change', function (ev) { S.topShowObs = ev.target.checked; renderTopology(); });
-    $('topo-sys').addEventListener('change', function (ev) { S.topShowSys = ev.target.checked; renderTopology(); });
+    $('topo-obs').addEventListener('change', function (ev) { S.topShowObs = ev.target.checked; S.topScale = null; renderTopology(); });
+    $('topo-sys').addEventListener('change', function (ev) { S.topShowSys = ev.target.checked; S.topScale = null; renderTopology(); });
+    // The legend can be folded away for a capture or a small window; it is shown by default.
+    $('topo-lg').addEventListener('change', function (ev) { $('topo-legend').hidden = !ev.target.checked; S.topScale = null; renderTopology(); });
+    function zoomTo(v) { S.topScale = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, v)); renderTopology(); }
+    $('topo-zm').addEventListener('click', function () { zoomTo(S.topEff / ZOOM_STEP); });
+    $('topo-zp').addEventListener('click', function () { zoomTo(S.topEff * ZOOM_STEP); });
+    $('topo-zf').addEventListener('click', function () { zoomTo(S.topFit); });
     $('topo-rtt').addEventListener('change', function (ev) { S.topAllLabels = ev.target.checked; $('topo-svg').classList.toggle('all-labels', S.topAllLabels); });
     $('drawer-close').append(icon('close'));
     $('drawer-close').addEventListener('click', closeDrawer);
