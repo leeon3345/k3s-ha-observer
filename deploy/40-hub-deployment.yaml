@@ -1,9 +1,9 @@
 # Hub Deployment (TASK-011 Scope 3, ADR-001 D2 and D4, ADR-010 D3~D5).
 #
 # IMAGE: the digest below is the TASK-016 image (built and pushed 2026-11-26
-# with scripts/build-push.sh from main at e1990f6, PR #90): the TASK-014 image
-# plus the redesigned dashboard, the quiet-Edge classification and the fix of
-# the chart hover tooltip. That binary serves the
+# with scripts/build-push.sh from main at 2349628, PR #92): the TASK-014 image
+# plus the redesigned dashboard, the quiet-Edge classification, the fix of the
+# chart hover tooltip and the topology legend fold and zoom controls. That binary serves the
 # query port the readiness and liveness probes below use, refuses to start
 # without a token verifier, stores incidents in the database named by the
 # observer-db Secret (TASK-015), and adds POST /v1/flows, the Edge aggregation
@@ -77,7 +77,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: hub
-          image: docker.io/leeon3345/k3s-ha-observer@sha256:b2cc80127a1fa9a28ab8155ef737c4e6a42382132878cee9a391b3440709ecdf
+          image: docker.io/leeon3345/k3s-ha-observer@sha256:68a0f951cfb2727c02f4d4bea662e587a507f8e1af2120b931757270246a0633
           imagePullPolicy: IfNotPresent
           command: ["hub"]
           ports:
