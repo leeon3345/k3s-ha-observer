@@ -211,3 +211,26 @@
 4. **측정은 Chromium만** 다시 돌렸다. WebKit·Safari 실기는 측정하지 않았다.
 5. 디자인 세션이 `assetver`(캐시 버스터)를 만들어 두었으나 Q2에 따라 이 Task에 넣지 않았다.
 6. **Hub 쪽 문제 H1~H4는 이 Task 밖이다.** 개시 근거 보존(H1)과 Point 중복 구조(H2)는 별도 Task 후보, 18:35~21:21 도달 불가의 원인(H3)은 로그 확인이 필요하다.
+
+### 배포 기록 (2026-11-26, 사람이 master-1에서 실행)
+
+| 항목 | 결과 |
+|---|---|
+| 이미지 | `scripts/build-push.sh`를 `main` 2a9667e(PR #88)에서 실행, digest `sha256:3fffba725b10ba0301610b9a3a624217f6fb38a45a8c9437b7737fbf519f6c82`. 반영 PR #89(`691abe0`) |
+| 첫 `apply.sh` | 새 digest가 `deploy/`에 반영되기 전 파일로 실행해 전부 `unchanged`(옛 이미지 `aa416350…`). 클러스터는 바뀌지 않았다 |
+| 재적용 | PR #89 반영 파일로 `apply.sh`: Hub(Recreate)·Agent·수집기가 `3fffba72…`로 교체. `rollout status` 세 개 모두 성공 |
+| `verify.sh` | **PASS 51 / FAIL 0 / SKIP 0.** Hub 1/1 재시작 0, 수집기 3/3(`flows=611/553/621`, `dropped=0`), Agent 토큰 `/v1/flows`=403, 토큰 없이 401, 수집기 토큰 `/v1/batches`=403. `forbidden=1`·`unauthenticated=1`은 `verify.sh`가 보낸 요청이다 |
+| 화면(AC9, 사람 스크린샷, 23:52 KST, Safari) | 정상 상태: 열린 장애 0, 서비스 정상 11/11, 노드 정상 3/3, 가장 느린 응답 10ms(recommendationservice). 상태 막대는 초록. 최근 1시간 복구 1건(frontend 응답 지연 WARN)은 "복구됨"으로 표시되고 서랍에 판정 근거가 열린다 |
+
+AC9의 나머지(트래픽 중 토폴로지, "RTT 모두 표시", 좁은 창)는 아직 스크린샷을 받지 못했다.
+
+### 배포 뒤 발견한 결함과 수정 (c790bbb)
+
+- **차트 호버 툴팁이 깨졌다**(사람 스크린샷): 커서를 올리면 뜨는 툴팁에서 범례 견본이 차트만큼 커져 흰 막대와 회색 막대가 툴팁을 채우고, 값과 "메모리"·"응답 시간 p95" 글자가 겹치거나 세로로 쪼개졌다.
+- **원인**: `.chart-host svg { width: 100%; height: 100% }`가 툴팁 안의 견본(`svg.swatch`)에도 적용돼 `.swatch`의 20×8을 덮어썼다(선택자 우선순위). 디자인 세션의 개편 파일에 있던 규칙이고, 목업 측정에서는 호버를 켜지 않아 잡히지 않았다.
+- **수정**: `.chart-host > svg`로 좁히고 툴팁 줄은 줄바꿈하지 않는다. Chromium으로 로컬 개발 서버(`TestDevServer`)에서 두 차트의 호버를 확인했다: 견본 20×8, 툴팁 폭 132~167px, 글자 겹침 없음. 같은 규칙이 다시 생기지 않도록 `TestChartHostRuleReachesOnlyTheChart`를 더했다.
+- **한계**: 이 수정은 로컬 개발 서버에서 확인했다. 배포된 Hub에서의 확인은 새 이미지를 빌드·배포한 뒤 사람이 한다.
+
+### 남은 영어 판정 근거 (한계 추가)
+
+서비스 장애(`ADR-006 D4 지연 WARN`)의 판정 근거 서랍에는 규칙·기준·실제 값·지점별 결과가 영어로 보인다(예: `1 of 3 points slow`, `x3 and +50ms over baseline …`, `slow (connect 2.8ms …)`). 한국어 변환은 노드 Heartbeat 문구 4개 패턴에만 걸려 있다(AC8). 원문은 그대로 보이므로 근거 자체는 읽힌다.

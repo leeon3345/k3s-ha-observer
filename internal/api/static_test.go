@@ -256,3 +256,17 @@ func TestAssetsAreServed(t *testing.T) {
 		t.Errorf("GET /nope: %d", got)
 	}
 }
+
+// TestChartHostRuleReachesOnlyTheChart: the chart panel's `svg { width: 100% }`
+// rule must name the chart itself. A descendant selector (`.chart-host svg`)
+// also caught the legend swatches inside the hover tooltip, which then grew to
+// the size of the chart and pushed the tooltip's text apart (TASK-016).
+func TestChartHostRuleReachesOnlyTheChart(t *testing.T) {
+	css := staticFiles(t)["style.css"]
+	if regexp.MustCompile(`\.chart-host\s+svg\b`).MatchString(css) {
+		t.Error("style.css has a `.chart-host svg` descendant rule: it resizes the swatches in the tooltip; use `.chart-host > svg`")
+	}
+	if !regexp.MustCompile(`\.chart-host\s*>\s*svg\b`).MatchString(css) {
+		t.Error("style.css has no `.chart-host > svg` rule: the chart would not fill its host")
+	}
+}
