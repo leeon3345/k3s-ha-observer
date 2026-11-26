@@ -5,10 +5,10 @@
 - Date: 2026-11-26
 - Branch: `task/016-dashboard-redesign`
 - 선행: TASK-010·014 머지(완료). 디자인 세션 산출물 `dashboard-redesign/`(아래 Background)
-- 패키지: `internal/api/static`(`index.html`·`style.css`·`app.js`), `internal/api`(테스트만. `assetver`를 넣는 경우 `api.go` 라우트와 `internal/archtest` 경계 표 한 줄)
-- 마감: 12/1 제출. 실험(E1~E5)과 보고서를 남기려면 **11/28까지 머지**가 목표다. 배포(Hub 재시작)는 실험이 끝난 뒤 사람이 정한다(Scope 5)
+- 패키지: `internal/api/static`(`index.html`·`style.css`·`app.js`), `internal/api`(`TopologyEdge`에 `system` 필드 하나와 테스트), `internal/topology`(Q5, UI와 다른 커밋)
+- 마감: 12/1 제출. **11/27 안에 머지**한다(Q3). 머지 직후 사람이 배포하고, 실험(E1~E5)은 개편 배포 뒤에 시작한다(Scope 5)
 
-> `APPROVED` 전에는 구현하지 않는다(Playbook §4). 이미지 빌드·배포는 사람이 한다. Hub·Agent 재시작은 진행 중인 실험 기록을 끊으므로, digest 갱신 Commit은 사람이 "배포해도 됨"이라고 한 뒤에만 한다.
+> `APPROVED` 전에는 구현하지 않는다(Playbook §4). 이미지 빌드·배포는 사람이 한다. Q3으로 개편을 실험보다 먼저 배포하므로 "배포해도 됨"을 기다리지 않는다. 다만 digest 갱신 Commit은 사람이 새 이미지의 digest를 알려 준 뒤에 한다.
 
 ## Background
 
@@ -42,7 +42,12 @@
    - 말줄임으로 잘리는 판정 근거·장애 사유 문장의 전문을 클릭 상세 또는 툴팁에서 읽을 수 있게 한다(목록은 AC6).
 3. **ADR-009 개정 반영** — Q1 결정에 따라 D6(색·라벨 표현)과 D4 개정 기록을 남긴다. 개정은 사람이 `Accepted`로 승인하기 전에는 구현 근거로 쓰지 않는다(CLAUDE.md).
 4. **측정 재현** — `dashboard-redesign/tools/measure.py`로 Chromium에서 live(스냅샷)·incident·normal·토폴로지를 다시 측정해 기준값과 비교한다(Q4 — 도구 설치 승인).
-5. **배포 (사람)** — 이미지 빌드·digest 갱신·적용은 사람이 한다. 실험 중에는 하지 않는다.
+5. **토폴로지 잡음 Edge 분류** (`internal/topology`, `internal/api`, Q5, UI와 다른 커밋)
+   - 규칙 1: 목적지가 observer workload(`observer-system`·`observer-net`)이면 `observer: true`. 기본 숨김, 기존 토글로 표시.
+   - 규칙 2: 출발지가 인프라 Namespace(`kube-system`)이거나 목적지가 `default/kubernetes`인 Edge에 `system: true`(새 `omitempty` 필드). 기본 숨김, 별도 토글로 표시.
+   - 분류 표 테스트에 두 규칙을 추가한다. 기존 TASK-014 테스트는 바꾸지 않고, Online Boutique 사이 Edge의 분류·매핑 결과는 바뀌지 않는다.
+6. **Q1 표현 규칙** — 노드 상태색, Edge 선 종류·색, 유휴·gone·5분 미관측(연한 회색 + 짧은 점선), 비색 구분(DOWN·WARN 글자), 라벨 `p95 …ms·probe`(정상 Edge는 기본 숨김), `--mock` 보라 계열.
+7. **배포 (사람)** — 머지 직후 이미지 빌드·적용은 사람이 한다. AI는 `build-push.sh` 명령과 적용 순서를 정리해 주고, digest 갱신 Commit은 digest를 받은 뒤 한다. 실험은 이 배포 뒤에 시작한다.
 
 ### Out of Scope
 
@@ -50,8 +55,7 @@
 |---|---|
 | 캐시 버스터 `assetver` 연결 | **제안: 이 Task에서 뺀다**(Q2). 필요하면 후속 PR |
 | Hub 쪽 문제 4건(아래 "범위 밖으로 올리는 것") | 별도 Task 또는 ADR |
-| 토폴로지 분류(`internal/topology`) 변경 | Q5 |
-| `internal/engine`, `internal/hub`, API 응답 형식 | 범위 밖. 화면이 읽는 필드는 그대로 |
+| `internal/engine`, `internal/hub`, API 응답 형식 | 범위 밖. API는 `TopologyEdge.system` 하나만 더한다(Q5). 그 밖의 필드는 그대로 |
 | 새 라이브러리·폰트·이미지 파일 | `knownStatic`에 없는 파일은 테스트가 막는다 |
 | `mock.js`·`mock-data.js` 변경 | 범위 밖 |
 | `dashboard-redesign/`의 `evidence/`·`tools/` 커밋 | 커밋하지 않는다(PNG 약 4.7MB). 측정 요약만 Task Evidence에 적는다 |
@@ -80,6 +84,8 @@
 | AC9 | (사람) 배포 뒤 실제 Hub에서 정상·장애(E 실험 중) 화면, 토폴로지(트래픽 실행 중, "RTT 모두 표시" 켠 것 포함) 스크린샷. 좁은 창(634px) 확인 | 스크린샷 |
 | AC10 | (사람) Q1 결정이 ADR-009에 `Accepted`로 반영됨 | ADR diff |
 | AC11 | CI(`verify`)가 head 커밋에서 success | CI 링크 |
+| AC12 | (Q5) 분류 표 테스트에 규칙 1·2가 추가되고 기존 TASK-014 테스트는 바뀌지 않는다(`git diff`로 확인). Online Boutique 사이 Edge(예: `frontend → cartservice`, `external → frontend`)의 `from`·`to`·`via_service`·`observer`가 이전과 같다. 라이브 스냅샷의 `external → observer-hub`는 `observer: true`, `kube-system/* → default/kubernetes`는 `system: true`가 된다 | 테스트 로그, diff |
+| AC13 | (Q1) 표현 규칙 확인 표: 노드 정상 초록·지연 노랑·장애 빨강, Edge 정상 진한 회색 실선·지연 노랑 실선·실패 빨강 점선·의심 후보 노랑 점선, 유휴·gone·5분 미관측은 연한 회색 짧은 점선, 상태가 글자(DOWN·WARN)와 선 모양으로도 드러남, 라벨 `p95 …ms·probe`, 정상 Edge 라벨 기본 숨김과 "RTT 모두 표시", `--mock` 보라 계열 | 목업 incident·normal 스크린샷, 확인 표 |
 
 ## Test Plan
 
