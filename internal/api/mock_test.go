@@ -246,9 +246,14 @@ func TestMockBar(t *testing.T) {
 	if m == nil {
 		t.Fatal("no --mock colour")
 	}
-	for _, status := range []string{"--up", "--warn", "--down", "--susp", "--obs", "--unk"} {
+	for _, status := range []string{"--status-ok", "--status-caution", "--status-warning", "--status-critical", "--accent", "--accent-text"} {
 		sm := regexp.MustCompile(status + `:\s*(#[0-9a-fA-F]{6})`).FindStringSubmatch(css)
-		if sm != nil && strings.EqualFold(sm[1], m[1]) {
+		if sm == nil {
+			// A renamed token must not turn this comparison into a no-op.
+			t.Errorf("style.css has no %s colour to compare the mock bar with", status)
+			continue
+		}
+		if strings.EqualFold(sm[1], m[1]) {
 			t.Errorf("the mock bar colour %s is the colour of %s", m[1], status)
 		}
 	}
