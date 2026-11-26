@@ -33,7 +33,7 @@
     selNode: null, selSvc: null, pickedNode: false, pickedSvc: false,
     seen: new Set(), fresh: new Map(),
     charts: {}, tab: 'overview', openIncidentId: null,
-    topo: null, topoErr: false, topSel: null, topEdge: null, topShowObs: false, topQuery: '', topHover: null, topAllLabels: false
+    topo: null, topoErr: false, topSel: null, topEdge: null, topShowObs: false, topShowSys: false, topQuery: '', topHover: null, topAllLabels: false
   };
 
   /* ---------- tiny DOM helpers ---------- */
@@ -127,9 +127,11 @@
   /* State → [label, icon, class]. The class picks the one status colour:
        up        --status-ok        UP, 정상
        warn      --status-caution   WARN (지연·자원), 의심 (10초)
-       unr       --status-warning   도달 불가 (15초, 원인 단정 불가)
+       unr       --status-critical  도달 불가 (15초, 원인 단정 불가)
        down      --status-critical  DOWN
-     Nothing else on the page is coloured. */
+     Three state colours (green, yellow, red) and nothing else on the page is
+     coloured but the mock bar (TASK-016 Q1). 도달 불가 is told from DOWN by its
+     word and icon, not by a fourth colour. */
   var ST = {
     up: ['UP', 'ok', 'up'], healthy: ['정상', 'ok', 'up'],
     warn: ['WARN', 'caution', 'warn'], down: ['DOWN', 'critical', 'down'],
@@ -507,17 +509,17 @@
     var row = h('button', {
       type: 'button', 'data-id': inc.id,
       class: 'inc-row ' + (inc.open ? x.c : 'rec') + (child ? ' child' : '') + (inc.open ? '' : ' closed') + (isFresh ? ' fresh' : ''),
-      title: whyRaw(inc),
+      title: [whyText(inc), whyRaw(inc)].filter(Boolean).join('\n'),
       onclick: function () { onOpen(inc); }
     },
       h('span', { class: 'c-state' }, stateCell),
-      h('span', { class: 'tgt ellip' }, inc.target, h('small', { text: kindText(inc.kind) }),
+      h('span', { class: 'tgt ellip', title: inc.target + ' · ' + kindText(inc.kind) }, inc.target, h('small', { text: kindText(inc.kind) }),
         inc.pending ? h('small', { class: 'pending', title: '아직 DB에 기록하지 못했습니다', text: '저장 대기' }) : null),
       h('span', { class: 'ellip', title: inc.class || null, text: causeText(inc.class) }),
       h('span', { class: 'when num', text: when }),
       h('span', { class: 'dur num', text: last }),
       h('span', { class: 'rec num', text: inc.open ? '진행 중' : recovered }),
-      h('span', { class: 'why ellip', text: whyText(inc) }),
+      h('span', { class: 'why ellip', title: whyText(inc), text: whyText(inc) }),
       h('span', { class: 'go' }, icon('chevron')));
     row.setAttribute('aria-label', (inc.open ? x.t : '복구됨') + ' ' + inc.target + ' ' + kindText(inc.kind));
     return row;
@@ -800,7 +802,7 @@
     // value must not read as the current one.
     if (silentFor > STALE_MS) legend.append(h('span', { class: 'stale-note', text: '수집 중단 ' + dur(silentFor) }));
     el.append(h('div', { class: 'panel-h' },
-      h('h2', { text: title }), h('span', { class: 'meta', text: targetLabel }),
+      h('h2', { text: title }), h('span', { class: 'meta', title: targetLabel, text: targetLabel }),
       resp && resp.clock_warning ? h('span', { class: 'meta clockwarn', text: '시계 경고: x축이 어긋날 수 있음' }) : null,
       h('span', { class: 'sp' }), legend));
     var b = h('div', { class: 'panel-b' });
@@ -1091,6 +1093,20 @@
     active: '활성', idle: '유휴 (10분 이상 활동 없음)', gone: '사라짐 (연결 항목이 없음)'
   };
 
+  // The width a label needs, measured with the page's own font: the labels sit
+  // in the gap between two columns of services, so an estimate by character
+  // count would either clip them or waste the gap.
+  var measureCtx = null;
+  function textWidth(str, px) {
+    try {
+      if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
+      measureCtx.font = px + 'px ' + (getComputedStyle(document.body).fontFamily || 'sans-serif');
+      return measureCtx.measureText(str).width;
+    } catch (err) {
+      return str.length * 7.3;
+    }
+  }
+
   function topoSvc(name) {
     for (var i = 0; i < S.services.length; i++) if (S.services[i].name === name) return S.services[i];
     return null;
@@ -1131,10 +1147,27 @@
     return !isNaN(t) && Date.now() - t > TOPO_STALE_MS;
   }
 
+  // An Edge of the observer itself, or of the cluster's own system traffic
+  // (kube-system callers, the Kubernetes API Service), is hidden until its
+  // toggle is on (ADR-011 D6, TASK-016 Q5).
+  function edgeShown(e) {
+    return (S.topShowObs || !e.observer) && (S.topShowSys || !e.system);
+  }
   function visibleEdges() {
     var t = S.topo;
     if (!t) return [];
-    return (t.edges || []).filter(function (e) { return S.topShowObs || !e.observer; });
+    return (t.edges || []).filter(edgeShown);
+  }
+
+  // The words that say an Edge is not normal, so its state does not rest on
+  // colour alone: 실패/의심 for what was observed or suspected on the line, DOWN
+  // or WARN for the state of the service it goes to.
+  function edgeTag(sty) {
+    if (sty.kind === 'fail') return '실패';
+    if (sty.kind === 'susp') return '의심';
+    if (sty.color === 'down') return 'DOWN';
+    if (sty.color === 'warn') return 'WARN';
+    return '';
   }
 
   // layout places every node. A layer is the longest path from the entry
@@ -1325,9 +1358,14 @@
     var inUse = {};
     edges.forEach(function (e) { inUse[e.from] = true; inUse[e.to] = true; });
     // With the observer's Edges hidden, a node only they reach is not drawn.
-    var nodes = (t.nodes || []).filter(function (n) { return S.topShowObs || inUse[n.name] || n.meta_only; });
+    var nodes = (t.nodes || []).filter(function (n) { return inUse[n.name] || n.meta_only; });
+    var hiddenObs = 0, hiddenSys = 0;
+    (t.edges || []).forEach(function (e) {
+      if (edgeShown(e)) return;
+      if (e.system && !S.topShowSys) hiddenSys++; else hiddenObs++;
+    });
     $('topo-meta').textContent = nodes.length + '개 서비스 · Edge ' + edges.length + '개' +
-      (t.edges && t.edges.length !== edges.length ? ' (Observer 발 ' + (t.edges.length - edges.length) + '개 숨김)' : '');
+      (hiddenObs ? ' (Observer ' + hiddenObs + '개 숨김)' : '') + (hiddenSys ? ' (시스템 ' + hiddenSys + '개 숨김)' : '');
 
     if (!nodes.length) {
       host.append(h('div', { class: 'topo-empty' },
@@ -1346,7 +1384,7 @@
     var svg = sv('svg', { viewBox: '0 0 ' + L.W + ' ' + L.H, width: Math.round(L.W * scale), height: Math.round(L.H * scale),
       role: 'img', 'aria-label': '서비스 호출 그래프' });
     var defs = sv('defs');
-    ['up', 'warn', 'down', 'unk'].forEach(function (c) {
+    ['up', 'warn', 'down', 'unk', 'idle'].forEach(function (c) {
       defs.append(sv('marker', { id: 'arr-' + c, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 5, markerHeight: 5, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' },
         sv('path', { d: 'M0 0L10 5L0 10z', class: 'arrow ' + c })));
     });
@@ -1383,7 +1421,7 @@
       // A dotted line at the thinnest width would all but vanish, and a failure is
       // the thing the screen must not lose.
       var sw = sty.dotted ? Math.max(2, edgeWidth(e)) : (aux && !problem ? 1 : edgeWidth(e));
-      var path = sv('path', { class: cls, d: p.d, 'stroke-width': sw, 'marker-end': 'url(#arr-' + sty.color + ')' });
+      var path = sv('path', { class: cls, d: p.d, 'stroke-width': sw, 'marker-end': 'url(#arr-' + (edgeFaded(e) ? 'idle' : sty.color) + ')' });
       var hit = sv('path', { class: 'edge-hit', d: p.d });
       var g = sv('g', { class: 'edge-g', tabindex: '0', role: 'button',
         'aria-label': e.from + ' → ' + e.to + ' Edge 상세' }, path, hit);
@@ -1397,15 +1435,24 @@
       // problem or is picked; the others appear while the cursor is on the
       // line or on one of its two services (or with "RTT 모두 표시").
       var txt = null, full = null;
-      if (e.rtt_ms != null) { txt = fix(e.rtt_ms, e.rtt_ms < 10 ? 1 : 0) + 'ms'; full = 'Probe TCP 연결 RTT p95 ' + fix(e.rtt_ms, 1) + ' ms (' + e.from + ' 노드 Agent → ' + e.to + ')'; }
-      else if (e.probe_timeout) { txt = '시간 초과'; full = 'Probe 시간 초과 (' + e.from + ' → ' + e.to + ')'; }
+      if (e.rtt_ms != null) { txt = 'p95 ' + fix(e.rtt_ms, e.rtt_ms < 10 ? 1 : 0) + 'ms·probe'; full = 'Probe TCP 연결 RTT p95 ' + fix(e.rtt_ms, 1) + ' ms (' + e.from + ' 노드 Agent → ' + e.to + ')'; }
+      else if (e.probe_timeout) { txt = '시간 초과·probe'; full = 'Probe 시간 초과 (' + e.from + ' → ' + e.to + ')'; }
+      // An Edge with a problem always says so in words, with or without a probe value.
+      var tag = edgeFaded(e) ? '' : edgeTag(sty);
+      if (tag) full = (full ? full + ' · ' : '') + '선 상태: ' + tag;
+      var lines = [];
+      if (tag) lines.push(tag);
+      if (txt) lines.push(txt);
       var item = { e: e, g: g, path: path, key: e.from + '\u0000' + e.to, label: null };
-      if (txt) {
+      if (lines.length) {
         var tw = 0;
-        for (var ci = 0; ci < txt.length; ci++) tw += txt.charCodeAt(ci) > 0x7f ? 12.5 : 7.3;
+        lines.forEach(function (l) { tw = Math.max(tw, textWidth(l, 12)); });
         var always = problem || picked || incident;
-        item.spec = { w: tw + 12, txt: txt, full: full, always: always,
-          cls: 'elabel' + (always ? '' : ' opt') + (e.probe_timeout ? ' bad' : '') + (edgeFaded(e) ? ' faded' : '') + (S.topSel && !incident ? ' dim' : '') };
+        // A line of its own for the word that says what is wrong keeps the
+        // label as narrow as the value, which has to fit the gap between two
+        // columns of services.
+        item.spec = { w: Math.ceil(tw) + 10, h: lines.length * 16 + 4, lines: lines, tagged: !!tag, full: full, always: always,
+          cls: 'elabel' + (always ? '' : ' opt') + (e.probe_timeout ? ' bad' : '') + (tag === 'DOWN' || tag === '실패' ? ' c-down' : (tag ? ' c-warn' : '')) + (edgeFaded(e) ? ' faded' : '') + (S.topSel && !incident ? ' dim' : '') };
       }
       g.addEventListener('mouseenter', function () { S.topHover = { edge: item.key }; applyHover(); });
       g.addEventListener('mouseleave', function () { S.topHover = null; applyHover(); });
@@ -1456,8 +1503,10 @@
       var lb = it.at;
       it.label = sv('g', { class: it.spec.cls },
         sv('title', null, it.spec.full),
-        sv('rect', { x: lb.x - it.spec.w / 2, y: lb.y - 10, width: it.spec.w, height: 20, rx: 4 }),
-        sv('text', { x: lb.x, y: lb.y + 4, 'text-anchor': 'middle' }, it.spec.txt));
+        sv('rect', { x: lb.x - it.spec.w / 2, y: lb.y - it.spec.h / 2, width: it.spec.w, height: it.spec.h, rx: 4 }));
+      it.spec.lines.forEach(function (line, li) {
+        it.label.append(sv('text', { class: it.spec.tagged && li === 0 ? 'tag' : null, x: lb.x, y: lb.y - it.spec.h / 2 + 14 + li * 16, 'text-anchor': 'middle' }, line));
+      });
       labels.append(it.label);
     });
     applyHover();
@@ -1502,7 +1551,7 @@
       for (var k = 0; k < ts.length; k++) {
         var pt = len ? it.path.getPointAtLength(len * ts[k]) : { x: 0, y: 0 };
         if (!first) first = pt;
-        var r = { x: pt.x - it.spec.w / 2 - M, y: pt.y - 10 - M, w: it.spec.w + 2 * M, h: 20 + 2 * M };
+        var r = { x: pt.x - it.spec.w / 2 - M, y: pt.y - it.spec.h / 2 - M, w: it.spec.w + 2 * M, h: it.spec.h + 2 * M };
         if (!hits(r)) { at = pt; rects.push(r); break; }
       }
       it.at = at || first;
@@ -1567,8 +1616,8 @@
     var t = S.topo, svc = topoSvc(name), edges = (t && t.edges) || [];
     var node = null;
     ((t && t.nodes) || []).forEach(function (n) { if (n.name === name) node = n; });
-    var ins = edges.filter(function (e) { return e.to === name && (S.topShowObs || !e.observer); });
-    var outs = edges.filter(function (e) { return e.from === name && (S.topShowObs || !e.observer); });
+    var ins = edges.filter(function (e) { return e.to === name && edgeShown(e); });
+    var outs = edges.filter(function (e) { return e.from === name && edgeShown(e); });
     var incident = null;
     S.incidents.forEach(function (i) { if (i.open && i.target === name && !incident) incident = i; });
     var ev = (incident && incident.evidence) || {};
@@ -1595,20 +1644,23 @@
     el.append(
       h('div', { class: 'lg-row' },
         h('b', { text: '선' }),
-        line('solid c-up', '실선: 연결을 실제로 관측'),
-        line('dotted c-down', '빨간 점선: 응답 없는 시도 관측'),
-        line('dotted c-warn', '노란 점선: 의존 구간 의심(후보, 관측 근거 없음)'),
-        h('span', { class: 'lg' }, h('i', { class: 'lg-box' }), '연한 점선 상자: 관측된 연결 없음(메타데이터·Probe만)')),
+        line('solid c-up', '진한 회색 실선: 정상, 연결을 실제로 관측'),
+        line('solid c-warn', '노란 실선: 대상 지연·WARN'),
+        line('solid c-down', '빨간 실선: 대상 DOWN·도달 불가'),
+        line('dotted c-down', '빨간 점선: 응답 없는 시도 관측(실패)'),
+        line('dotted c-warn', '노란 점선: 의존 구간 의심(후보, 관측 근거 없음)')),
+      h('div', { class: 'lg-row' },
+        h('b', { text: '약함' }),
+        line('idle', '연한 회색 짧은 점선: 유휴·사라짐·5분 이상 미관측'),
+        h('span', { class: 'lg' }, h('i', { class: 'lg-box' }), '연한 점선 상자: 관측된 연결 없음(메타데이터·Probe만)'),
+        h('b', { text: '굵기' }),
+        line('w1', '유휴'), line('w2', '연결 1~2'), line('w3', '연결 3+ 또는 새 연결 많음')),
       h('div', { class: 'lg-row' },
         h('b', { text: '색' }),
-        line('solid c-up', '정상'), line('solid c-warn', '지연·의심'), line('solid c-down', '실패'),
-        h('span', { class: 'lg-note', text: '대상 서비스 상태와 Edge 실패 중 나쁜 쪽' }),
-        h('b', { text: '굵기' }),
-        line('w1', '유휴'), line('w2', '연결 1~2'), line('w3', '연결 3+ 또는 새 연결 많음'),
-        h('span', { class: 'lg' }, h('i', { class: 'lg-line solid c-unk faded' }), '흐림: 유휴·사라짐·5분 이상 미관측')),
+        h('span', { class: 'lg-note', text: '상자 테두리: 초록 정상 · 노랑 지연·의심 · 빨강 DOWN·도달 불가. 색만으로 읽지 않도록 문제 있는 선에는 DOWN·WARN·실패·의심 글자가 붙습니다.' })),
       h('div', { class: 'lg-row lg-warn' },
         h('b', { text: '라벨' }),
-        h('span', { text: '"… ms" = Probe TCP 연결 RTT p95(호출자 노드의 Agent → 대상 Service, 실제 요청 RTT 아님) · "시간 초과" = Probe 무응답' })));
+        h('span', { text: '"p95 …ms·probe" = Probe TCP 연결 RTT p95(호출자 노드의 Agent → 대상 Service, 실제 요청 RTT 아님) · "시간 초과" = Probe 무응답. 정상 Edge의 라벨은 선이나 서비스에 커서를 올리거나 "RTT 모두 표시"를 켜면 보입니다.' })));
   }
 
   /* ---------- tabs and start-up ---------- */
@@ -1632,6 +1684,7 @@
     buildTopologyLegend();
     $('topo-q').addEventListener('input', function (ev) { S.topQuery = ev.target.value.trim().toLowerCase(); renderTopology(); });
     $('topo-obs').addEventListener('change', function (ev) { S.topShowObs = ev.target.checked; renderTopology(); });
+    $('topo-sys').addEventListener('change', function (ev) { S.topShowSys = ev.target.checked; renderTopology(); });
     $('topo-rtt').addEventListener('change', function (ev) { S.topAllLabels = ev.target.checked; $('topo-svg').classList.toggle('all-labels', S.topAllLabels); });
     $('drawer-close').append(icon('close'));
     $('drawer-close').addEventListener('click', closeDrawer);

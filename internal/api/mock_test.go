@@ -246,7 +246,7 @@ func TestMockBar(t *testing.T) {
 	if m == nil {
 		t.Fatal("no --mock colour")
 	}
-	for _, status := range []string{"--status-ok", "--status-caution", "--status-warning", "--status-critical", "--accent", "--accent-text"} {
+	for _, status := range []string{"--status-ok", "--status-caution", "--status-critical", "--accent", "--accent-text"} {
 		sm := regexp.MustCompile(status + `:\s*(#[0-9a-fA-F]{6})`).FindStringSubmatch(css)
 		if sm == nil {
 			// A renamed token must not turn this comparison into a no-op.

@@ -24,7 +24,6 @@
   --accent-text: #a78bfa;
   --accent-grad: linear-gradient(135deg, #5b21b6, #a78bfa);
   --status-critical: #ef4444;
-  --status-warning: #f97316;
   --status-caution: #eab308;
   --status-ok: #10b981;
   /* The mock-data bar. Purple family, and shared with no status colour, so a
@@ -67,7 +66,7 @@ button { font: inherit; color: inherit; }
 }
 .up { --st: var(--status-ok); }
 .warn, .susp { --st: var(--status-caution); }
-.unr { --st: var(--status-warning); }
+.unr { --st: var(--status-critical); }
 .down { --st: var(--status-critical); }
 .unk, .rec { --st: var(--text-muted); }
 
@@ -132,9 +131,9 @@ button { font: inherit; color: inherit; }
 }
 .banner::before {
   content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 4px;
-  border-radius: 0 4px 4px 0; background: var(--status-warning);
+  border-radius: 0 4px 4px 0; background: var(--status-caution);
 }
-.banner .icon { color: var(--status-warning); font-size: var(--fs-16); }
+.banner .icon { color: var(--status-caution); font-size: var(--fs-16); }
 .banner .sub { color: var(--text-muted); }
 
 /* ---------- panels ---------- */
@@ -372,8 +371,7 @@ button { font: inherit; color: inherit; }
 
 .tnode { cursor: pointer; }
 .tnode rect { fill: var(--surface-2); stroke: var(--st); stroke-width: 1.5; }
-/* a healthy service is a quiet pill; only a problem gets a coloured outline */
-.tnode.up rect { stroke: rgba(255, 255, 255, 0.16); stroke-width: 1; }
+/* a service's outline is its state: green, yellow, red (TASK-016 Q1) */
 .tnode.ext rect { stroke: var(--text-muted); }
 .tnode text { fill: var(--text); font-size: var(--fs-12); font-family: var(--font); }
 .tnode .glyph { color: var(--st); }
@@ -388,18 +386,20 @@ button { font: inherit; color: inherit; }
 .tnode:focus-visible rect { stroke: var(--accent); stroke-width: 2.5; }
 .colnote { fill: var(--text-muted); font-size: var(--fs-12); font-family: var(--font); }
 
-/* edges: solid = observed; dotted = failed / suspected; colour = state */
+/* edges (TASK-016 Q1): normal = solid neutral grey, delay = solid yellow,
+   failure = red (dotted when attempts went unanswered), dependency suspected =
+   dotted yellow. A line with no recent traffic is a light grey short dash:
+   it differs in shape from the others, not only in how faint it is. */
 .edge { fill: none; stroke: var(--text-muted); stroke-linecap: round; }
-/* normal traffic is a thin grey line: colour is kept for lines with a problem */
-.edge.c-up { stroke: var(--text-muted); opacity: 0.55; }
-.edge.c-up.hl, .edge.c-up.picked { opacity: 1; }
-.edge.c-up.aux { opacity: 0.22; }
-.edge.c-up.aux.hl, .edge.c-up.aux.picked { opacity: 0.9; }
+.edge.c-up { stroke: var(--text-muted); opacity: 0.9; }
+.edge.c-up.aux { opacity: 0.5; }
 .edge.c-warn { stroke: var(--status-caution); }
 .edge.c-down { stroke: var(--status-critical); }
 .edge.c-unk { stroke: var(--text-muted); }
 .edge.dotted { stroke-dasharray: 2 6; }
-.edge.faded { opacity: 0.35; }
+.edge.faded { stroke: var(--text-muted); stroke-dasharray: 5 4; stroke-linecap: butt; opacity: 0.55; }
+.edge.faded.aux { opacity: 0.35; }
+.edge.c-up.hl, .edge.c-up.picked, .edge.c-up.aux.hl, .edge.c-up.aux.picked { opacity: 1; }
 .edge.dim { opacity: 0.12; }
 .edge.hl { opacity: 1; }
 .edge.picked { opacity: 1; stroke-width: 4; }
@@ -410,9 +410,13 @@ button { font: inherit; color: inherit; }
 .arrow.up { fill: var(--text-muted); }
 .arrow.warn { fill: var(--status-caution); }
 .arrow.down { fill: var(--status-critical); }
+.arrow.idle { fill: var(--text-muted); opacity: 0.6; }
 .elabel rect { fill: var(--surface); stroke: var(--line); stroke-width: 1; }
-.elabel text { fill: var(--text-muted); font-size: var(--fs-12); font-family: var(--mono); }
+.elabel text { fill: var(--text-muted); font-size: var(--fs-12); font-family: var(--font); }
+.elabel text.tag { font-weight: 700; }
 .elabel.bad text { fill: var(--status-critical); }
+.elabel.c-warn text { fill: var(--status-caution); }
+.elabel.c-down text { fill: var(--status-critical); }
 .elabel.faded { opacity: 0.45; }
 .elabel.dim { opacity: 0.15; }
 /* RTT labels of normal lines show on hover (line or service) or on demand */
@@ -441,6 +445,7 @@ button { font: inherit; color: inherit; }
 .lg-line.w2 { border-top-width: 2.5px; }
 .lg-line.w3 { border-top-width: 4px; }
 .lg-line.faded { opacity: 0.4; }
+.lg-line.idle { border-top-style: dashed; border-top-width: 2px; opacity: 0.6; }
 .lg-box { display: inline-block; width: 20px; height: 12px; border: 1px dashed var(--text-muted); border-radius: 4px; }
 
 .topo-side { min-height: 0; }
@@ -455,7 +460,7 @@ button { font: inherit; color: inherit; }
   cursor: pointer; text-align: left; font-size: var(--fs-14);
 }
 .erow::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 4px; border-radius: 0 4px 4px 0; background: var(--text-muted); }
-.erow.c-up::before { background: var(--status-ok); }
+.erow.c-up::before { background: var(--text-muted); }
 .erow.c-warn::before { background: var(--status-caution); }
 .erow.c-down::before { background: var(--status-critical); }
 .erow:hover { box-shadow: inset 0 0 0 1px var(--hover); }
