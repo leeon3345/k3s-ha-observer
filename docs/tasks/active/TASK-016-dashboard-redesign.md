@@ -1,6 +1,6 @@
 # TASK-016: 대시보드 가독성·정보 위계 개편 적용
 
-- Status: DRAFT
+- Status: APPROVED (2026-11-26, Human)
 - Related ADR: [ADR-009](../../decisions/ADR-009-dashboard.md) D4·D6·D7 (Accepted — **D6은 이 Task가 개정을 요구한다, Q1**), [ADR-011](../../decisions/ADR-011-observed-communication.md) D6 (Accepted), [ADR-001](../../decisions/ADR-001-observer-architecture.md) D2 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) 라이브러리 정책 (Accepted)
 - Date: 2026-11-26
 - Branch: `task/016-dashboard-redesign`
@@ -101,9 +101,9 @@
 
 | ID | 질문 | 제안 | 결정 |
 |---|---|---|---|
-| Q1 | ADR-009 D6(Accepted, 사람 결정)과 다른 점: ① 색 — D6은 "정상 초록, 지연 노랑, 실패 빨강", 개편안은 정상 Edge를 회색으로 하고 문제만 색 ② 라벨 — D6·TASK-014는 "p95 … ms + 출처 probe", 개편안은 선 위 "1.4ms"로 줄이고 "probe"는 범례·툴팁에만 둠 ③ 정상 Edge 라벨 기본 숨김(커서를 올리거나 "RTT 모두 표시"). L2의 "Edge별 RTT" 증빙은 체크를 켠 캡처가 된다 | ADR-009 D4("실험에서 한눈에 안 보이면 고치고 개정한다")를 근거로 D6을 한 번 개정한다. ①은 채택. ②는 선 위 라벨에 `·probe`를 붙여 출처를 선 위에 남긴다. ③은 채택하되 증빙 캡처는 "RTT 모두 표시"를 켠 화면으로 한다. 개정문은 AI가 초안만 쓰고 승인은 사람 | |
-| Q2 | `assetver` 캐시 버스터를 이 Task에 넣나 | 뺀다. 지금도 `no-cache`로 서빙해 낡은 파일이 남는 문제가 없고, 넣으면 `api.go`·`TestAssetsAreServed`(`src="app.js"` 문자열·`no-cache` 검사)·경계 표 한 줄이 같이 바뀐다. 필요해지면 별도 PR | |
-| Q3 | 개편 적용 시점 | 11/28까지 머지하되 배포는 E1~E5 실험이 끝난 뒤. 머지는 배포가 아니다(digest 갱신은 "배포해도 됨" 뒤). 실험 중 화면이 바뀌면 스크린샷 비교가 어긋난다 | |
-| Q4 | `measure.py` 실행에 `pip install playwright`와 Chromium 다운로드가 필요하다 | 사람이 허용하면 AI가 설치하고 측정한다. 허용하지 않으면 디자인 세션 측정값을 그대로 쓰고 "재현하지 못함"을 Evidence에 적는다 | |
-| Q5 | 라이브 토폴로지 노이즈: `external → observer-system/observer-hub`(`observer`가 false라 기본 표시)와 `kube-system/* → default/kubernetes` 4개 Edge가 기본 화면의 대부분이다. 보너스 증빙 캡처에 불리하다 | 이 Task 밖. TASK-014 후속 소규모 Task로 `internal/topology` 분류 개정(목적지가 observer workload면 `observer: true`, 인프라 Namespace 처리)을 올린다. 사람 결정 필요 | |
-| Q6 | 디자인 산출물 전달 | `dashboard-redesign/`는 레포 루트에 Git 없이 있고 개발 세션의 worktree에서는 보이지 않는다. 적용 시 사람이 `web/` 3개를 worktree의 `internal/api/static/`에 복사해 주거나, 경로를 알려준다. `evidence/`·`tools/`는 커밋하지 않는다 | |
+| Q1 | ADR-009 D6(Accepted, 사람 결정)과 다른 점: ① 색 — D6은 "정상 초록, 지연 노랑, 실패 빨강", 개편안은 정상 Edge를 회색으로 하고 문제만 색 ② 라벨 — D6·TASK-014는 "p95 … ms + 출처 probe", 개편안은 선 위 "1.4ms"로 줄이고 "probe"는 범례·툴팁에만 둠 ③ 정상 Edge 라벨 기본 숨김(커서를 올리거나 "RTT 모두 표시"). L2의 "Edge별 RTT" 증빙은 체크를 켠 캡처가 된다 | ADR-009 D4("실험에서 한눈에 안 보이면 고치고 개정한다")를 근거로 D6을 한 번 개정한다. ①은 채택. ②는 선 위 라벨에 `·probe`를 붙여 출처를 선 위에 남긴다. ③은 채택하되 증빙 캡처는 "RTT 모두 표시"를 켠 화면으로 한다. 개정문은 AI가 초안만 쓰고 승인은 사람 | 색은 "상태 3색 + 중립 1색 + 목업 1색" 원칙. 서비스 노드: 정상 초록·지연 노랑·장애 빨강. Edge: 정상 진한 회색 실선, 지연 노랑 실선, 실패 빨강 점선, 의존 구간 의심(후보) 노랑 점선. 유휴·gone·5분 미관측은 연한 회색 + 짧은 점선(투명도만으로 구분하지 않음). meta-only 상자는 연한 점선 테두리. 색만으로 구분하지 않고 선 모양·글자(DOWN/WARN)로도 드러낸다. 라벨은 선 위 "p95 1.4ms·probe". 정상 Edge 라벨은 기본 숨김, hover와 "RTT 모두 표시"로 표시하고 L2 증빙 캡처는 체크를 켠 화면. `--mock`은 상태 3색과 겹치지 않는 보라 계열. ADR-009 D6·D4 개정문 초안은 AI가 쓰고(근거: D4 "실험에서 한눈에 안 보이면 고치고 개정"), Accepted 승인은 사람이 diff를 보고 한다 (2026-11-26, Human) |
+| Q2 | `assetver` 캐시 버스터를 이 Task에 넣나 | 뺀다. 지금도 `no-cache`로 서빙해 낡은 파일이 남는 문제가 없고, 넣으면 `api.go`·`TestAssetsAreServed`(`src="app.js"` 문자열·`no-cache` 검사)·경계 표 한 줄이 같이 바뀐다. 필요해지면 별도 PR | 제안대로 — `assetver`를 뺀다 (2026-11-26, Human) |
+| Q3 | 개편 적용 시점 | 11/28까지 머지하되 배포는 E1~E5 실험이 끝난 뒤. 머지는 배포가 아니다(digest 갱신은 "배포해도 됨" 뒤). 실험 중 화면이 바뀌면 스크린샷 비교가 어긋난다 | **바꾼다.** 개편을 먼저 배포하고 그다음 E1~E5 실험을 돌린다(실험 중 장애 화면 스크린샷이 최종 UI와 같아야 한다). 11/27 안에 머지하고, 머지 뒤 "배포해도 됨"을 기다리지 않고 바로 `build-push.sh` 명령과 적용 순서를 정리해 준다. 실험은 개편 배포 뒤에 시작한다 (2026-11-26, Human) |
+| Q4 | `measure.py` 실행에 `pip install playwright`와 Chromium 다운로드가 필요하다 | 사람이 허용하면 AI가 설치하고 측정한다. 허용하지 않으면 디자인 세션 측정값을 그대로 쓰고 "재현하지 못함"을 Evidence에 적는다 | 허용한다. 설치나 측정이 막히면 30분 넘게 붙잡지 않고 디자인 세션 측정값을 쓰고 Evidence에 "재현하지 못함"을 적은 뒤 넘어간다 (2026-11-26, Human) |
+| Q5 | 라이브 토폴로지 노이즈: `external → observer-system/observer-hub`(`observer`가 false라 기본 표시)와 `kube-system/* → default/kubernetes` 4개 Edge가 기본 화면의 대부분이다. 보너스 증빙 캡처에 불리하다 | 이 Task 밖. TASK-014 후속 소규모 Task로 `internal/topology` 분류 개정(목적지가 observer workload면 `observer: true`, 인프라 Namespace 처리)을 올린다. 사람 결정 필요 | **이 Task 범위에 넣는다.** "패키지"에 `internal/topology` 추가, UI와 다른 커밋으로 나눈다. 규칙 1: 목적지가 observer workload(observer-system·observer-net)면 `observer: true`(기본 숨김, 기존 토글). 규칙 2: 출발지가 인프라 Namespace(kube-system)인 Edge와 목적지가 `default/kubernetes`인 Edge는 기본 숨김, 토글로 표시. 분류 표 테스트에 두 규칙을 추가하고 기존 TASK-014 테스트는 바꾸지 않는다. Online Boutique 사이 Edge의 분류·매핑 결과는 바뀌면 안 된다 (2026-11-26, Human) |
+| Q6 | 디자인 산출물 전달 | `dashboard-redesign/`는 레포 루트에 Git 없이 있고 개발 세션의 worktree에서는 보이지 않는다. 적용 시 사람이 `web/` 3개를 worktree의 `internal/api/static/`에 복사해 주거나, 경로를 알려준다. `evidence/`·`tools/`는 커밋하지 않는다 | 원본은 `/Users/leeon/Desktop/분산시스템/k3s-ha-observer/dashboard-redesign/web/`. 거기서 3개 파일을 worktree의 `internal/api/static/`로 직접 복사한다. `evidence/`·`tools/`는 커밋하지 않는다 (2026-11-26, Human) |
