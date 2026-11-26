@@ -1576,7 +1576,7 @@
   function edgeRow(e, dir) {
     var sty = edgeStyle(e);
     return h('button', { type: 'button', class: 'erow c-' + sty.color, onclick: function () { S.topEdge = e; S.topSel = null; renderTopology(); } },
-      h('span', { class: 'erow-n ellip', text: dir === 'in' ? e.from : e.to }),
+      h('span', { class: 'erow-n ellip', title: dir === 'in' ? e.from : e.to, text: dir === 'in' ? e.from : e.to }),
       h('span', { class: 'erow-s', text: (EDGE_STATE[e.state] || e.state || '').split(' ')[0] }),
       h('span', { class: 'num', text: e.failed_attempts_1m > 0 ? '실패 ' + e.failed_attempts_1m : '새 ' + e.new_conns_1m }));
   }
@@ -1635,7 +1635,7 @@
     S.incidents.forEach(function (i) { if (i.open && i.target === name && !incident) incident = i; });
     var ev = (incident && incident.evidence) || {};
     side.append(
-      h('div', { class: 'panel-h' }, h('h2', { class: 'ellip', text: name }), h('span', { class: 'sp' }),
+      h('div', { class: 'panel-h' }, h('h2', { class: 'ellip', title: name, text: name }), h('span', { class: 'sp' }),
         h('button', { type: 'button', class: 'x', 'aria-label': '선택 해제', onclick: function () { S.topSel = null; renderTopology(); } }, icon('close'))),
       h('div', { class: 'side-b' },
         sec('서비스 상태', svc ? kv([
@@ -1649,6 +1649,56 @@
         node && node.meta_only ? h('div', { class: 'callout', text: '메타데이터상 존재하지만 관측된 연결이 없습니다.' }) : null,
         sec('들어오는 경로 (' + ins.length + ')', ins.length ? h('div', { class: 'elist' }, ins.map(function (e) { return edgeRow(e, 'in'); })) : h('p', { class: 'muted', text: '없음' })),
         sec('나가는 경로 (' + outs.length + ')', outs.length ? h('div', { class: 'elist' }, outs.map(function (e) { return edgeRow(e, 'out'); })) : h('p', { class: 'muted', text: '없음' }))));
+  }
+
+  // The detail pane can be widened by dragging the handle on its left edge, up
+  // to half of the topology area (like a side panel); double-click or Home puts
+  // it back. The width is a CSS variable on the grid, so a 5-second refresh,
+  // which redraws only the contents, keeps it.
+  var SIDE_MIN = 224;
+  function setupSideResize() {
+    var grid = document.querySelector('.topo-grid'), handle = $('topo-resize'), side = $('topo-side');
+    var raf = 0;
+    function setW(w) {
+      var max = Math.max(SIDE_MIN, Math.floor(grid.clientWidth / 2));
+      grid.style.setProperty('--side-w', Math.max(SIDE_MIN, Math.min(max, Math.round(w))) + 'px');
+    }
+    function reset() { grid.style.removeProperty('--side-w'); redraw(); }
+    function redraw() {
+      if (raf) return;
+      raf = requestAnimationFrame(function () { raf = 0; if (S.tab === 'topology' && S.topo) renderTopology(); });
+    }
+    handle.addEventListener('pointerdown', function (ev) {
+      handle.setPointerCapture(ev.pointerId);
+      handle.classList.add('drag');
+      ev.preventDefault();
+    });
+    handle.addEventListener('pointermove', function (ev) {
+      if (!handle.hasPointerCapture(ev.pointerId)) return;
+      // the handle sits in the middle of the 16px gap between the two panes
+      setW(grid.getBoundingClientRect().right - ev.clientX - 8);
+      redraw();
+    });
+    function end(ev) {
+      handle.classList.remove('drag');
+      if (handle.hasPointerCapture(ev.pointerId)) handle.releasePointerCapture(ev.pointerId);
+      redraw();
+    }
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+    handle.addEventListener('dblclick', reset);
+    handle.addEventListener('keydown', function (ev) {
+      var w = side.getBoundingClientRect().width;
+      if (ev.key === 'ArrowLeft') setW(w + 24);
+      else if (ev.key === 'ArrowRight') setW(w - 24);
+      else if (ev.key === 'Home') { reset(); ev.preventDefault(); return; }
+      else return;
+      ev.preventDefault();
+      redraw();
+    });
+    window.addEventListener('resize', function () {
+      if (grid.style.getPropertyValue('--side-w')) setW(side.getBoundingClientRect().width);
+    });
   }
 
   function buildTopologyLegend() {
@@ -1695,6 +1745,7 @@
       b.addEventListener('click', function () { selectTab(b.getAttribute('data-tab')); });
     });
     buildTopologyLegend();
+    setupSideResize();
     $('topo-q').addEventListener('input', function (ev) { S.topQuery = ev.target.value.trim().toLowerCase(); renderTopology(); });
     $('topo-obs').addEventListener('change', function (ev) { S.topShowObs = ev.target.checked; S.topScale = null; renderTopology(); });
     $('topo-sys').addEventListener('change', function (ev) { S.topShowSys = ev.target.checked; S.topScale = null; renderTopology(); });
