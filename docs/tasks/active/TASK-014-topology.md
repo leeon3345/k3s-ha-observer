@@ -215,7 +215,7 @@ S1·S2는 수집기 바이너리가 있어야 하므로, Claude는 진단 모드
 | AC6 | 충족 | `conntrack/readonly_test.go`: 변경 API 호출이 없음을 소스 검사(`TestWrapperCallsNoMutatingMember`, `TestOnlyTheWrapperImportsNetlink`, `TestNoExportedMutatingName`, 검사기 자체의 변이 테스트). `diag_test.go` `TestOnceOutputHasNoAddressOrPort`: 진단 모드 출력에 IP·포트 없음. 실제 클러스터 출력(S1)에서도 개수만 나왔다 |
 | AC7 | 충족 | 경계 표에 `internal/conntrack`·`internal/topology` 두 행, Agent 쪽 패키지가 Hub 쪽을 import하지 않음(`TestPackageBoundaries`), `go.sum` 커밋, CI `verify` success(위 표) |
 | AC8 | 충족 | 사람 실행 2026-11-25, master-1. 새 이미지 적용 뒤 `verify.sh` PASS 51 / FAIL 0, `task-014-check.sh ac8` Ready 3/3. 아래 "새 이미지 적용 기록" |
-| AC9 | **부분(2026-11-28)**: V2 첫 실행 기록과 실데이터 토폴로지 스크린샷은 있다(아래 "V2 첫 실행"). `v7`(E4 중 화면 변화)은 미실행 | 수집기가 뜬 뒤 `task-014-check.sh v2`와 토폴로지 탭 스크린샷은 받았다. E4는 실험 단계에서 한다 |
+| AC9 | **부분(2026-11-28)**: V2 재현율 16/16 = 100%·정밀도 16/16 = 100%와 "RTT 모두 표시" 토폴로지 스크린샷은 있다(아래 "V2 재실행"). `v7`(E4 중 화면 변화)은 미실행 | `task-014-check.sh v2`와 토폴로지 탭 스크린샷을 받았다. E4는 실험 단계에서 한다 |
 | AC10 | 미실행(사람) | `task-014-check.sh v6 appear|idle` |
 
 ### 남는 일과 제한
@@ -272,3 +272,21 @@ PR #85로 `deploy/40·50·60`의 digest를 같이 바꾼 뒤 `apply.sh`. Hub(Rec
 - **MISSING `frontend → shippingservice`의 원인(추정)**: 이 호출은 프런트엔드가 **장바구니 화면을 볼 때** 배송 견적을 물을 때 생긴다. `ob-traffic.sh`는 장바구니에 담기(`POST /cart`)만 하고 화면(`GET /cart`)은 보지 않아서 주문의 `checkoutservice → shippingservice`만 있었다. `ob-traffic.sh`가 담은 뒤 `GET /cart`를 한 번 하도록 고쳤다(로그 열 형식은 그대로). 다시 `v2`를 돌려 15/16이 16/16이 되는지 확인해야 한다.
 - **미해결 관찰 `frontend → productcatalogservice`가 `idle`**: 마지막 관측은 최신이고 열린 연결도 1개이며, 트래픽은 상품 화면마다 이 서비스를 부른다. 그런데 상태는 `idle`이다. 다른 Edge(예: `frontend → adservice`)는 같은 조건에서 `active`다. 원인은 모른다. "활성 판정"(ESTABLISHED 항목의 남은 timeout이 최대값에서 60초 이내)이 이 연결에서 안 맞는 경우일 수 있다. 다음 실행에서 계속 `idle`이면 그 Edge의 conntrack 항목(남은 timeout)을 확인한다.
 - 수집기 중단 노드 없음.
+
+### V2 재실행 (2026-11-28 08:42:51 KST, 사람 실행, master-1, 이미지 `sha256:686189fc…`, `GET /cart` 포함 트래픽)
+
+PR #97의 `ob-traffic.sh`(주문마다 `GET /cart`)와 `task-014-check.sh v2`(system Edge를 정밀도에서 뺌)로 다시 실행했다.
+
+| 기대 Edge | 상태 | new1m | open | fail |
+|---|---|---|---|---|
+| external → frontend | active | 49 | 0 | 0 |
+| frontend → adservice·cartservice·checkoutservice·currencyservice·recommendationservice | 5개 모두 active | 0 | 1 | 0 |
+| frontend → productcatalogservice | **idle** | 0 | 1 | 0 |
+| frontend → shippingservice | **active (새로 관측)** | 1 | 1 | 0 |
+| checkoutservice → cartservice·currencyservice·emailservice·paymentservice·productcatalogservice·shippingservice | 6개 모두 active | 0 | 1 | 0 |
+| recommendationservice → productcatalogservice | active | 0 | 1 | 0 |
+| cartservice → redis-cart | active | 0 | 2 | 0 |
+
+- **재현율 16/16 = 100%, 정밀도 16/16 = 100%.** 숨긴 Edge: observer 14, system 4. 수집기 중단 노드 없음.
+- **원인 확인**: 첫 실행의 MISSING `frontend → shippingservice`는 `ob-traffic.sh`가 장바구니 화면(`GET /cart`)을 보지 않아서였고, 화면을 보게 한 뒤 바로 생겼다(`new1m` 1).
+- **미해결**: `frontend → productcatalogservice`는 이번에도 `idle`이다(마지막 관측은 최신, 열린 연결 1, 트래픽은 매 라운드 이 서비스를 부른다). 두 번 연속 같은 결과라 일시적 현상이 아니다. 원인은 모른다. **이 Edge가 "활성 판정" 기준에서 계속 비활성으로 나오는 이유**를 확인해야 한다(그 연결의 conntrack 남은 timeout이 packet마다 최대값으로 돌아가는지). 이것이 `idle` 판정 오류라면 AC10의 `v6 idle`(트래픽을 멈추면 10분 뒤 idle) 해석에도 영향이 있다.

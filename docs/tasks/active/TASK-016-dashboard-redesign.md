@@ -153,7 +153,7 @@
 | AC6 | 충족 | 아래 말줄임 표. 잘리는 문장은 모두 `title` 툴팁에 전문이 있고, 장애 행을 누르면 서랍에 전문이 있다 |
 | AC7 | 목업 충족, 실데이터는 사람(AC9) | 전체 상태 요약(KPI 4장), UP/WARN/DOWN 카드, 15분 차트 2개, 장애 발생·복구 시각과 판정 근거, 5초 갱신, 의심·도달 불가, 1440×900 무스크롤(`pageScroll` sh=ih=900) |
 | AC8 | 충족 | 한국어 변환은 `LOCAL` 패턴 4개에만 걸리고 나머지는 원문 그대로이며 원문은 `title`에 남는다(`ltext`·`whyRaw`). 엔진 문구가 바뀌면 깨지는 패턴: `suspected Ns, unreachable Ns, recovery N receipts`(`heartbeat.go`), `N consecutive receipts under Ns apart`(`heartbeat.go`), `ADR-NNN DN recovery`(`heartbeat.go`), `last receipt …; auth failures seen hub-wide: N (…)`(`heartbeat.go`). 패턴이 깨지면 영문이 그대로 보일 뿐 화면은 깨지지 않는다 |
-| AC9 | 미실행(사람) | 배포 뒤 실제 Hub 스크린샷 |
+| AC9 | **충족(2026-11-28), 좁은 창·E 실험 중 장애 화면 제외** | 배포한 이미지(`686189fc…`)의 실제 Hub 화면: 정상 대시보드, 토폴로지(트래픽·주문 중) 기본 상태와 모든 Edge 켠 상태, "RTT 모두 표시" 켠 화면 두 가지(아래 "AC9 진행 기록"·"L2 증빙 화면"). 좁은 창(634px)과 실험 중 장애 화면은 아직 없다 |
 | AC10 | 대기(사람) | ADR-009 개정 1 초안을 `Accepted`로 승인 |
 | AC11 | PR 뒤 | CI 링크는 머지 뒤 기록 |
 | AC12 | 충족 | `go test ./internal/topology`: 새 `classify_quiet_test.go`에 규칙 1 사례 5개·규칙 2 사례 4개와 Online Boutique 사이 Edge 불변 사례 6개. 기존 `classify_test.go`·`topology_test.go`·`fixture_test.go`는 바뀌지 않았다(`git diff origin/main -- internal/topology`는 `classify.go`·`topology.go`·새 테스트 파일뿐). 라이브 스냅샷에 규칙을 적용하면 `observer` 14개(Agent·Hub 출발 13 + `external → observer-hub`), `system` 5개(`kube-system/*` 4개와 `observer-hub → default/kubernetes` 1개 — 마지막은 observer이기도 하다) |
@@ -275,3 +275,8 @@ AC9의 나머지(트래픽 중 토폴로지, "RTT 모두 표시", 좁은 창)는
 - 사람이 `systemctl restart systemd-timesyncd`로 맞추자 11/28 08:03에 master-1·2·3의 노드 장애 3건이 6~10초 만에 복구로 기록됐다. 시계가 한꺼번에 건너뛴 효과다. **실험 기록에서는 장애가 아니라 시계 조정의 관측 오탐으로 분류한다.**
 - 11/26 18:35~21:21의 노드 3개 도달 불가(`auth failures` 1210건)도 같은 원인(Mac 잠자기로 VM 시계가 어긋남)일 가능성이 있다. 그때의 시계 값이 없어 확정하지는 못한다. 위 "범위 밖으로 올리는 것" H3의 원인 후보로 적는다.
 - **운영 규칙**: 실험·스크린샷 전에 Mac과 세 노드의 `date -u`를 비교한다. Mac은 `caffeinate -dims`로 잠들지 않게 한다. 깨어난 뒤에는 각 노드에서 `sudo systemctl restart systemd-timesyncd`.
+
+### L2 증빙 화면과 V2 재실행 (2026-11-28 08:42~08:43 KST, 사람 실행)
+
+- **기본 상태 + "RTT 모두 표시"(08:43:51)**: 12개 서비스·Edge 16개(Observer 13개·시스템 5개 숨김), 배율 92%. 정상 Edge마다 `p95 …ms·probe` 라벨이 선 위에 뜨고(예: `external → frontend` 2.1ms, `frontend → checkoutservice` 3.5ms, `cartservice → redis-cart` 29ms), 노드는 모두 초록, 선은 진한 회색 실선이다. 결제 경로가 모이는 `checkoutservice` 오른쪽에서는 라벨 몇 개가 조금 겹치지만 읽을 수 있다. 이 화면이 L2 "Edge별 RTT" 증빙으로 쓸 수 있는 화면이다.
+- **V2 재실행**: `ob-traffic.sh`가 주문마다 `GET /cart`를 하도록 고친 뒤 재현율 **16/16 = 100%**, 정밀도 **16/16 = 100%**. 앞서 MISSING이던 `frontend → shippingservice`가 `active`(새 연결 1)로 나타났다. 원인이 장바구니 화면 요청이 없던 것이라는 추정이 맞았다. 자세한 표는 TASK-014 Evidence.
