@@ -25,9 +25,9 @@
 #   OB_ORDER_EVERY     place an order every N rounds, 0 = never (default 10)
 #   OB_MAX_TIME        curl --max-time per request, seconds (default 5)
 #   OB_LOG             also append the `run` lines to this file
-#   OB_CARD            demo credit card number for the order form. Default is
-#                      the fake number the upstream loadgenerator uses; Online
-#                      Boutique does not charge anything.
+#   OB_CARD            demo credit card number for the order form, digits only
+#                      (the frontend refuses the dashed form). Default is a
+#                      fake number; Online Boutique does not charge anything.
 #
 # The script has no authentication and sends no credentials. bash 3.2 (the
 # macOS /bin/bash) is enough.
@@ -36,7 +36,12 @@ set -uo pipefail
 OB_INTERVAL=${OB_INTERVAL:-3}
 OB_ORDER_EVERY=${OB_ORDER_EVERY:-10}
 OB_MAX_TIME=${OB_MAX_TIME:-5}
-OB_CARD=${OB_CARD:-4432-8015-6152-0454}
+# Digits only. The upstream loadgenerator writes this number with dashes, but the
+# frontend of this cluster refuses the dashed form (422, "Field 'CcNumber' is
+# invalid: credit_card"), so no order went through and the checkout, payment,
+# shipping and email Edges never appeared (TASK-016, 2026-11-27). 16 digits,
+# a valid Visa number for the form's check; nothing is charged.
+OB_CARD=${OB_CARD:-4432801561520454}
 
 # Upstream product IDs (microservices-demo productcatalogservice).
 PRODUCTS=(OLJCESPC7Z 66VCHSJNUP 1YMWWN1N4O L9ECAV7KIM 2ZYFJ3GM2N 0PUK6V6EV0 LS4PSXUNUM 9SIQT8TOJO 6E92ZMYYFZ)
@@ -106,7 +111,7 @@ EOF
 
 cmd_run() {
 	check_env
-	local jar round=0 idx pid c_home c_prod c_cart c_order started
+	local jar round=0 idx pid c_home c_prod c_cart c_order started order_warned=no
 	jar=$(mktemp "${TMPDIR:-/tmp}/ob-traffic.XXXXXX") || die "mktemp failed"
 	started=$(utc)
 
@@ -144,6 +149,17 @@ cmd_run() {
 				-d "credit_card_cvv=672")
 		fi
 		emit "$(utc) $round $c_home $c_prod $c_cart $c_order"
+		# An order that is not answered with 200 makes no checkout, payment,
+		# shipping or email Edge. Say so once per run of failures, on stderr, so
+		# a refused order is not mistaken for traffic that is going well.
+		if [ "$c_order" != "-" ]; then
+			if [ "$c_order" = 200 ]; then
+				order_warned=no
+			elif [ "$order_warned" = no ]; then
+				order_warned=yes
+				echo "ob-traffic: WARNING the order was answered $c_order, not 200 (round $round). The checkout, payment, shipping and email Edges will not appear. Check OB_CARD and the form values; the frontend's answer says which field it refused." >&2
+			fi
+		fi
 		sleep "$OB_INTERVAL"
 	done
 }
