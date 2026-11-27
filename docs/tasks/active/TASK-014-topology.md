@@ -215,7 +215,7 @@ S1·S2는 수집기 바이너리가 있어야 하므로, Claude는 진단 모드
 | AC6 | 충족 | `conntrack/readonly_test.go`: 변경 API 호출이 없음을 소스 검사(`TestWrapperCallsNoMutatingMember`, `TestOnlyTheWrapperImportsNetlink`, `TestNoExportedMutatingName`, 검사기 자체의 변이 테스트). `diag_test.go` `TestOnceOutputHasNoAddressOrPort`: 진단 모드 출력에 IP·포트 없음. 실제 클러스터 출력(S1)에서도 개수만 나왔다 |
 | AC7 | 충족 | 경계 표에 `internal/conntrack`·`internal/topology` 두 행, Agent 쪽 패키지가 Hub 쪽을 import하지 않음(`TestPackageBoundaries`), `go.sum` 커밋, CI `verify` success(위 표) |
 | AC8 | 충족 | 사람 실행 2026-11-25, master-1. 새 이미지 적용 뒤 `verify.sh` PASS 51 / FAIL 0, `task-014-check.sh ac8` Ready 3/3. 아래 "새 이미지 적용 기록" |
-| AC9 | 미실행(사람) | 수집기가 뜬 지금부터 `task-014-check.sh v2`(재현율 표)·`v7`(E4 기록)과 토폴로지 탭 스크린샷. 화면은 지금까지 목업과 개발 서버로만 확인했다(스크린샷 `Claude outputs/task-014-topology-mock-incident.jpg`) |
+| AC9 | **부분(2026-11-28)**: V2 첫 실행 기록과 실데이터 토폴로지 스크린샷은 있다(아래 "V2 첫 실행"). `v7`(E4 중 화면 변화)은 미실행 | 수집기가 뜬 뒤 `task-014-check.sh v2`와 토폴로지 탭 스크린샷은 받았다. E4는 실험 단계에서 한다 |
 | AC10 | 미실행(사람) | `task-014-check.sh v6 appear|idle` |
 
 ### 남는 일과 제한
@@ -249,3 +249,26 @@ PR #85로 `deploy/40·50·60`의 digest를 같이 바꾼 뒤 `apply.sh`. Hub(Rec
 - **ipBlock 판정: 이 K3s 정책 엔진에서 먹는다.** 세 노드(Hub는 master-3)의 수집기가 모두 Hub 수집 포트에 닿았다. 다른 노드(master-1·2)는 flannel `.0`, Hub와 같은 노드(master-3)는 cni0 `.1`로 오는데 `10.42.N.0/32`·`10.42.N.1/32` 6개만으로 통과했고 넓은 값은 필요 없었다. S4에서 "추정"으로 남긴 같은 노드 경로도 이 6개 안에서 통과한 것으로 확인됐다(`.1` 항목이 정책에서 필요했는지, 같은 노드가 정책을 건너뛰는지는 이 결과만으로는 가르지 못한다).
 - 수집기 로그: 각 수집기는 시작 직후 첫 배치 한 번이 `flow batch not delivered (request failed)`였다. Hub가 같은 시각에 교체되는 중이었기 때문으로 보며(Recreate), 재시도 없이 다음 덤프(10초 뒤)부터 전부 적용됐다(1분 시점 `dumps=7 sent=6 applied=6 send_failures=1`). 제한 1(전송 실패 배치의 세기 누락)의 실제 사례다. 첫 배치는 기준선이라 새 연결 세기에는 영향이 없었다.
 - 수집기 버전 `sha-a5fe2d6`. 수집기·Hub·Agent가 같은 이미지다.
+
+### V2 첫 실행 (2026-11-28 08:32 KST, 사람 실행, master-1, 이미지 `sha256:686189fc…`, 주문 트래픽 중)
+
+`ob-traffic.sh run`을 주문 포함(`OB_ORDER_EVERY=3`)으로 켠 뒤 `KUBECTL="sudo k3s kubectl" scripts/task-014-check.sh v2` 출력. 앞서 11/27에는 주문이 카드 번호 형식 때문에 `422`로 거부돼 결제 경로 Edge가 한 번도 관측되지 않았다(TASK-016 Evidence, PR #96).
+
+| 기대 Edge | 상태 | via | new1m | open | fail |
+|---|---|---|---|---|---|
+| external → frontend | active | yes | 50 | 0 | 0 |
+| frontend → adservice | active | yes | 0 | 1 | 0 |
+| frontend → cartservice | active | yes | 0 | 1 | 0 |
+| frontend → checkoutservice | active | yes | 0 | 1 | 0 |
+| frontend → currencyservice | active | yes | 0 | 1 | 0 |
+| frontend → productcatalogservice | **idle** | yes | 0 | 1 | 0 |
+| frontend → recommendationservice | active | yes | 0 | 1 | 0 |
+| frontend → shippingservice | **MISSING** | | | | |
+| checkoutservice → cartservice·currencyservice·emailservice·paymentservice·productcatalogservice·shippingservice | 6개 모두 active | yes | 0 | 1 | 0 |
+| recommendationservice → productcatalogservice | active | yes | 0 | 1 | 0 |
+| cartservice → redis-cart | active | yes | 0 | 2 | 0 |
+
+- **재현율 15/16 = 94%**, **정밀도 15/19 = 79%**. 기대 목록에 없는 4개는 `kube-system/{coredns, local-path-provisioner, metrics-server, traefik} → default/kubernetes`(`via=default/kubernetes`)다. 실제 호출이고 오분류가 아니다. 이 Edge들은 Q5로 `system` 처리돼 화면 기본에서 숨겨지므로 앱 Edge만 보면 정밀도는 15/15다. `v2`가 이를 정밀도 분모에 넣었기 때문에 스크립트를 고쳤다(`system` Edge는 "left out"으로 따로 센다).
+- **MISSING `frontend → shippingservice`의 원인(추정)**: 이 호출은 프런트엔드가 **장바구니 화면을 볼 때** 배송 견적을 물을 때 생긴다. `ob-traffic.sh`는 장바구니에 담기(`POST /cart`)만 하고 화면(`GET /cart`)은 보지 않아서 주문의 `checkoutservice → shippingservice`만 있었다. `ob-traffic.sh`가 담은 뒤 `GET /cart`를 한 번 하도록 고쳤다(로그 열 형식은 그대로). 다시 `v2`를 돌려 15/16이 16/16이 되는지 확인해야 한다.
+- **미해결 관찰 `frontend → productcatalogservice`가 `idle`**: 마지막 관측은 최신이고 열린 연결도 1개이며, 트래픽은 상품 화면마다 이 서비스를 부른다. 그런데 상태는 `idle`이다. 다른 Edge(예: `frontend → adservice`)는 같은 조건에서 `active`다. 원인은 모른다. "활성 판정"(ESTABLISHED 항목의 남은 timeout이 최대값에서 60초 이내)이 이 연결에서 안 맞는 경우일 수 있다. 다음 실행에서 계속 `idle`이면 그 Edge의 conntrack 항목(남은 timeout)을 확인한다.
+- 수집기 중단 노드 없음.

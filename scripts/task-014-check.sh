@@ -228,8 +228,15 @@ import json, os, sys
 d = json.load(sys.stdin)
 expected = [l for l in os.environ["EXPECTED"].splitlines() if l]
 edges = {}
+hidden_obs = hidden_sys = 0
 for e in d.get("edges") or []:
+    # The screen hides these by default (ADR-011 D6, TASK-016 Q5); they are not
+    # application calls, so they stay out of recall and precision.
     if e.get("observer"):
+        hidden_obs += 1
+        continue
+    if e.get("system"):
+        hidden_sys += 1
         continue
     edges[(e["from"], e["to"])] = e
 hit = 0
@@ -252,6 +259,7 @@ if extra:
     for k in sorted(extra):
         e = edges[k]
         print("  %s>%s  state=%s via=%s" % (k[0], k[1], e.get("state"), e.get("via_service", "")))
+print("left out (hidden by default): observer %d, system %d" % (hidden_obs, hidden_sys))
 print("collectors stopped:", ",".join(d.get("collectors_stopped") or []) or "none")
 ' | tee -a "${TMPDIR:-/tmp}/task014-v2.$$"
 	record "v2 $(grep -E '^(recall|precision)' "${TMPDIR:-/tmp}/task014-v2.$$" | tr '\n' ' ')"

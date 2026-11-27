@@ -140,6 +140,12 @@ cmd_run() {
 		c_order=-
 		if [ "$OB_ORDER_EVERY" -gt 0 ] && [ $((round % OB_ORDER_EVERY)) -eq 0 ]; then
 			c_cart=$(code "$jar" POST /cart -d "product_id=$pid" -d "quantity=1")
+			# Look at the cart, as a shopper does after adding to it: the page asks
+			# the shipping service for a quote, which is the frontend ->
+			# shippingservice call of the upstream architecture. Without this the
+			# only shipping call is the one the order makes, from checkout. Its
+			# answer is not a column of the log.
+			code "$jar" GET /cart >/dev/null
 			c_order=$(code "$jar" POST /cart/checkout \
 				-d "email=someone@example.com" \
 				-d "street_address=1600 Amphitheatre Parkway" \
