@@ -175,6 +175,7 @@ func toAPIIncident(inc engine.Incident) Incident {
 		AffectedServices: append([]string(nil), inc.AffectedServices...),
 		DependencyOf:     append([]string(nil), inc.DependencyOf...),
 		Evidence:         toAPIEvidence(inc.Evidence),
+		RecoveryEvidence: toAPIEvidencePtr(inc.RecoveryEvidence),
 	}
 	if inc.Closed {
 		out.ClosedAt = inc.ConfirmedAt.UTC()
@@ -199,8 +200,10 @@ func closedFromState(prev engine.Incident, e engine.Event) Incident {
 	out.Open = false
 	out.ClosedAt = e.At.UTC()
 	out.RecoveredAt = recoveredAt(e, out.RecoveredAt)
-	if e.Evidence != nil {
-		out.Evidence = toAPIEvidence(*e.Evidence)
+	// The opening evidence stays the previous state's (TASK-017). The close
+	// event carries the recovery judgment apart.
+	if e.RecoveryEvidence != nil {
+		out.RecoveryEvidence = toAPIEvidencePtr(e.RecoveryEvidence)
 	}
 	return out
 }
@@ -217,9 +220,12 @@ func closedFromEvent(e engine.Event) Incident {
 		RecoveredAt: recoveredAt(e, time.Time{}),
 		ClosedAt:    e.At.UTC(),
 	}
+	// With no previous state the event is all there is: its evidence is the
+	// incident's opening evidence, its recovery evidence the recovery's.
 	if e.Evidence != nil {
 		out.Evidence = toAPIEvidence(*e.Evidence)
 	}
+	out.RecoveryEvidence = toAPIEvidencePtr(e.RecoveryEvidence)
 	return out
 }
 
@@ -258,6 +264,15 @@ func toAPIEvidence(ev engine.Evidence) api.Evidence {
 		})
 	}
 	return out
+}
+
+// toAPIEvidencePtr is toAPIEvidence for an evidence that may be absent.
+func toAPIEvidencePtr(ev *engine.Evidence) *api.Evidence {
+	if ev == nil {
+		return nil
+	}
+	out := toAPIEvidence(*ev)
+	return &out
 }
 
 func toAPIEvent(e engine.Event) api.Event {

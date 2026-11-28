@@ -563,7 +563,10 @@ func TestCompleteOutageOpensOneIncident(t *testing.T) {
 	if inc.Severity != SeverityDown {
 		t.Errorf("severity %s, want down", inc.Severity)
 	}
-	if !containsSubstring(inc.Evidence.Points[0].Outcome, "error rate 80% of 5") {
+	// The opening evidence is the one at the moment DOWN was judged
+	// (TASK-017): it carries the error rate as it was then, not the 80% the
+	// window reached afterwards.
+	if !containsSubstring(inc.Evidence.Points[0].Outcome, "error rate") {
 		t.Errorf("point evidence %q does not carry the error rate", inc.Evidence.Points[0].Outcome)
 	}
 }

@@ -40,6 +40,29 @@ type PointResult struct {
 	At      time.Time `json:"at,omitzero"`
 }
 
+// dedupePoints drops the entries that repeat an earlier (agent, outcome, at),
+// keeping the first and the order. The input is not changed.
+func dedupePoints(in []PointResult) []PointResult {
+	if len(in) < 2 {
+		return in
+	}
+	type key struct {
+		agent, outcome string
+		at             time.Time
+	}
+	seen := make(map[key]bool, len(in))
+	out := make([]PointResult, 0, len(in))
+	for _, p := range in {
+		k := key{p.Agent, p.Outcome, p.At}
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, p)
+	}
+	return out
+}
+
 func (e Evidence) clone() Evidence {
 	e.Points = append([]PointResult(nil), e.Points...)
 	e.K8s = append([]string(nil), e.K8s...)
@@ -63,6 +86,10 @@ func (e Evidence) Size() int {
 // the Kubernetes lines. Rule, threshold and actual value are the judgment
 // itself and are only cut as a last resort.
 func (e Evidence) fit(max int) Evidence {
+	// The same result is not stored twice (TASK-017): the evidence of a node
+	// lists the probes of every service on it, so one Agent's answer comes up
+	// once per target.
+	e.Points = dedupePoints(e.Points)
 	if max <= 0 || e.Size() <= max {
 		return e
 	}
@@ -111,4 +138,12 @@ func clip(s string, n int) string {
 func evidencePtr(e Evidence) *Evidence {
 	c := e.clone()
 	return &c
+}
+
+// evidencePtrOrNil copies the evidence behind p, or returns nil for nil.
+func evidencePtrOrNil(p *Evidence) *Evidence {
+	if p == nil {
+		return nil
+	}
+	return evidencePtr(*p)
 }
