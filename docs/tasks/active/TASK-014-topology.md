@@ -52,7 +52,7 @@ S1·S2는 수집기 바이너리가 있어야 하므로, Claude는 진단 모드
    - 활성·갱신(L3): 덤프마다 갱신. 마지막 관측 10분 뒤 `idle`, 연결 항목이 사라지면 `gone`. 메모리 상한 1,000개, 넘치면 가장 오래 관측되지 않은 Edge부터 지우고 센다(ADR-007 K7).
    - 품질(L2): 관측 — 1분 새 연결 수, 현재 연결 수(게이지), 응답 없는 시도 수. 능동 Probe — **호출자 Pod가 있는 노드의 Agent → 대상 Service** 연결 RTT p95와 Timeout 여부(TASK-006 결과, 저장소에 이미 있음). 출처를 `observed`/`probe`로 나눠 싣는다(D3).
 5. **조회 API와 화면** (`internal/api`, ADR-009 D6)
-   - `api.TopologyEdge`에 필드를 더한다: `via_service`, `observer`, `state`(`active`/`idle`/`gone`), `new_conns_1m`, `active_conns`, `failed_attempts_1m`, `probe_timeout`. 기존 필드(`from`·`to`·`source`·`rtt_ms`·`last_seen_at`)는 그대로. `TopologyNode`에 `meta_only`(메타데이터상 존재, 관측 Edge 없음)를 더한다.
+   - `api.TopologyEdge`에 필드를 더한다: `via_service`, `observer`, `state`(`active`/`idle`/`gone`), `new_conns_1m`, `active_conns`, `failed_attempts_1m`, `probe_timeout`, **`last_activity_at`**(2026-11-28 범위 보완, 아래 Evidence "범위 보완"). 기존 필드(`from`·`to`·`source`·`rtt_ms`·`last_seen_at`)는 그대로. `TopologyNode`에 `meta_only`(메타데이터상 존재, 관측 Edge 없음)를 더한다.
    - 토폴로지 탭: 라이브러리 없이 직접 그린 SVG(ADR-009 D1·D2). 배치는 **결정적 층 배치**(외부 진입 → frontend → 1단계 호출 대상 → 2단계 …, 같은 층은 이름순)로 한다. 힘 기반 배치는 쓰지 않는다(Q4).
    - 표현(D6): 관측 실선 / Probe만 연한 점선 / 실패 빨간 점선(응답 없는 시도가 관측된 Edge) / 의존 구간 의심(후보) 노란 점선, 색은 대상 상태와 Edge 실패 중 나쁜 쪽, 굵기 3단계, 라벨 Probe RTT p95 + "probe", 5분 무관측 흐리게, Observer 발 토글, 범례 상시 표시(라벨 RTT의 의미 포함).
    - 클릭: 노드 → 서비스 상태·근거, Edge → 마지막 관측 시각·새 연결 수·실패 시도. 클릭한 서비스의 들어오고 나가는 경로 강조. 서비스 이름 검색(과제 §9 권장).
@@ -224,6 +224,7 @@ S1·S2는 수집기 바이너리가 있어야 하므로, Claude는 진단 모드
 - **제한 1 — 전송 실패한 배치의 세기 누락**: 수집기는 재시도하지 않는다(배치가 전체 표라서 다음 것이 대신한다). 전송이 실패한 그 한 번의 `new`·`unanswered` 표시는 다음 배치로 넘어가지 않아 새 연결 수·응답 없는 시도 수가 그만큼 빠진다.
 - **제한 2 — Probe만 대상은 선이 아니라 상자**: Probe는 호출자가 누군지 알려 주지 않아 "Probe만 알려진" Edge를 만들 수 없다. 그래서 모든 Edge는 `source: observed`이고, ADR-009 D6의 "Probe로만 알려진 대상은 연한 점선"은 관측된 연결이 없는 서비스를 연한 점선 상자로 그리는 것으로 구현했다.
 - **제한 3 — DaemonSet 소유자 이름**: Task 본문은 소유자가 없거나 ReplicaSet이 아니면 Pod 이름을 쓰라고 했지만, 기존 `k8s.WorkloadName`과 같게 DaemonSet·StatefulSet Pod는 소유자 이름을 쓴다. 재시작마다 Edge가 새로 생기지 않게 하려는 것이다(사람 확인 대기).
+- **제한 4 — 활동이 있는데 idle로 나온 일시적 관찰**: 2026-11-28 08:32·08:42 KST에 `frontend → productcatalogservice`가 연결이 살아 있는데(conntrack 확인) `idle`이었고, 09:02 이후 재현되지 않았다. 노드 시계 조정(08:03)과 시간이 겹치나 인과는 검증하지 않았고 원인은 미확정이다. ADR-011 V13(keepalive로 active가 오래 남는 경우)과 반대 방향이다. 결함이 아니라 미해결 관찰로 두고 Edge별 `last_activity_at`으로 추적한다("idle 관찰의 후속").
 - Pod IP 재사용은 호출 시점의 캐시로 분류해 재사용 직후 한 번 오분류할 수 있다. 출발 노드 항목이 없는 연결은 백엔드 노드 항목으로 대신 만들지 않으므로 누락된다(ADR-011 D2 "남는 위험").
 - Edge는 메모리에만 있다(ADR-007 K7 1차). 증거 번들에는 현재 Edge 목록이 실린다. DB 저장은 3단계.
 - 수집기는 노드 네트워크 설정을 바꿀 수 있는 신뢰 경계이고 UID 0이다. 읽기 전용 래퍼와 테스트는 우리 코드의 실수만 막는다. 침해된 수집기는 가짜 Edge를 보낼 수 있다. 보고서 한계 절에 적는다.
@@ -289,4 +290,20 @@ PR #97의 `ob-traffic.sh`(주문마다 `GET /cart`)와 `task-014-check.sh v2`(sy
 
 - **재현율 16/16 = 100%, 정밀도 16/16 = 100%.** 숨긴 Edge: observer 14, system 4. 수집기 중단 노드 없음.
 - **원인 확인**: 첫 실행의 MISSING `frontend → shippingservice`는 `ob-traffic.sh`가 장바구니 화면(`GET /cart`)을 보지 않아서였고, 화면을 보게 한 뒤 바로 생겼다(`new1m` 1).
-- **미해결**: `frontend → productcatalogservice`는 이번에도 `idle`이다(마지막 관측은 최신, 열린 연결 1, 트래픽은 매 라운드 이 서비스를 부른다). 두 번 연속 같은 결과라 일시적 현상이 아니다. 원인은 모른다. **이 Edge가 "활성 판정" 기준에서 계속 비활성으로 나오는 이유**를 확인해야 한다(그 연결의 conntrack 남은 timeout이 packet마다 최대값으로 돌아가는지). 이것이 `idle` 판정 오류라면 AC10의 `v6 idle`(트래픽을 멈추면 10분 뒤 idle) 해석에도 영향이 있다.
+- **미해결(2026-11-28 후속은 아래 "idle 관찰의 후속")**: `frontend → productcatalogservice`는 이번에도 `idle`이다(마지막 관측은 최신, 열린 연결 1, 트래픽은 매 라운드 이 서비스를 부른다). 두 번 연속 같은 결과라 일시적 현상이 아니다. 원인은 모른다. **이 Edge가 "활성 판정" 기준에서 계속 비활성으로 나오는 이유**를 확인해야 한다(그 연결의 conntrack 남은 timeout이 packet마다 최대값으로 돌아가는지). 이것이 `idle` 판정 오류라면 AC10의 `v6 idle`(트래픽을 멈추면 10분 뒤 idle) 해석에도 영향이 있다.
+
+### 범위 보완: Edge에 last_activity_at (2026-11-28, Design 결정, Human 승인)
+
+- **결정**: Design 세션이 `frontend → productcatalogservice`의 idle 관찰(아래)을 결함이 아니라 "미해결 관찰"로 기록하고, 원인을 따라갈 수 있게 보조 수단 **하나만** 승인했다. `/api/v1/topology`의 Edge에 `last_activity_at`(마지막 활동으로 판정된 시각, RFC3339 UTC)을 더한다. 승인: Human, 2026-11-28. TASK-014 Status는 APPROVED를 유지한다.
+- **범위**: 서비스 이름 단위 값이다. IP·포트는 없고 AC6과 충돌하지 않는다. 흐름별 상태·남은 timeout 노출, `/diag` 확장, ADR-011 D2 개정, `nf_conntrack_acct` 도입은 승인되지 않았다(새 기능, 마감 12/1).
+- **구현**: `api.TopologyEdge.LastActivityAt`(`json:"last_activity_at,omitzero"`). 값은 idle·active 판정에 쓰는 `lastActivity`와 같은 값이다(별도 계산 없음). 대시보드는 Edge 상세에 "마지막 활동 HH:MM:SS KST (N 전)"을 보이고 값이 없으면 줄을 숨긴다.
+- **테스트**: (a) 활동 있는 덤프가 값을 갱신한다, (b) 활동 없는 덤프는 값을 바꾸지 않고 `last_seen_at`만 움직인다, (c) 마지막 활동 + 10분을 넘기면 `idle`이고 값은 그대로다. 구현을 `last_seen`으로 바꾸면 (b)(c)가 실패하는 것을 확인했다. UI는 Chromium에서 값이 있는 Edge와 없는 Edge를 눌러 확인했다.
+- **사람이 쓰는 수단**: `scripts/clock-check.sh`(Mac에서 세 노드와 시계 비교, 고치는 명령은 보여 주기만 함), `task-014-check.sh v6 check FROM TO`(트래픽을 멈추기 전에 Edge가 active이고 `last_activity_at`이 최근인지), `v6 watch FROM TO`(30초 간격 12분, 상태·`last_activity_at`·새 연결을 기록하고 idle이 된 시각을 `last_activity_at + 10분`과 대조). 토큰은 환경변수 `TOKEN`이나 Secret에서 읽고 파일에 남기지 않는다. 스크립트는 가짜 Hub·가짜 ssh로 확인했다(구버전 Hub는 NOT READY로 알린다).
+
+### idle 관찰의 후속 (2026-11-28)
+
+- **관찰**: 08:32·08:42 KST의 `v2`에서 `frontend → productcatalogservice`만 `idle`(새 연결 0, 열린 연결 1, `last_seen_at` 최신).
+- **Development의 확인**: ① master-1에서 `conntrack -L -d <productcatalog ClusterIP>`를 10초 간격으로 두 번: frontend Pod의 ESTABLISHED 항목의 남은 timeout이 86399 → 86398로, 패킷이 오가며 최대값으로 돌아온다. ② `nf_conntrack_tcp_timeout_established`와 세 수집기 로그의 `established_timeout_s`가 모두 86400이다. ③ 같은 입력(남은 timeout 86399, 최대 86400, 새 연결 없음)을 15분 동안 `topology.Build`에 넣는 임시 테스트는 Edge를 `active`로 둔다. 즉 판정 규칙·최대값 읽기는 원인이 아니다.
+- **Design의 확인**(09:02~09:04 KST, `/api/v1/topology` 8회 조회): 이 Edge는 매번 `active`였고 Edge 34개가 모두 `active`였다. 08:32·08:42의 idle은 지속되지 않았고 09:02 이전에 저절로 풀렸다. `last_seen_at`은 모든 Edge에서 같은 값(배치 수신 시각)이라 Edge별 활동 근거로 쓸 수 없다.
+- **유력하지만 검증하지 않은 원인**: 08:03 KST의 노드 시계 조정(맥북 슬립 뒤 UTM VM 시계 보정). idle 관찰이 조정 뒤 30~40분 안에만 있었다. 인과는 검증하지 않았고, 이 Edge 하나만 idle이었던 이유는 설명되지 않는다.
+- **제한 4로 기록**(위 "남는 일과 제한").
