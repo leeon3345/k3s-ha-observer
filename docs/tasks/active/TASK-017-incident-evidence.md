@@ -105,3 +105,17 @@
 
 - 이미지 재빌드·digest PR·적용. `last_activity_at`(PR #99)과 이번 변경이 한 이미지에 들어간다. 적용 뒤 종료된 장애의 상세에서 "판정 근거 (개시)"와 "복구 근거"를 확인한다.
 - 작업 시간은 따로 재지 않았다. 범위는 지시문 안에 머물렀고(마이그레이션 불필요), 중간에 멈추고 보고해야 할 일은 없었다.
+
+### Design 검토 결과와 후속 확인 (2026-11-28)
+
+**Design 결정**: ① 개시 근거 고정(열린 뒤 변화는 근거에 넣지 않음)은 의도한 결과이고 고친 엔진 테스트 3개를 승인한다. 열린 뒤의 변화는 전이 기록(`severity_changes`, `updated` 이벤트)과 `recovery_evidence`로 남긴다. ② 2KiB 한도를 개시·복구 근거에 각각 적용하는 것을 승인한다(잘림 표시 확인 요청). ③ `incidents.observed_at`을 개시 근거 시각에 고정하는 것을 승인한다(쓰는 쿼리가 있으면 보고만).
+
+**확인 1 — `observed_at`을 쓰는 쿼리** (보고만, 고치지 않음): 없다. `incidents.observed_at`은 쓰기(`upsertIncident`, `incident_transitions` insert)와 읽기(`incidentColumns`에서 `incidentRow.ObservedAt`으로 스캔)만 있고, 그 값을 `WHERE`·`ORDER BY`·삭제 조건·인덱스에 쓰는 곳이 없다. 보존 기간 삭제는 `closed_at, incident_id` 순(`prune.go`), 열린 장애는 `incident_id` 순(`restore.go`), 닫힌 장애는 `closed_at DESC`, 증거 번들은 `opened_at`(`export.go`)이다. `internal/hub`의 `ObservedAt` 사용은 메트릭·Probe 시료의 것이라 별개다.
+
+**확인 2 — 잘림 표시**: API는 `evidence.truncated`와 `recovery_evidence.truncated`를 둘 다 싣는다(`api.Evidence`가 같은 구조이고, persist 테스트가 복구 근거만 클 때 복구 근거에만 `truncated`가 서고 개시 근거는 잘리지 않음을 확인한다). 화면은 개시 근거의 잘림 표시만 있어서 **복구 근거에도 같은 표시를 더했다**(상세의 "복구 근거" 아래 "복구 근거가 저장 한도를 넘어 일부 줄였습니다.", 개시 쪽은 "판정 근거(개시)가 …"). Chromium에서 두 표시가 함께 나오는 것을 확인했다.
+
+**확인 3 — 심각도가 바뀐 장애의 목록 한 줄**: 맞지 않는 경우가 **있다.** 엔진 시나리오(`TestPromotionAndDemotion`의 흐름)로 확인했다. 서비스 장애가 Suspected로 열렸다가 DOWN으로 승격되면 목록 한 줄은 현재 심각도 DOWN과 개시 근거(`ADR-006 D2 Suspected`, `1 of 3 points failing`)를 함께 보이는데, DOWN을 만든 근거(`ADR-006 D2 DOWN`, `2 of 3 points failing`, 지점별 결과)는 메모리의 `updated` 이벤트에만 있다.
+- 그 전이 근거는 **API에 없고**(`api.Incident`에 전이 필드가 없고, `api.Event`는 evidence를 싣지 않는다) **저장되지도 않는다**(`incident_transitions`에는 `from_state`·`to_state`·`reason`·`detail`만 있고 evidence 컬럼이 없으며, `updated` 이벤트의 evidence는 저장하지 않는다).
+- 그래서 "화면만 고치면 되는" 경우가 아니다. 전이 근거를 보이려면 API와 저장소 변경이 필요하다. Design 결정대로 **하지 않고 한계로 기록한다.**
+- 화면에서는 목록 열 제목을 **"판정 근거 (개시)"**로 바꿔 이 열이 장애가 열릴 때의 근거라는 것을 열 이름이 말하게 했다(상세의 제목은 이미 "(개시)").
+- **한계(승격·강등된 장애)**: 목록과 상세의 판정 근거는 장애가 열릴 때의 것이다. 승격·강등을 만든 근거는 보이지 않고, 전이의 시각·방향은 `severity_changes`(엔진·DB의 `severity_changes` 컬럼)에는 있으나 API에는 아직 나오지 않는다. 필요해지면 `api.Incident`에 전이 목록(시각·방향·그 단계의 근거)을 싣고 전이 근거를 저장하는 변경을 별도 Task로 한다.

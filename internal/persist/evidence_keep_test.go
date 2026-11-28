@@ -168,6 +168,11 @@ func TestEvidenceColumnBoundsEachPartOnItsOwn(t *testing.T) {
 	if got.Evidence.Note != openingEv.Note || got.Evidence.Truncated {
 		t.Errorf("the opening evidence was cut by the recovery's size: %+v", got.Evidence)
 	}
+	// The cut is marked where it happened, so the API and the screen can say
+	// which part was shortened.
+	if got.RecoveryEvidence == nil || !got.RecoveryEvidence.Truncated {
+		t.Errorf("the cut recovery evidence is not marked truncated: %+v", got.RecoveryEvidence)
+	}
 	if got.RecoveryEvidence == nil || len(mustJSON(got.RecoveryEvidence)) > maxEvidenceBytes+64 {
 		t.Errorf("the recovery evidence is not bounded: %d bytes", len(mustJSON(got.RecoveryEvidence)))
 	}
