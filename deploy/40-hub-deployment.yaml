@@ -1,10 +1,11 @@
 # Hub Deployment (TASK-011 Scope 3, ADR-001 D2 and D4, ADR-010 D3~D5).
 #
-# IMAGE: the digest below is the TASK-017 image (built and pushed 2026-11-28
-# with scripts/build-push.sh from main at or after 6b81d7f, PR #103): the
-# TASK-016 image plus Edge last_activity_at (PR #99), the incident evidence kept
-# as it opened with the recovery evidence apart (TASK-017) and the severity
-# transition log line. That binary serves the
+# IMAGE: the digest below is the TASK-019 image (built and pushed 2026-11-28
+# with scripts/build-push.sh from main at 3e5cdac, PR #108): the TASK-017
+# image plus the external-review dashboard fixes (PR #104, #106, #107, #108:
+# recovered severity & Korean evidence labels, 11px SVG floor, RTT label
+# spacing, narrow-viewport topology height and the collapsible detail pane).
+# That binary serves the
 # query port the readiness and liveness probes below use, refuses to start
 # without a token verifier, stores incidents in the database named by the
 # observer-db Secret (TASK-015), and adds POST /v1/flows, the Edge aggregation
@@ -78,7 +79,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: hub
-          image: docker.io/leeon3345/k3s-ha-observer@sha256:a051b7ab26ff253197dc905342cbceb1e6a4ffd8fd3b4e38791caf939b00a3bb
+          image: docker.io/leeon3345/k3s-ha-observer@sha256:891c9410d0f21de53f3909f487280186b8129280266096c8b931acba8b43d1a2
           imagePullPolicy: IfNotPresent
           command: ["hub"]
           ports:
