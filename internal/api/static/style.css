@@ -346,14 +346,14 @@ button { font: inherit; color: inherit; }
 .kv dt { color: var(--text-muted); }
 .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-14); }
-.tbl th { text-align: left; color: var(--text-muted); font-weight: 400; font-size: var(--fs-12); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.tbl th { white-space: nowrap; text-align: left; color: var(--text-muted); font-weight: 400; font-size: var(--fs-12); padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .tbl td { padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .tbl td.num, .tbl td.nw { white-space: nowrap; }
 .lines { margin: 0; padding-left: 18px; font-size: var(--fs-14); }
 .callout { padding: 12px 16px; border-radius: var(--radius-md); font-size: var(--fs-14); background: var(--surface-2); }
 .link { background: none; border: 0; padding: 0; color: var(--accent-text); cursor: pointer; font: inherit; text-decoration: underline; }
 .dlist { display: grid; }
-.dlist .inc-row { padding: 0 8px 0 20px; grid-template-columns: 104px minmax(0, 1fr) 68px 16px; }
+.dlist .inc-row { padding: 0 8px 0 20px; grid-template-columns: 128px minmax(0, 1fr) 68px 16px; }
 .dlist .inc-row > :nth-child(3), .dlist .inc-row > :nth-child(n+5):not(.go) { display: none; }
 
 /* ---------- topology (TASK-014, ADR-009 D6) ---------- */
@@ -512,6 +512,11 @@ button { font: inherit; color: inherit; }
   html, body { height: 100%; overflow: hidden; }
   .incidents { min-height: 0; }
   .topo-main { min-height: 0; }
+}
+/* A narrow window stacks the header checks and the legend; the picture keeps
+   a height of its own and the page scrolls instead. */
+@media (max-width: 1099px) {
+  .topo-main .panel-b { min-height: 360px; }
 }
 @media (max-width: 760px) {
   .top { gap: 12px 16px; padding: 8px 16px; }
