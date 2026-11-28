@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Fake ssh for test-e2e.sh. The command is what follows "--". A kill -STOP starts
+# a fault cycle for the fake Hub, a kill -CONT ends it. Nothing is executed.
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
+shift
+cmd="$*"
+d=${MOCK_DIR:?}
+ms() { perl -MTime::HiRes=time -e 'printf "%d\n", time()*1000'; }
+case "$cmd" in
+"date -u +%s.%N") perl -MTime::HiRes=time -e 'printf "%.9f\n", time()' ;;
+*NO_SUDO*) echo DONE ;;
+*"crictl ps"*) echo 4242 ;;
+*"kill -STOP"*)
+	n=$(($(ls "$d" | grep -c -- '-fault$') + 1))
+	ms >"$d/cycle-$n-fault"
+	;;
+*"kill -CONT"*)
+	n=$(ls "$d" | grep -c -- '-fault$')
+	[ "$n" -gt 0 ] && [ ! -f "$d/cycle-$n-recover" ] && ms >"$d/cycle-$n-recover"
+	;;
+esac
+exit 0

@@ -1,0 +1,27 @@
+{
+  "events": [
+    {
+      "at": "2026-11-28T10:00:13.200Z",
+      "type": "incident_opened",
+      "incident_id": "i-1",
+      "to": "suspected",
+      "kind": "availability",
+      "target": "currencyservice"
+    },
+    {
+      "at": "2026-11-28T10:00:14.900Z",
+      "type": "incident_updated",
+      "incident_id": "i-1",
+      "from": "suspected",
+      "to": "down",
+      "reason": "second failure"
+    },
+    {
+      "at": "2026-11-28T10:02:40.000Z",
+      "type": "incident_closed",
+      "incident_id": "i-1",
+      "detail": "recovered at 2026-11-28T10:02:13.000Z"
+    }
+  ],
+  "incidents": []
+}

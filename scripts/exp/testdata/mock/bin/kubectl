@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Fake kubectl for test-e2e.sh: canned answers, never touches a cluster.
+args="$*"
+case "$args" in
+*"get ns "*) echo "namespace/online-boutique" ;;
+*"get deploy"*) printf 'currencyservice=1\nfrontend=1\n' ;;
+*"get networkpolicy"*) ;;
+*"get pods -l app="*"jsonpath"*) echo "currencyservice-abc12 master-3" ;;
+*"lastTransitionTime"*) echo "2026-01-01T00:00:00Z" ;;
+*"get pod "*"jsonpath"*) echo "Running ready=true restarts=0" ;;
+*"custom-columns"*) printf 'NAME PHASE READY RESTARTS NODE\ncurrencyservice-abc12 Running true 0 master-3\n' ;;
+esac
+exit 0

@@ -1,0 +1,2 @@
+{"at": "2026-11-28T10:00:00.000Z", "expect": "none", "forbid": "", "hub_offset_ms": 0, "note": "30 minutes, no fault", "primary_kinds": "", "primary_targets": "", "related": "", "round": 1, "t": 1795860000000, "type": "round_start", "variant": "idle"}
+{"at": "2026-11-28T10:30:00.000Z", "round": 1, "t": 1795861800000, "type": "round_end", "variant": "idle"}
