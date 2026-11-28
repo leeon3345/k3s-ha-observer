@@ -473,6 +473,7 @@ func (h *hubRun) step(now time.Time) {
 	h.state = next
 	h.book.update(prev, next, events)
 	h.logEvents(events)
+	h.logTransitions(prev, events)
 	if len(events) > 0 {
 		h.persistEvents(prev, next, events)
 		if h.opts.OnEvents != nil {
@@ -518,6 +519,51 @@ func (h *hubRun) logEvents(events []engine.Event) {
 			"type", e.Type, "kind", e.Kind, "target", e.Target,
 			"from", e.From, "to", e.To, "incident_id", e.IncidentID,
 			"reason", e.Reason, "detail", e.Detail)
+	}
+}
+
+// logTransitions writes one structured line for each step of an open
+// incident's severity (Suspected to DOWN, DOWN back to Suspected). The incident
+// keeps the evidence it opened with and the API and the database hold no
+// transition evidence, so this line is where the evidence of a step is kept:
+// the experiment record reads it from the Hub's log (TASK-017 follow-up).
+//
+// The fields are the incident, the target and kind, the severity before and
+// after, the time (UTC) and the evidence in the shape of the incident's own,
+// already bounded to the same 2 KiB. Evidence holds service, Agent and node
+// names and counts; no address, no port, no token. The detection is not
+// touched: this only reads the events the engine returned.
+func (h *hubRun) logTransitions(prev engine.State, events []engine.Event) {
+	log := h.log.With("component", "engine")
+	// The severity each incident has after the events handled so far, so two
+	// steps in one evaluation are each logged from the severity before them.
+	current := map[string]string{}
+	for _, e := range events {
+		if e.Type != engine.EventIncidentUpdated || e.To == "" {
+			continue
+		}
+		from, known := current[e.IncidentID]
+		if !known {
+			before, ok := prev.Incident(engine.IncidentKey{Target: e.Target, Kind: e.Kind})
+			if !ok || before.ID != e.IncidentID {
+				// Opened in this very evaluation: there is no step to record.
+				continue
+			}
+			from = string(before.Severity)
+		}
+		current[e.IncidentID] = e.To
+		if from == e.To {
+			continue // a change of class or link, not of severity
+		}
+		attrs := []any{
+			"incident_id", e.IncidentID, "target", e.Target, "kind", e.Kind,
+			"from_severity", from, "to_severity", e.To,
+			"at", e.At.UTC().Format(time.RFC3339Nano),
+		}
+		if e.Evidence != nil {
+			attrs = append(attrs, "evidence", toAPIEvidence(*e.Evidence))
+		}
+		log.Info("incident transition", attrs...)
 	}
 }
 
