@@ -33,7 +33,7 @@
     selNode: null, selSvc: null, pickedNode: false, pickedSvc: false,
     seen: new Set(), fresh: new Map(),
     charts: {}, tab: 'overview', openIncidentId: null,
-    topo: null, topoErr: false, topSel: null, topEdge: null, topShowObs: false, topShowSys: false, topScale: null, topEff: 1, topFit: 1, topQuery: '', topHover: null, topAllLabels: false
+    topo: null, topoErr: false, topSel: null, topEdge: null, topShowObs: false, topShowSys: false, topScale: null, topEff: 1, topFit: 1, topQuery: '', topHover: null, topAllLabels: false, topFold: false, topPan: null, topView: null
   };
 
   /* ---------- tiny DOM helpers ---------- */
@@ -647,10 +647,7 @@
     });
     el.append(body);
 
-    // Show as many rows as the panel holds. The rest are one click away, so
-    // the page itself never scrolls (ADR-009 D1). Every row is measured before
-    // any is hidden: hiding one would pull the next one up and make it look as
-    // if it fit.
+    // Fit visible rows inside panel; remainder opens in drawer.
     var bottoms = rows.map(function (r) { return r.getBoundingClientRect().bottom; });
     var limit = body.getBoundingClientRect().bottom - 1;
     var hidden = 0;
@@ -741,9 +738,7 @@
       [inc.open ? '지속 시간' : '장애 시간', isNaN(endMs) ? null : dur(endMs - openedMs)]
     ])));
 
-    // What the incident was opened on, and apart from it what the recovery was
-    // judged on (TASK-017). A record from before keeps only the last one in
-    // evidence; a closed incident whose evidence is a recovery judgment says so.
+    // Show opening evidence separately from recovery_evidence (TASK-017).
     function evidenceRows(x) {
       return [
         ['규칙', x.rule ? ltext(x.rule) : null], ['기준', x.threshold ? ltext(x.threshold) : null], ['실제 값', x.actual ? ltext(x.actual) : null],
@@ -828,9 +823,7 @@
 
   /* ---------- charts (ADR-009 D2: drawn directly in SVG) ---------- */
 
-  // Series are told apart by line style (solid, dashed, dotted), not by
-  // colour: colour on this page means state, and a threshold crossing is the
-  // only thing drawn in a status colour.
+  // Distinguish series by line dash; colour is reserved for status/thresholds.
   var SERIES_META = {
     cpu: { label: 'CPU', cls: 's-cpu' },
     memory: { label: '메모리', cls: 's-memory' },
@@ -954,8 +947,7 @@
       var t = x0 + (x1 - x0) * i / 5;
       svg.append(sv('text', { class: 'axis-label', x: X(t), y: H - 6, 'text-anchor': i === 0 ? 'start' : i === 5 ? 'end' : 'middle' }, tHM(t)));
     }
-    // Threshold lines (ADR-009 D4): dashed, in the colour of the state they
-    // lead to, labelled at the left so they never run into the newest data.
+    // Threshold lines (ADR-009 D4).
     var seenThr = {};
     series.forEach(function (s) {
       (s.thresholds || []).forEach(function (th) {
@@ -967,8 +959,7 @@
         svg.append(sv('text', { class: 'thr-label ' + lv, x: m.l + 5, y: Y(th.value) - 4 }, th.label));
       });
     });
-    // Stale stretches: where a series has no samples, inside the window or up
-    // to now, the chart is shaded and says so instead of drawing a flat line.
+    // Shade gaps with no samples.
     var staleDrawn = {};
     series.forEach(function (s) {
       var rs = runs(s.points);
@@ -1180,17 +1171,13 @@
   var NODE_W = 172, NODE_H = 34, COL_W = 340, MIN_GAP = 92, ROW_H = 64, PAD_X = 10, PAD_Y = 36, MIN_SCALE = 0.92;
   // "RTT 모두 표시" opens the columns up (MIN_GAP_ALL) so the labels have room.
   var MIN_GAP_ALL = 140;
-  // Zoom: fit-to-panel and "전체 맞춤" never go below MIN_SCALE (12 px text
-  // stays over 11 px); the rest is scrolled. + and - set the operator's own
-  // scale; any toggle goes back to the automatic one.
-  var ZOOM_MIN = MIN_SCALE, ZOOM_MAX = 2.5, ZOOM_STEP = 1.25;
+  // Auto-fit stays >= MIN_SCALE (11px SVG text); manual zoom/전체 맞춤 can go down to ZOOM_MIN.
+  var ZOOM_MIN = 0.4, ZOOM_MAX = 2.5, ZOOM_STEP = 1.25;
   var EDGE_STATE = {
     active: '활성', idle: '유휴 (10분 이상 활동 없음)', gone: '사라짐 (연결 항목이 없음)'
   };
 
-  // The width a label needs, measured with the page's own font: the labels sit
-  // in the gap between two columns of services, so an estimate by character
-  // count would either clip them or waste the gap.
+  // Measure label width with the page font for column-gap placement.
   var measureCtx = null;
   function textWidth(str, px) {
     try {
@@ -1242,9 +1229,7 @@
     return !isNaN(t) && Date.now() - t > TOPO_STALE_MS;
   }
 
-  // An Edge of the observer itself, or of the cluster's own system traffic
-  // (kube-system callers, the Kubernetes API Service), is hidden until its
-  // toggle is on (ADR-011 D6, TASK-016 Q5).
+  // Hide observer and system Edges until toggled (ADR-011 D6).
   function edgeShown(e) {
     return (S.topShowObs || !e.observer) && (S.topShowSys || !e.system);
   }
@@ -1254,9 +1239,7 @@
     return (t.edges || []).filter(edgeShown);
   }
 
-  // The words that say an Edge is not normal, so its state does not rest on
-  // colour alone: 실패/의심 for what was observed or suspected on the line, DOWN
-  // or WARN for the state of the service it goes to.
+  // Non-normal Edge tag so state does not rely on colour alone.
   function edgeTag(sty) {
     if (sty.kind === 'fail') return '실패';
     if (sty.kind === 'susp') return '의심';
@@ -1265,11 +1248,7 @@
     return '';
   }
 
-  // layout places every node. A layer is the longest path from the entry
-  // (external, then frontend), so a service always stands to the right of every
-  // service that calls it; an Edge that would close a cycle is left out of the
-  // count. Callers with no caller of their own join the frontend's layer, and
-  // nodes no Edge touches go last. Inside a layer, by name.
+  // Layered DAG layout from entry points (longest path; cycles ignored).
   function layout(nodes, edges, availW) {
     var names = nodes.map(function (n) { return n.name; });
     var has = {};
@@ -1317,12 +1296,7 @@
     names.forEach(function (n) { if (dist[n] == null) { dist[n] = maxLayer + 1; lonely = true; } });
     var cols = (lonely ? maxLayer + 1 : maxLayer) + 1;
 
-    // Mind-map layout. Every service gets one parent: a caller exactly one
-    // layer to its left (there is always one, the layer is the longest
-    // path), the one with the fewest children so far. Those parent links
-    // form a tree drawn as branches; the services stack leaf by leaf and a
-    // parent sits in the middle of its children. Every other observed call
-    // is still drawn, as a faint secondary line (ADR-009 D6 keeps all Edges).
+    // Spanning tree for branch layout; other Edges draw as faint secondary lines.
     var preds = {};
     usable.forEach(function (e, i) { if (!back[i]) (preds[e.to] = preds[e.to] || []).push(e.from); });
     var parent = {}, kids = {}, nkids = {};
@@ -1356,9 +1330,7 @@
     for (var c = 0; c < cols; c++) byLayer.push([]);
     names.forEach(function (n) { byLayer[dist[n]].push(n); });
 
-    // Columns close up to fit the panel at the smallest readable scale, but
-    // keep at least MIN_GAP between boxes for the Edge labels (wider with
-    // "RTT 모두 표시", where every label is on screen at once).
+    // Keep at least MIN_GAP (or MIN_GAP_ALL) between columns for labels.
     var colW = COL_W, gap = S.topAllLabels ? MIN_GAP_ALL : MIN_GAP;
     if (availW && cols > 1) {
       var fit = (availW / MIN_SCALE - PAD_X * 2 - NODE_W) / (cols - 1);
@@ -1378,11 +1350,7 @@
     return { pos: pos, W: Math.max(W, 520), H: Math.max(H, 220), cols: cols, lonely: lonely, colW: colW, layerCy: layerCy, parent: parent };
   }
 
-  // path draws a curve from the right of the caller to the left of the target;
-  // an Edge that goes back or sideways loops round the right side instead. The
-  // label sits 55% of the way along, a little nearer the target, so the labels of the
-  // Edges leaving one caller spread out with their targets instead of piling
-  // up at one midpoint.
+  // Curve from caller right to target left (back/same-layer edges loop right).
   function bez(p0, p1, p2, p3, t) {
     var u = 1 - t;
     return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
@@ -1443,6 +1411,7 @@
     clear(host); clear(band);
     var t = S.topo;
     if (!t) {
+      S.topView = null;
       host.append(h('div', { class: 'topo-empty' },
         h('strong', { text: S.topoErr ? '토폴로지를 불러오지 못했습니다' : '불러오는 중…' }),
         h('span', { class: 'muted', text: S.topoErr ? 'Hub가 /api/v1/topology에 답하지 않습니다.' : '' })));
@@ -1469,6 +1438,7 @@
       (hiddenObs ? ' (Observer ' + hiddenObs + '개 숨김)' : '') + (hiddenSys ? ' (시스템 ' + hiddenSys + '개 숨김)' : '');
 
     if (!nodes.length) {
+      S.topView = null;
       host.append(h('div', { class: 'topo-empty' },
         h('strong', { text: '관측된 연결이 아직 없습니다' }),
         h('span', { class: 'muted', text: '수집기가 보낸 흐름이 들어오면 Edge가 생깁니다. 정적 목록은 없습니다.' })));
@@ -1485,10 +1455,21 @@
     else if (S.topShowObs || S.topShowSys) scale = Math.max(MIN_SCALE, fitScale);
     else scale = Math.max(MIN_SCALE, Math.min(1.15, availW / L.W));
     S.topEff = scale;
-    S.topFit = Math.max(MIN_SCALE, fitScale);
+    S.topFit = Math.max(ZOOM_MIN, fitScale);
     $('topo-zv').textContent = Math.round(scale * 100) + '%';
-    var svg = sv('svg', { viewBox: '0 0 ' + L.W + ' ' + L.H, width: Math.round(L.W * scale), height: Math.round(L.H * scale),
+    var vw = availW / scale, vh = availH / scale;
+    var vx, vy, cx, cy;
+    if (S.topPan) {
+      cx = S.topPan.x; cy = S.topPan.y;
+      vx = cx - vw / 2; vy = cy - vh / 2;
+    } else {
+      vx = vw >= L.W ? (L.W - vw) / 2 : 0;
+      vy = vh >= L.H ? (L.H - vh) / 2 : 0;
+      cx = vx + vw / 2; cy = vy + vh / 2;
+    }
+    var svg = sv('svg', { viewBox: vx + ' ' + vy + ' ' + vw + ' ' + vh, width: availW, height: availH,
       role: 'img', 'aria-label': '서비스 호출 그래프' });
+    S.topView = { cx: cx, cy: cy, vw: vw, vh: vh, scale: scale, svg: svg };
     var defs = sv('defs');
     ['up', 'warn', 'down', 'unk', 'idle'].forEach(function (c) {
       defs.append(sv('marker', { id: 'arr-' + c, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 5, markerHeight: 5, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' },
@@ -1680,6 +1661,17 @@
       h('span', { class: 'num', text: e.failed_attempts_1m > 0 ? '실패 ' + e.failed_attempts_1m : '새 ' + e.new_conns_1m }));
   }
 
+  function setFold(v) {
+    S.topFold = !!v;
+    document.querySelector('.topo-grid').classList.toggle('fold', S.topFold);
+    S.topScale = null;
+    S.topPan = null;
+    renderTopology();
+  }
+  function foldBtn() {
+    return h('button', { type: 'button', class: 'zbtn fold-btn', 'aria-label': '상세 패널 접기', onclick: function () { setFold(true); } }, '접기');
+  }
+
   function renderTopologySide() {
     var side = $('topo-side');
     clear(side);
@@ -1691,7 +1683,7 @@
       S.topEdge = null;
     }
     if (S.topSel && t) { renderNodeSide(side, S.topSel); return; }
-    side.append(h('div', { class: 'panel-h' }, h('h2', { text: '상세' })),
+    side.append(h('div', { class: 'panel-h' }, h('h2', { text: '상세' }), h('span', { class: 'sp' }), foldBtn()),
       h('div', { class: 'side-b' },
         h('p', { class: 'muted', text: '서비스(상자)를 누르면 상태와 근거, 들어오고 나가는 경로가 강조됩니다. 선을 누르면 그 Edge의 관측 정보를 봅니다.' }),
         h('p', { class: 'muted', text: '이 그래프는 정적 목록이 아니라 노드의 conntrack에서 본 실제 연결로 만들어집니다.' })));
@@ -1704,7 +1696,7 @@
       : sty.kind === 'susp' ? '이 Edge에서 실패가 관측된 것은 아닙니다. 호출자의 "의존 구간 의심"(ADR-006 D3)과 대상 서비스 상태로 후보로만 표시합니다.' : null;
     side.append(
       h('div', { class: 'panel-h' }, h('h2', { class: 'ellip', text: e.from + ' → ' + e.to }),
-        h('span', { class: 'sp' }), h('button', { type: 'button', class: 'x', 'aria-label': '선택 해제', onclick: function () { S.topEdge = null; renderTopology(); } }, icon('close'))),
+        h('span', { class: 'sp' }), foldBtn(), h('button', { type: 'button', class: 'x', 'aria-label': '선택 해제', onclick: function () { S.topEdge = null; renderTopology(); } }, icon('close'))),
       h('div', { class: 'side-b' },
         note ? h('div', { class: 'callout', text: note }) : null,
         sec('관측 (conntrack)', kv([
@@ -1738,7 +1730,7 @@
     var ev = (incident && incident.evidence) || {};
     side.append(
       h('div', { class: 'panel-h' }, h('h2', { class: 'ellip', title: name, text: name }), h('span', { class: 'sp' }),
-        h('button', { type: 'button', class: 'x', 'aria-label': '선택 해제', onclick: function () { S.topSel = null; renderTopology(); } }, icon('close'))),
+        foldBtn(), h('button', { type: 'button', class: 'x', 'aria-label': '선택 해제', onclick: function () { S.topSel = null; renderTopology(); } }, icon('close'))),
       h('div', { class: 'side-b' },
         sec('서비스 상태', svc ? kv([
           ['상태', badge(svc.state)],
@@ -1753,10 +1745,7 @@
         sec('나가는 경로 (' + outs.length + ')', outs.length ? h('div', { class: 'elist' }, outs.map(function (e) { return edgeRow(e, 'out'); })) : h('p', { class: 'muted', text: '없음' }))));
   }
 
-  // The detail pane can be widened by dragging the handle on its left edge, up
-  // to half of the topology area (like a side panel); double-click or Home puts
-  // it back. The width is a CSS variable on the grid, so a 5-second refresh,
-  // which redraws only the contents, keeps it.
+  // Side pane width stored in CSS --side-w so 5s refreshes preserve it.
   var SIDE_MIN = 256;
   function setupSideResize() {
     var grid = document.querySelector('.topo-grid'), handle = $('topo-resize'), side = $('topo-side');
@@ -1842,24 +1831,75 @@
     if (name === 'topology') renderTopology();
   }
 
+  function setupTopoPan(zoomTo) {
+    var host = $('topo-svg'), down = null, moved = false, suppressClick = false;
+    function setView(ncx, ncy) {
+      var v = S.topView;
+      S.topPan = { x: ncx, y: ncy };
+      v.cx = ncx; v.cy = ncy;
+      v.svg.setAttribute('viewBox', (ncx - v.vw / 2) + ' ' + (ncy - v.vh / 2) + ' ' + v.vw + ' ' + v.vh);
+    }
+    host.addEventListener('pointerdown', function (ev) {
+      if (ev.button !== 0 || !S.topView) return;
+      down = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, cx: S.topView.cx, cy: S.topView.cy, scale: S.topView.scale };
+      moved = false;
+    });
+    host.addEventListener('pointermove', function (ev) {
+      if (!down || ev.pointerId !== down.id || !S.topView) return;
+      var dx = ev.clientX - down.x, dy = ev.clientY - down.y;
+      if (!moved) {
+        if (dx * dx + dy * dy < 16) return;
+        moved = true;
+        host.setPointerCapture(ev.pointerId);
+        host.classList.add('panning');
+      }
+      setView(down.cx - dx / down.scale, down.cy - dy / down.scale);
+    });
+    function end(ev) {
+      if (!down || ev.pointerId !== down.id) return;
+      if (moved) {
+        suppressClick = true;
+        setTimeout(function () { suppressClick = false; }, 0);
+        host.classList.remove('panning');
+        if (host.hasPointerCapture(ev.pointerId)) host.releasePointerCapture(ev.pointerId);
+      }
+      down = null; moved = false;
+    }
+    host.addEventListener('pointerup', end);
+    host.addEventListener('pointercancel', end);
+    host.addEventListener('click', function (ev) {
+      if (suppressClick) { ev.stopPropagation(); ev.preventDefault(); suppressClick = false; }
+    }, true);
+    host.addEventListener('wheel', function (ev) {
+      if (!S.topView) return;
+      if (ev.ctrlKey || ev.metaKey) {
+        ev.preventDefault();
+        S.topPan = { x: S.topView.cx, y: S.topView.cy };
+        zoomTo(S.topEff * Math.exp(-ev.deltaY * 0.008));
+      } else if (window.innerWidth >= 1100) {
+        ev.preventDefault();
+        setView(S.topView.cx + ev.deltaX / S.topView.scale, S.topView.cy + ev.deltaY / S.topView.scale);
+      }
+    }, { passive: false });
+  }
+
   function start() {
     document.querySelectorAll('.tab').forEach(function (b) {
       b.addEventListener('click', function () { selectTab(b.getAttribute('data-tab')); });
     });
     buildTopologyLegend();
     setupSideResize();
-    $('topo-q').addEventListener('input', function (ev) { S.topQuery = ev.target.value.trim().toLowerCase(); renderTopology(); });
-    $('topo-obs').addEventListener('change', function (ev) { S.topShowObs = ev.target.checked; S.topScale = null; renderTopology(); });
-    $('topo-sys').addEventListener('change', function (ev) { S.topShowSys = ev.target.checked; S.topScale = null; renderTopology(); });
-    // The legend can be folded away for a capture or a small window; it is shown by default.
-    // Folding the detail pane gives its width to the picture.
-    $('topo-fold').addEventListener('change', function (ev) { document.querySelector('.topo-grid').classList.toggle('fold', ev.target.checked); S.topScale = null; renderTopology(); });
-    $('topo-lg').addEventListener('change', function (ev) { $('topo-legend').hidden = !ev.target.checked; S.topScale = null; renderTopology(); });
     function zoomTo(v) { S.topScale = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, v)); renderTopology(); }
+    setupTopoPan(zoomTo);
+    $('topo-q').addEventListener('input', function (ev) { S.topQuery = ev.target.value.trim().toLowerCase(); renderTopology(); });
+    $('topo-obs').addEventListener('change', function (ev) { S.topShowObs = ev.target.checked; S.topScale = null; S.topPan = null; renderTopology(); });
+    $('topo-sys').addEventListener('change', function (ev) { S.topShowSys = ev.target.checked; S.topScale = null; S.topPan = null; renderTopology(); });
+    $('topo-unfold').addEventListener('click', function () { setFold(false); });
+    $('topo-lg').addEventListener('change', function (ev) { $('topo-legend').hidden = !ev.target.checked; S.topScale = null; S.topPan = null; renderTopology(); });
     $('topo-zm').addEventListener('click', function () { zoomTo(S.topEff / ZOOM_STEP); });
     $('topo-zp').addEventListener('click', function () { zoomTo(S.topEff * ZOOM_STEP); });
-    $('topo-zf').addEventListener('click', function () { zoomTo(S.topFit); });
-    $('topo-rtt').addEventListener('change', function (ev) { S.topAllLabels = ev.target.checked; S.topScale = null; renderTopology(); });
+    $('topo-zf').addEventListener('click', function () { S.topPan = null; zoomTo(S.topFit); });
+    $('topo-rtt').addEventListener('change', function (ev) { S.topAllLabels = ev.target.checked; S.topScale = null; S.topPan = null; renderTopology(); });
     $('drawer-close').append(icon('close'));
     $('drawer-close').addEventListener('click', closeDrawer);
     $('all-incidents').addEventListener('click', openAllIncidents);
