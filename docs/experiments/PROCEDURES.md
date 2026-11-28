@@ -1,4 +1,4 @@
-# 실험 절차서 (E1~E5, E1-b, E2-a~c, E5-H)
+# 실험 절차서 (E1~E5, E1-b, E2-a·E2-b, E5-H)
 
 - 근거: [TASK-013](../tasks/completed/TASK-013-experiment-procedures.md), [experiments/INDEX.md](INDEX.md) "절차서에 넣을 조건", [ADR-005](../decisions/ADR-005-heartbeat-node-failure.md) D3, [ADR-006](../decisions/ADR-006-detection-engine.md) D1~D8, [ADR-003](../decisions/ADR-003-metrics-collection-path.md) V6, [ADR-007](../decisions/ADR-007-storage-durability.md) D5, [ADR-011](../decisions/ADR-011-observed-communication.md) D6, [Playbook §9](../../ENGINEERING_PLAYBOOK.md#9-검증과-증거)
 - 장애 주입과 복구 조치는 **사람이 실행**한다(Playbook §7 Level 3, §7.4, §7.5). 이 문서의 스크립트는 클러스터를 바꾸지 않는다. 명령을 보여 주고, 사람이 친 시각을 기록하고, Hub에서 증거 번들을 내려받는다.
@@ -20,7 +20,7 @@
 
 **기록 폴더.** `docs/experiments/<E#>/<UTC 날짜>-r<N>/`. `exp.sh begin`이 만든다. 한 실험을 여러 번 하면 `-r1`, `-r2`, `-r3`이 된다.
 
-**자동 실행 스크립트(TASK-018).** `scripts/exp/e0-baseline.sh`~`e5-node.sh`가 이 절차(주입·탐지 대기·복구·오탐/미탐 기록)를 Mac에서 한 줄로 실행한다. 결과는 `docs/experiments/<E#>/runs/<UTC시각>/`에 쌓인다(`<E#>`는 E0, E1, E2-a, E2-b, E3, E4, E5). 사용법과 처음 실행 순서는 [scripts/exp/README.md](../../scripts/exp/README.md)다. 스크립트의 번호는 `e2-stop.sh`=E2-a(scale·delete 두 변형), `e2-hang.sh`=E2-b로, 아래 절의 번호(E2-b 지속 중단, E2-c 먹통)와 다르다. 아래 절은 수동 절차이고 대상·방식은 스크립트와 같다.
+**자동 실행 스크립트(TASK-018).** `scripts/exp/e0-baseline.sh`~`e5-node.sh`가 이 절차(주입·탐지 대기·복구·오탐/미탐 기록)를 Mac에서 한 줄로 실행한다. 결과는 `docs/experiments/<E#>/runs/<UTC시각>/`에 쌓인다(`<E#>`는 E0, E1, E2-a, E2-b, E3, E4, E5). 사용법과 처음 실행 순서는 [scripts/exp/README.md](../../scripts/exp/README.md)다. 실험 번호는 스크립트 기준이다(2026-11-28 사람 결정): **E2-a 서비스 중지**(Pod 삭제·scale 0 두 변형, `e2-stop.sh`), **E2-b 응답 없음**(SIGSTOP, `e2-hang.sh`). 이전 번호는 E2-a Pod 삭제, E2-b 지속 중단, E2-c 먹통이다. 수동 기록기 `scripts/exp.sh`·`scripts/exp-summary.py`는 이 번호 정리에서 바꾸지 않았으므로 **`exp.sh mark`에는 이전 번호를 쓴다**(4~6절의 명령이 그렇다: Pod 삭제 E2-a, scale 0 E2-b, SIGSTOP E2-c). 아래 절은 수동 절차이고 대상·방식은 스크립트와 같다.
 
 ## 1. 공통 절차
 
@@ -183,7 +183,9 @@ scripts/exp.sh mark E1-b recover --at <burst end>
 
 **롤백.** 없다. 중단은 Ctrl-C.
 
-## 4. E2-a — Pod 삭제
+## 4. E2-a — 서비스 중지 (Pod 삭제 변형)
+
+`exp.sh` ID: E2-a.
 
 **목적.** 단일 Pod를 지웠을 때 서비스 중단을 탐지하고 원인을 "연결 거부"로 분류하는지, 단기 재시작 규칙이 동작하는지 본다(ADR-006 D2·D3).
 
@@ -229,7 +231,9 @@ scripts/exp.sh mark E2-a restored --at <그 시각>
 
 **롤백.** 필요 없다. 새 Pod가 Ready가 되지 않으면(이미지 풀 실패 등) 실험을 중단하고 원인을 note로 남긴다.
 
-## 5. E2-b — 지속 중단
+## 5. E2-a — 서비스 중지 (scale 0 변형)
+
+`exp.sh` ID: E2-b (이전 번호).
 
 **목적.** 서비스가 일정 시간 없을 때 DOWN을 유지하고, 복구 뒤 2회 정상이면 닫히는지 본다.
 
@@ -262,7 +266,9 @@ scripts/exp.sh mark E2-b restored --at <그 시각>
 
 **롤백.** 중단하려면 `scale ... --replicas=1`(복구 명령과 같다).
 
-## 6. E2-c — 먹통 (구두 요구: 무한루프)
+## 6. E2-b — 응답 없음 (SIGSTOP, 구두 요구: 무한루프)
+
+`exp.sh` ID: E2-c (이전 번호).
 
 **목적.** 프로세스는 살아 있고 연결은 받지만 응답하지 않는 상태를 "응답 없음"으로 분류하는지 본다(ADR-002 V4, ADR-006 D3).
 

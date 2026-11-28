@@ -43,6 +43,10 @@ check "round 4 shows the recovery as automatic" grep -q '조치 없음: 자동 �
 check "aggregate: scale min 13.2s avg 13.3s max 13.4s" grep -q '^| scale | 2 | 13.2s | 13.3s | 13.4s' "$s"
 # shellcheck disable=SC2016
 check "state transitions come with the Hub events" grep -q '`Hub` incident_updated suspected → down' "$s"
+check "Hub log transition row (time, from -> to, evidence)" grep -q '^| 10:00:14.900Z | suspected → down | ADR-006 D2 DOWN' "$s"
+check "full transition evidence is shown" grep -q '전이 근거 전문 suspected → down' "$s"
+check "round 2 without a transition log says so" grep -q '전이 근거 로그 없음' "$s"
+check "the log address is masked" test -z "$(grep -E '10\.42\.0\.7' "$s")"
 check "commands are listed" grep -q 'scale deploy/currencyservice --replicas=0' "$s"
 check "results.json is valid" python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); assert len(d)==4 and d[0]['detect_ms']==13200" "$tmp/run/results.json"
 

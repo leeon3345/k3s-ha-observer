@@ -87,6 +87,7 @@ E3의 지연 D는 엔진의 지연 WARN 기준(연결·헬스: 기준선×3, +50
 | `events.jsonl` | 모든 이벤트(UTC ms): 주입 직전·직후, 복구 직전·직후, 탐지, 복구 탐지, 독립 복구 신호, 메모 |
 | `incident-trace.jsonl` | 1초 간격으로 `/incidents`를 본 기록 중 **변화가 있던** 것(처음 본 시각, 상태 전이, `evidence`·`recovery_evidence` 전문) |
 | `snapshots/*.json` | 기준선·탐지 시점·복구 후의 `/api/v1/{summary,services,nodes,incidents,topology}`, 회차 끝의 `export`, Pod 표(`*-pods.txt`) |
+| `snapshots/r<N>-<변형>-hub-transitions.jsonl` | 실험 창(주입 −60초 ~ 회차 끝)의 Hub 로그에서 뽑은 `incident transition` 줄(TASK-017: `incident_id`, `target`, `kind`, `from_severity`, `to_severity`, `at`, `evidence`). `kubectl logs deploy/observer-hub --since-time=...`로 회차가 끝난 직후 저장하고 IP는 가린다. 로그에 없으면 파일이 생기지 않는다 |
 | `commands.log` | **실행한 실제 명령 전문**(보고서의 "사용한 명령어" 증빙). ssh는 노드 이름으로 적는다 |
 | `summary.md` | 아래 표와 회차별 상세(상태 전이, 근거 전문) |
 | `results.json` | 회차별 수치(집계·재가공용) |
@@ -100,6 +101,7 @@ E3의 지연 D는 엔진의 지연 WARN 기준(연결·헬스: 기준선×3, +50
 - 복구 지연 = `closed_at` − 복구 조치 직전 시각. "독립 복구 신호"(Pod Ready, 노드 Ready, frontend 첫 200)가 있으면 그것 대비 값도 적는다.
 - **오탐 판정 창**은 주입 −60초 ~ 복구 +120초. 창 안에서 열린 장애 중 대상과 무관한 것이 "오탐 후보", 대상 서비스의 다른 종류 장애와 의존 구간 표시(예: E4의 frontend)는 **"연관 표시"**, E4의 productcatalog DOWN처럼 있으면 안 되는 것은 **"금지 항목 위반(오탐)"**이다. 판정은 후보일 뿐이고 사람이 한다.
 - **미탐 여부**: 확정 장애가 없으면 "예(미탐)", Suspected만이면 "Suspected만". 대조 회차(E3)와 E0은 탐지되면 오탐이다.
+- **전이 행**: 대상 장애마다 "Hub 로그의 전이 근거" 표(시각, from → to, 근거)와 근거 전문이 개시 근거·복구 근거와 함께 들어간다. 로그에서 그 장애의 전이를 못 찾으면 **"전이 근거 로그 없음"**으로 적는다. 전이 로그가 없는 이미지(TASK-017 전)에서는 항상 그렇게 나온다. Pod 로그는 Pod가 교체되면 사라지므로 Hub가 재시작되기 전에 회차가 끝난 직후 저장한다. 확정 시각은 Hub 이벤트 → Hub 로그 → 스크립트 관찰 순으로 구한다.
 - **`recovery_evidence`**: 있으면 개시 근거(`evidence`)와 복구 근거를 둘 다 적고, 없으면(이전 형식) 그렇다고 적는다. 두 형식을 모두 처리한다.
 
 ## 로컬 검증 (클러스터 없이)
@@ -123,7 +125,9 @@ scripts/exp/test-e2e.sh               # 가짜 Hub·kubectl·ssh로 실제 실�
 ================ round 1: E0 baseline: traffic only, no fault [idle] ================
 no fault in this experiment: watching for 1800s
 [dry-run] would watch for 1800s and record every open incident as a false positive
-[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r1-idle-export.json; python3 exp_tool.py report <run dir>
+[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r1-idle-export.json
+[dry-run] $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub '--since-time=<injection minus 60s as RFC 3339>' | python3 exp_tool.py transitions --out snapshots/r1-idle-hub-transitions.jsonl
+[dry-run] $ python3 exp_tool.py report <run dir>   # -> summary.md, results.json
 [dry-run] done. Nothing was run.
 ```
 
@@ -221,7 +225,9 @@ note: load stopped: killed: 101 102 103
 [dry-run] $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r1-load-recovered-*.json
 [dry-run] $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r1-load-recovered-pods.txt
 [dry-run] would watch 120s more for false positives
-[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r1-load-export.json; python3 exp_tool.py report <run dir>
+[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r1-load-export.json
+[dry-run] $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub '--since-time=<injection minus 60s as RFC 3339>' | python3 exp_tool.py transitions --out snapshots/r1-load-hub-transitions.jsonl
+[dry-run] $ python3 exp_tool.py report <run dir>   # -> summary.md, results.json
 [dry-run] done. Nothing was run.
 ```
 
@@ -241,7 +247,9 @@ RECOVER at <time>
 [dry-run] would poll for a Ready Pod other than currencyservice-pod (up to 120 s) and record its Ready time
 [dry-run] would poll until the target incident(s) are closed (up to 240s)
 [dry-run] would watch 120s more for false positives
-[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r1-scale-export.json; python3 exp_tool.py report <run dir>
+[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r1-scale-export.json
+[dry-run] $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub '--since-time=<injection minus 60s as RFC 3339>' | python3 exp_tool.py transitions --out snapshots/r1-scale-hub-transitions.jsonl
+[dry-run] $ python3 exp_tool.py report <run dir>   # -> summary.md, results.json
 ================ round 2: E2-a service stop: currencyservice [delete] ================
 [dry-run] $ kubectl --request-timeout=30s -n online-boutique get deploy currencyservice -o 'jsonpath={.spec.replicas}'
 [dry-run] $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice --field-selector=status.phase=Running -o 'jsonpath={.items[0].metadata.name} {.items[0].spec.nodeName}'
@@ -254,7 +262,9 @@ no recovery action in this variant: the system repairs itself
 [dry-run] would poll for a Ready Pod other than currencyservice-pod (up to 120 s) and record its Ready time
 [dry-run] would poll until the target incident(s) are closed (up to 240s)
 [dry-run] would watch 120s more for false positives
-[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r2-delete-export.json; python3 exp_tool.py report <run dir>
+[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r2-delete-export.json
+[dry-run] $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub '--since-time=<injection minus 60s as RFC 3339>' | python3 exp_tool.py transitions --out snapshots/r2-delete-hub-transitions.jsonl
+[dry-run] $ python3 exp_tool.py report <run dir>   # -> summary.md, results.json
 [dry-run] done. Nothing was run.
 ```
 
@@ -277,7 +287,9 @@ RECOVER at <time>
 [dry-run] would record the Pod's Ready transition time if it left Ready
 [dry-run] would poll until the target incident(s) are closed (up to 240s)
 [dry-run] would watch 120s more for false positives
-[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r1-hang-export.json; python3 exp_tool.py report <run dir>
+[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r1-hang-export.json
+[dry-run] $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub '--since-time=<injection minus 60s as RFC 3339>' | python3 exp_tool.py transitions --out snapshots/r1-hang-hub-transitions.jsonl
+[dry-run] $ python3 exp_tool.py report <run dir>   # -> summary.md, results.json
 [dry-run] done. Nothing was run.
 ```
 
@@ -303,7 +315,9 @@ RECOVER at <time>
 note: qdisc after recovery: qdisc noqueue 0: root refcnt 2
 [dry-run] would poll until the target incident(s) are closed (up to 240s)
 [dry-run] would watch 120s more for false positives
-[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r1-high-export.json; python3 exp_tool.py report <run dir>
+[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r1-high-export.json
+[dry-run] $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub '--since-time=<injection minus 60s as RFC 3339>' | python3 exp_tool.py transitions --out snapshots/r1-high-hub-transitions.jsonl
+[dry-run] $ python3 exp_tool.py report <run dir>   # -> summary.md, results.json
 ================ round 2: E3 network delay: currencyservice [control] ================
 [dry-run] $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice --field-selector=status.phase=Running -o 'jsonpath={.items[0].metadata.name} {.items[0].spec.nodeName}'
 [dry-run] $ ssh node-x -- 'cid=$(sudo -n k3s crictl ps -q --state running --label io.kubernetes.pod.name=currencyservice-pod --label io.kubernetes.pod.namespace=online-boutique | head -n 1); [ -n "$cid" ] && sudo -n k3s crictl inspect --output go-template --template '\''{{.info.pid}}'\'' "$cid"'
@@ -320,7 +334,9 @@ RECOVER at <time>
 note: qdisc after recovery: qdisc noqueue 0: root refcnt 2
 [dry-run] would poll until the target incident(s) are closed (up to 240s)
 [dry-run] would watch 120s more for false positives
-[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r2-control-export.json; python3 exp_tool.py report <run dir>
+[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r2-control-export.json
+[dry-run] $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub '--since-time=<injection minus 60s as RFC 3339>' | python3 exp_tool.py transitions --out snapshots/r2-control-hub-transitions.jsonl
+[dry-run] $ python3 exp_tool.py report <run dir>   # -> summary.md, results.json
 [dry-run] done. Nothing was run.
 ```
 
@@ -344,7 +360,9 @@ RECOVER at <time>
 [dry-run] would curl the frontend every 1 s until it answers 200 (up to 120 s) and record that time
 [dry-run] would poll until the target incident(s) are closed (up to 240s)
 [dry-run] would watch 120s more for false positives
-[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r1-block-export.json; python3 exp_tool.py report <run dir>
+[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r1-block-export.json
+[dry-run] $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub '--since-time=<injection minus 60s as RFC 3339>' | python3 exp_tool.py transitions --out snapshots/r1-block-hub-transitions.jsonl
+[dry-run] $ python3 exp_tool.py report <run dir>   # -> summary.md, results.json
 [dry-run] done. Nothing was run.
 ```
 
@@ -363,7 +381,9 @@ RECOVER at <time>
 [dry-run] would wait for node Ready and for the Agent's heartbeat to be received again, then re-check etcd and the clocks
 [dry-run] would poll until the target incident(s) are closed (up to 420s)
 [dry-run] would watch 120s more for false positives
-[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r1-vmstop-export.json; python3 exp_tool.py report <run dir>
+[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r1-vmstop-export.json
+[dry-run] $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub '--since-time=<injection minus 60s as RFC 3339>' | python3 exp_tool.py transitions --out snapshots/r1-vmstop-hub-transitions.jsonl
+[dry-run] $ python3 exp_tool.py report <run dir>   # -> summary.md, results.json
 ================ round 2: E5 node failure [isolate] ================
 note: Pods on master-1: 
 [dry-run] $ kubectl --request-timeout=30s -n observer-system get pods -l app.kubernetes.io/component=hub -o 'jsonpath={.items[0].status.podIP}'
@@ -376,7 +396,9 @@ RECOVER at <time>
 [dry-run] would wait for node Ready and for the Agent's heartbeat to be received again, then re-check etcd and the clocks
 [dry-run] would poll until the target incident(s) are closed (up to 420s)
 [dry-run] would watch 120s more for false positives
-[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r2-isolate-export.json; python3 exp_tool.py report <run dir>
+[dry-run] $ GET /api/v1/export?since=...&until=... -> snapshots/r2-isolate-export.json
+[dry-run] $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub '--since-time=<injection minus 60s as RFC 3339>' | python3 exp_tool.py transitions --out snapshots/r2-isolate-hub-transitions.jsonl
+[dry-run] $ python3 exp_tool.py report <run dir>   # -> summary.md, results.json
 [dry-run] done. Nothing was run.
 ```
 

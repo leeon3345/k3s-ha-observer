@@ -768,15 +768,40 @@ hold_fault_baseline() {
 	done
 }
 
+# The Hub's "incident transition" log lines (TASK-017) of the experiment window,
+# masked, as snapshots/rN-<variant>-hub-transitions.jsonl. The window is the
+# false-positive window: injection - FP_BEFORE_S to now. An image without that
+# log gives no line and the report says "전이 근거 로그 없음". The Pod log is the
+# only place these lines exist, so it is read right after the round.
+save_hub_log() { # NOW_MS
+	local since_ms since n out
+	out="snapshots/r${ROUND}-${VARIANT}-hub-transitions.jsonl"
+	if dry; then
+		since="<injection minus ${FP_BEFORE_S}s as RFC 3339>"
+	else
+		since_ms=$((${INJ0:-$1} - FP_BEFORE_S * 1000))
+		since=$(ms_str "$since_ms")
+	fi
+	log_cmd "$(fmt_cmd "${KC[@]}" --request-timeout=60s -n "$HUB_NS" logs deploy/observer-hub "--since-time=$since") | python3 exp_tool.py transitions --out $out"
+	dry && return 0
+	n=$("${KC[@]}" --request-timeout=60s -n "$HUB_NS" logs deploy/observer-hub "--since-time=$since" 2>/dev/null |
+		hubtool transitions --out "$RUN_DIR/$out" --since-ms "$since_ms" --until-ms "$(($1 + 1000))")
+	ev hub_log "transition_lines=${n:-0}"
+	say "Hub log: ${n:-0} transition line(s) saved"
+}
+
 finish_round() {
 	local now
 	if dry; then
-		log_cmd "GET /api/v1/export?since=...&until=... -> snapshots/r${ROUND}-${VARIANT}-export.json; python3 exp_tool.py report <run dir>"
+		log_cmd "GET /api/v1/export?since=...&until=... -> snapshots/r${ROUND}-${VARIANT}-export.json"
+		save_hub_log ""
+		log_cmd "python3 exp_tool.py report <run dir>   # -> summary.md, results.json"
 		return 0
 	fi
 	now=$(now_ms)
 	hubtool export --dir "$RUN_DIR/snapshots" --prefix "r${ROUND}-${VARIANT}" \
 		--since-ms "$((${INJ0:-$now} - (FP_BEFORE_S + 300) * 1000))" --until-ms "$now" || warn "export failed"
+	save_hub_log "$now"
 	ev_at "$now" round_end
 	hubtool report "$RUN_DIR" --fp-before "$FP_BEFORE_S" --fp-after "$FP_AFTER_S" >/dev/null || warn "report failed"
 	say "summary updated: ${RUN_DIR#"$EXP_REPO_ROOT"/}/summary.md"

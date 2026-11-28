@@ -16,6 +16,7 @@ Commands (see main() for the arguments)
   hub-check                   preflight: services up, no open incident
   hub-clock                   Hub clock minus this machine's clock, in ms
   warn-line                   the engine's WARN line for a service's latency
+  transitions                 keep the Hub's "incident transition" log lines of a window
   watch                       poll /incidents every second, trace every change
   find / closed               ask the trace: opened? closed?
   node-healthy                is a node healthy with a newer heartbeat?
@@ -416,6 +417,32 @@ def cmd_watch(a):
     return 0
 
 
+def cmd_transitions(a):
+    """stdin: the Hub's log. Keep the `incident transition` lines (TASK-017) whose
+    `at` is inside the window, mask addresses, write them as JSON lines."""
+    lo, hi = int(a.since_ms), int(a.until_ms)
+    kept = []
+    for line in sys.stdin:
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if rec.get("msg") != "incident transition":
+            continue
+        at = parse_ts(rec.get("at"))
+        if at is None or at < lo or at > hi:
+            continue
+        kept.append(rec)
+    kept.sort(key=lambda r: parse_ts(r.get("at")) or 0)
+    if kept:
+        write_text(a.out, "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in kept))
+    print(len(kept))
+    return 0
+
+
 def cmd_event(a):
     rec = {"t": int(a.t) if a.t else now_ms()}
     rec["at"] = fmt_ts(rec["t"])
@@ -489,7 +516,8 @@ def classify(inc, spec, primary_ids, auto_related):
     return "fp"
 
 
-def analyze_round(rnd, evs, incs, hub_events, fp_before_s, fp_after_s):
+def analyze_round(rnd, evs, incs, hub_events, fp_before_s, fp_after_s, log_rows=None):
+    log_rows = log_rows or []
     by = {}
     for e in evs:
         by.setdefault(e["type"], []).append(e)
@@ -528,6 +556,8 @@ def analyze_round(rnd, evs, incs, hub_events, fp_before_s, fp_after_s):
     else:
         prim = []
     r["primary"] = prim
+    r["log_rows"] = [h for h in log_rows if h.get("incident_id") in primary_ids]
+    r["log_available"] = bool(log_rows)
     # Detection.
     r["detected"] = False
     r["suspected_only"] = False
@@ -550,8 +580,13 @@ def analyze_round(rnd, evs, incs, hub_events, fp_before_s, fp_after_s):
         ev_times = [parse_ts(h.get("at")) for h in hub_events
                     if h.get("incident_id") == inc["id"] and h.get("to") in CONFIRMED]
         ev_times = [t for t in ev_times if t is not None]
+        log_times = [parse_ts(h.get("at")) for h in log_rows
+                     if h.get("incident_id") == inc["id"] and h.get("to_severity") in CONFIRMED]
+        log_times = [t for t in log_times if t is not None]
         if ev_times:
             conf = min(ev_times)
+        elif log_times:
+            conf, src = min(log_times), "Hub log"
         else:
             seen = [h["t"] for h in e0["history"] if h["severity"] in CONFIRMED]
             if seen:
@@ -635,6 +670,10 @@ def hub_events_for(dirp, rnd, variant):
         return []
 
 
+def log_rows_for(dirp, rnd, variant):
+    return load_jsonl(os.path.join(dirp, "snapshots", "r%s-%s-hub-transitions.jsonl" % (rnd, variant)))
+
+
 def transitions(e, hub_events):
     """Every state step of an incident: Hub events (exact) and script sightings."""
     rows = []
@@ -697,6 +736,24 @@ def render_round(r, hub_events, out):
             for t, who, text in transitions(e, hub_events):
                 out.append("- %s `%s` %s" % (fmt_clock(t), who, text))
             out.append("")
+            rows = [h for h in r["log_rows"] if h.get("incident_id") == inc["id"]]
+            out.append("**Hub 로그의 전이 근거** (`incident transition`)")
+            out.append("")
+            if rows:
+                out.append("| 시각(UTC) | from → to | 근거 |")
+                out.append("|---|---|---|")
+                for h in rows:
+                    out.append("| %s | %s → %s | %s |" % (
+                        fmt_clock(parse_ts(h.get("at"))), h.get("from_severity", "?"), h.get("to_severity", "?"),
+                        esc(evidence_line({"evidence": h.get("evidence") or {}}))))
+                out.append("")
+                for h in rows:
+                    out += evidence_block("전이 근거 전문 %s → %s (%s)" % (
+                        h.get("from_severity", "?"), h.get("to_severity", "?"), fmt_clock(parse_ts(h.get("at")))),
+                        h.get("evidence") or {})
+            else:
+                out.append("전이 근거 로그 없음" + ("" if r["log_available"] else " (이 회차의 Hub 로그를 저장하지 못했거나 이미지에 전이 로그가 없다)"))
+                out.append("")
             out += evidence_block("개시 근거(evidence)", inc.get("evidence") or {})
             if "recovery_evidence" in inc:
                 out += evidence_block("복구 근거(recovery_evidence)", inc["recovery_evidence"])
@@ -750,7 +807,8 @@ def cmd_report(a):
             continue
         variant = [e for e in revs if e["type"] == "round_start"][0].get("variant", "")
         he = hub_events_for(d, rn, variant)
-        results.append((analyze_round(rn, revs, incs, he, int(a.fp_before), int(a.fp_after)), he))
+        results.append((analyze_round(rn, revs, incs, he, int(a.fp_before), int(a.fp_after),
+                                      log_rows_for(d, rn, variant)), he))
 
     out = ["# 실험 결과 — %s" % meta.get("experiment", os.path.basename(os.path.abspath(d))), ""]
     out.append("- 시작: %s UTC" % meta.get("started", "-"))
@@ -872,6 +930,10 @@ def main(argv=None):
     sub.add_parser("hub-clock")
     s = sub.add_parser("warn-line")
     s.add_argument("--service", required=True)
+    s = sub.add_parser("transitions")
+    s.add_argument("--out", required=True)
+    s.add_argument("--since-ms", required=True)
+    s.add_argument("--until-ms", required=True)
     s = sub.add_parser("watch")
     s.add_argument("--trace", required=True)
     s.add_argument("--interval", default="1")
@@ -905,7 +967,7 @@ def main(argv=None):
         return 0
 
     fn = {"now": lambda _: print(now_ms()) or 0, "isoms": isoms, "snapshot": cmd_snapshot, "export": cmd_export,
-          "hub-check": cmd_hub_check, "hub-clock": cmd_hub_clock, "warn-line": cmd_warn_line,
+          "hub-check": cmd_hub_check, "hub-clock": cmd_hub_clock, "warn-line": cmd_warn_line, "transitions": cmd_transitions,
           "watch": cmd_watch, "find": cmd_find, "closed": cmd_closed,
           "node-healthy": cmd_node_healthy, "clockdiff": cmd_clockdiff, "event": cmd_event,
           "report": cmd_report}[a.cmd]

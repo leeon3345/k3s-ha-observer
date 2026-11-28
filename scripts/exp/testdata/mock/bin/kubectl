@@ -2,6 +2,11 @@
 # Fake kubectl for test-e2e.sh: canned answers, never touches a cluster.
 args="$*"
 case "$args" in
+*" logs "*)
+	t=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+	printf '%s\n' '{"level":"INFO","msg":"some other line"}' \
+		"{\"level\":\"INFO\",\"msg\":\"incident transition\",\"incident_id\":\"mock-1\",\"target\":\"currencyservice\",\"kind\":\"availability\",\"from_severity\":\"suspected\",\"to_severity\":\"down\",\"at\":\"$t\",\"evidence\":{\"rule\":\"mock rule\",\"actual\":\"probe 10.42.0.9 refused\"}}"
+	;;
 *"get ns "*) echo "namespace/online-boutique" ;;
 *"get deploy"*) printf 'currencyservice=1\nfrontend=1\n' ;;
 *"get networkpolicy"*) ;;
