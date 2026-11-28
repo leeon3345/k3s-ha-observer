@@ -1,0 +1,29 @@
+{"at": "2026-11-28T09:59:00.000Z", "experiment": "e2-stop", "repeat": 2, "t": 1795859940000, "type": "run_start"}
+{"at": "2026-11-28T09:59:30.000Z", "expect": "detect", "forbid": "", "hub_offset_ms": -35, "note": "replicas 1->0", "primary_kinds": "availability", "primary_targets": "currencyservice", "related": "dependency@frontend,latency@frontend", "round": 1, "t": 1795859970000, "type": "round_start", "variant": "scale"}
+{"at": "2026-11-28T10:00:00.000Z", "round": 1, "t": 1795860000000, "type": "inject_before", "variant": "scale"}
+{"at": "2026-11-28T10:00:00.800Z", "round": 1, "t": 1795860000800, "type": "inject_after", "variant": "scale"}
+{"at": "2026-11-28T10:00:15.300Z", "incident": "i-1", "round": 1, "t": 1795860015300, "type": "detect_found", "variant": "scale"}
+{"at": "2026-11-28T10:02:00.000Z", "round": 1, "t": 1795860120000, "type": "recover_before", "variant": "scale"}
+{"at": "2026-11-28T10:02:01.200Z", "round": 1, "t": 1795860121200, "type": "recover_after", "variant": "scale"}
+{"at": "2026-11-28T10:02:11.000Z", "round": 1, "t": 1795860131000, "type": "restored", "variant": "scale", "what": "Pod Ready"}
+{"at": "2026-11-28T10:02:41.000Z", "incident": "i-1", "round": 1, "t": 1795860161000, "type": "recover_found", "variant": "scale"}
+{"at": "2026-11-28T10:04:45.000Z", "round": 1, "t": 1795860285000, "type": "round_end", "variant": "scale"}
+{"at": "2026-11-28T10:06:40.000Z", "expect": "detect", "forbid": "", "hub_offset_ms": 12, "note": "", "primary_kinds": "availability", "primary_targets": "currencyservice", "related": "dependency@frontend,latency@frontend", "round": 2, "t": 1795860400000, "type": "round_start", "variant": "scale"}
+{"at": "2026-11-28T10:07:10.000Z", "round": 2, "t": 1795860430000, "type": "inject_before", "variant": "scale"}
+{"at": "2026-11-28T10:07:10.900Z", "round": 2, "t": 1795860430900, "type": "inject_after", "variant": "scale"}
+{"at": "2026-11-28T10:07:24.200Z", "incident": "i-4", "round": 2, "t": 1795860444200, "type": "detect_found", "variant": "scale"}
+{"at": "2026-11-28T10:09:10.000Z", "round": 2, "t": 1795860550000, "type": "recover_before", "variant": "scale"}
+{"at": "2026-11-28T10:09:11.000Z", "round": 2, "t": 1795860551000, "type": "recover_after", "variant": "scale"}
+{"at": "2026-11-28T10:09:51.000Z", "incident": "i-4", "round": 2, "t": 1795860591000, "type": "recover_found", "variant": "scale"}
+{"at": "2026-11-28T10:12:00.000Z", "round": 2, "t": 1795860720000, "type": "round_end", "variant": "scale"}
+{"at": "2026-11-28T10:13:20.000Z", "expect": "none", "forbid": "", "hub_offset_ms": 5, "note": "control: delay 20ms", "primary_kinds": "latency", "primary_targets": "currencyservice", "related": "", "round": 3, "t": 1795860800000, "type": "round_start", "variant": "control"}
+{"at": "2026-11-28T10:13:50.000Z", "round": 3, "t": 1795860830000, "type": "inject_before", "variant": "control"}
+{"at": "2026-11-28T10:13:51.000Z", "round": 3, "t": 1795860831000, "type": "inject_after", "variant": "control"}
+{"at": "2026-11-28T10:16:50.000Z", "round": 3, "t": 1795861010000, "type": "recover_before", "variant": "control"}
+{"at": "2026-11-28T10:16:51.000Z", "round": 3, "t": 1795861011000, "type": "recover_after", "variant": "control"}
+{"at": "2026-11-28T10:19:10.000Z", "round": 3, "t": 1795861150000, "type": "round_end", "variant": "control"}
+{"at": "2026-11-28T10:20:00.000Z", "expect": "detect", "forbid": "", "hub_offset_ms": 5, "note": "pod delete", "primary_kinds": "availability", "primary_targets": "currencyservice", "related": "", "round": 4, "t": 1795861200000, "type": "round_start", "variant": "delete"}
+{"at": "2026-11-28T10:20:30.000Z", "round": 4, "t": 1795861230000, "type": "inject_before", "variant": "delete"}
+{"at": "2026-11-28T10:20:31.000Z", "round": 4, "t": 1795861231000, "type": "inject_after", "variant": "delete"}
+{"at": "2026-11-28T10:20:50.000Z", "round": 4, "t": 1795861250000, "type": "detect_timeout", "variant": "delete"}
+{"at": "2026-11-28T10:23:20.000Z", "round": 4, "t": 1795861400000, "type": "round_end", "variant": "delete"}

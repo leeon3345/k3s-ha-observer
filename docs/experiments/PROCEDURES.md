@@ -1,4 +1,4 @@
-# 실험 절차서 (E1~E5, E1-b, E2-a~c, E5-H)
+# 실험 절차서 (E1~E5, E1-b, E2-a·E2-b, E5-H)
 
 - 근거: [TASK-013](../tasks/completed/TASK-013-experiment-procedures.md), [experiments/INDEX.md](INDEX.md) "절차서에 넣을 조건", [ADR-005](../decisions/ADR-005-heartbeat-node-failure.md) D3, [ADR-006](../decisions/ADR-006-detection-engine.md) D1~D8, [ADR-003](../decisions/ADR-003-metrics-collection-path.md) V6, [ADR-007](../decisions/ADR-007-storage-durability.md) D5, [ADR-011](../decisions/ADR-011-observed-communication.md) D6, [Playbook §9](../../ENGINEERING_PLAYBOOK.md#9-검증과-증거)
 - 장애 주입과 복구 조치는 **사람이 실행**한다(Playbook §7 Level 3, §7.4, §7.5). 이 문서의 스크립트는 클러스터를 바꾸지 않는다. 명령을 보여 주고, 사람이 친 시각을 기록하고, Hub에서 증거 번들을 내려받는다.
@@ -19,6 +19,8 @@
 **조회 주소.** 기본은 `http://127.0.0.1:30080`(NodePort 30080, ADR-009 D5). 응답이 없으면 `OBSERVER_QUERY_URL=http://<노드 IP>:30080`으로 바꾼다. 정지될 노드의 주소는 쓰지 않는다.
 
 **기록 폴더.** `docs/experiments/<E#>/<UTC 날짜>-r<N>/`. `exp.sh begin`이 만든다. 한 실험을 여러 번 하면 `-r1`, `-r2`, `-r3`이 된다.
+
+**자동 실행 스크립트(TASK-018).** `scripts/exp/e0-baseline.sh`~`e5-node.sh`가 이 절차(주입·탐지 대기·복구·오탐/미탐 기록)를 Mac에서 한 줄로 실행한다. 결과는 `docs/experiments/<E#>/runs/<UTC시각>/`에 쌓인다(`<E#>`는 E0, E1, E2-a, E2-b, E3, E4, E5). 사용법과 처음 실행 순서는 [scripts/exp/README.md](../../scripts/exp/README.md)다. 실험 번호는 스크립트 기준이다(2026-11-28 사람 결정): **E2-a 서비스 중지**(Pod 삭제·scale 0 두 변형, `e2-stop.sh`), **E2-b 응답 없음**(SIGSTOP, `e2-hang.sh`). 이전 번호는 E2-a Pod 삭제, E2-b 지속 중단, E2-c 먹통이다. 수동 기록기 `scripts/exp.sh`·`scripts/exp-summary.py`는 이 번호 정리에서 바꾸지 않았으므로 **`exp.sh mark`에는 이전 번호를 쓴다**(4~6절의 명령이 그렇다: Pod 삭제 E2-a, scale 0 E2-b, SIGSTOP E2-c). 아래 절은 수동 절차이고 대상·방식은 스크립트와 같다.
 
 ## 1. 공통 절차
 
@@ -105,7 +107,8 @@ TASK-015 전의 Hub는 DB가 없다(번들 `notes`: "memory only ... storage deg
 
 | 실험 | 기본 대상 | 이유·대안 |
 |---|---|---|
-| E1·E2·E3 | `emailservice` | 홈 화면이 지나는 서비스(product·currency·cart·ad, redis; ADR-002 D8)가 아니라서 frontend 의존 구간 Incident가 섞이지 않는다. E1 대안: `recommendationservice`(Python), `currencyservice`(Node). 홈 경로 서비스로 한 번 더 하면 frontend 의존 구간 Incident가 하위 서비스 Incident에 붙는 동작(ADR-006 D7)도 볼 수 있다(선택) |
+| E2·E3 | `currencyservice` | 홈 화면이 지나는 서비스(product·currency·cart·ad, redis; ADR-002 D8)다. 홈 업무 호출로 frontend까지 영향이 전파돼 frontend 의존 구간 표시(ADR-006 D7)를 함께 검증할 수 있다. 그 의존 구간 Incident는 "연관 표시"로 분류하고 오탐으로 세지 않는다(사람 결정 2026-11-28, TASK-018) |
+| E1 | `recommendationservice` | python3가 있고 CPU limit이 있다(200m). 대안: `currencyservice`(Node) |
 | E4 | `productcatalogservice` (frontend 홈이 지남) | |
 | E5 | master-1 | 2026-11-20 기준. 실험 직전 `begin`이 재확인한다 |
 | E5-H | Hub 노드 (master-3 선호) | |
@@ -121,17 +124,15 @@ Namespace는 `online-boutique`, 서비스 한도·포트는 [baseline §2.3](../
 **사전 확인.**
 1. 인터프리터가 있는 대상 컨테이너인지 **직접 실행해서** 확인한다. 최소 이미지에는 `which`가 없을 수 있다.
    ```bash
-   kubectl -n online-boutique exec deploy/emailservice -- python3 --version
-   kubectl -n online-boutique exec deploy/currencyservice -- node -v
+   kubectl -n online-boutique exec deploy/recommendationservice -- python3 --version
    ```
    결과를 `mark E1 note "python3 3.x 확인"`으로 남긴다. 실행되지 않으면 다른 후보를 쓴다.
 2. 임시 디버그 컨테이너(`kubectl debug`)는 쓰지 않는다. 대상 컨테이너의 CPU를 올리지 않는다.
-3. 대시보드에서 대상의 CPU가 퍼센트로 보이는지 본다(limit 있음: emailservice 200m).
+3. 대시보드에서 대상의 CPU가 퍼센트로 보이는지 본다(limit 있음: recommendationservice 200m).
 
 **주입.** 대상 컨테이너 안에서 120초 뒤 스스로 끝나는 부하를 돈다. 뒤의 `mark`는 부하가 끝난 시각이다.
 ```bash
-scripts/exp.sh mark E1 inject && kubectl -n online-boutique exec deploy/emailservice -- python3 -c "import time; e=time.time()+120; exec('while time.time()<e: pass')" ; scripts/exp.sh mark E1 recover "load ended"
-# Node 대상: ... exec deploy/currencyservice -- node -e "const e=Date.now()+120000; while(Date.now()<e){}"
+scripts/exp.sh mark E1 inject && kubectl -n online-boutique exec deploy/recommendationservice -- python3 -c "import time; e=time.time()+120; exec('while time.time()<e: pass')" ; scripts/exp.sh mark E1 recover "load ended"
 ```
 
 **기대 판정.**
@@ -182,11 +183,13 @@ scripts/exp.sh mark E1-b recover --at <burst end>
 
 **롤백.** 없다. 중단은 Ctrl-C.
 
-## 4. E2-a — Pod 삭제
+## 4. E2-a — 서비스 중지 (Pod 삭제 변형)
+
+`exp.sh` ID: E2-a.
 
 **목적.** 단일 Pod를 지웠을 때 서비스 중단을 탐지하고 원인을 "연결 거부"로 분류하는지, 단기 재시작 규칙이 동작하는지 본다(ADR-006 D2·D3).
 
-**사전 확인.** 대상 Pod 1개의 이름과 노드: `kubectl -n online-boutique get pods -o wide | grep emailservice`. 대상 Deployment의 replica가 1인지 확인한다.
+**사전 확인.** 대상 Pod 1개의 이름과 노드: `kubectl -n online-boutique get pods -o wide | grep currencyservice`. 대상 Deployment의 replica가 1인지 확인한다.
 
 **주입.**
 ```bash
@@ -219,7 +222,7 @@ scripts/exp.sh mark E2-a inject && kubectl -n online-boutique delete pod <pod>
 
 **복구.** 조치 없음(Deployment가 새 Pod를 만든다). `recover`는 표시하지 않는다(요약이 복구 시작=주입으로 본다). 실제 복구는 새 Pod의 Ready 전환 시각이다.
 ```bash
-kubectl -n online-boutique get pods | grep emailservice
+kubectl -n online-boutique get pods | grep currencyservice
 kubectl -n online-boutique get pod <새 pod> -o jsonpath='{.status.conditions[?(@.type=="Ready")].lastTransitionTime}'
 scripts/exp.sh mark E2-a restored --at <그 시각>
 ```
@@ -228,13 +231,15 @@ scripts/exp.sh mark E2-a restored --at <그 시각>
 
 **롤백.** 필요 없다. 새 Pod가 Ready가 되지 않으면(이미지 풀 실패 등) 실험을 중단하고 원인을 note로 남긴다.
 
-## 5. E2-b — 지속 중단
+## 5. E2-a — 서비스 중지 (scale 0 변형)
+
+`exp.sh` ID: E2-b (이전 번호).
 
 **목적.** 서비스가 일정 시간 없을 때 DOWN을 유지하고, 복구 뒤 2회 정상이면 닫히는지 본다.
 
 **주입.**
 ```bash
-scripts/exp.sh mark E2-b inject && kubectl -n online-boutique scale deploy/emailservice --replicas=0
+scripts/exp.sh mark E2-b inject && kubectl -n online-boutique scale deploy/currencyservice --replicas=0
 ```
 약 **2분** 기다린다.
 
@@ -251,8 +256,8 @@ scripts/exp.sh mark E2-b inject && kubectl -n online-boutique scale deploy/email
 
 **복구.**
 ```bash
-scripts/exp.sh mark E2-b recover && kubectl -n online-boutique scale deploy/emailservice --replicas=1
-kubectl -n online-boutique rollout status deploy/emailservice
+scripts/exp.sh mark E2-b recover && kubectl -n online-boutique scale deploy/currencyservice --replicas=1
+kubectl -n online-boutique rollout status deploy/currencyservice
 kubectl -n online-boutique get pod <새 pod> -o jsonpath='{.status.conditions[?(@.type=="Ready")].lastTransitionTime}'
 scripts/exp.sh mark E2-b restored --at <그 시각>
 ```
@@ -261,7 +266,9 @@ scripts/exp.sh mark E2-b restored --at <그 시각>
 
 **롤백.** 중단하려면 `scale ... --replicas=1`(복구 명령과 같다).
 
-## 6. E2-c — 먹통 (구두 요구: 무한루프)
+## 6. E2-b — 응답 없음 (SIGSTOP, 구두 요구: 무한루프)
+
+`exp.sh` ID: E2-c (이전 번호).
 
 **목적.** 프로세스는 살아 있고 연결은 받지만 응답하지 않는 상태를 "응답 없음"으로 분류하는지 본다(ADR-002 V4, ADR-006 D3).
 
@@ -338,28 +345,28 @@ sudo nsenter -t "$pid" -n tc qdisc show dev eth0        # netem 줄이 없어야
 
 **목적.** 서비스 간 호출만 막히고 각 서비스의 헬스는 정상인 상태를 "의존 구간 의심"으로 잡고, 관련 서비스를 표시하는지 본다(ADR-006 D3, ADR-009 D6, ADR-011).
 
-**성립 조건과 이유** ([검토 6·8](../architecture/adr-review-2026-11-20.md)):
-- **대상 서비스의 Ingress**를 막는다. 호출자 노드의 egress를 막으면 conntrack에 `SYN_SENT`가 남지 않는다(ADR-011 Consequences).
-- Agent는 허용한다. 그래야 헬스 Probe는 성공하고 업무 호출만 실패하는 E4 모양이 된다. 정책은 [deploy/experiments/e4-deny-productcatalog.yaml](../../deploy/experiments/e4-deny-productcatalog.yaml)이다. 적용과 삭제는 사람이 한다. `apply.sh`는 읽지 않는다.
-- frontend와 대상이 **다른 노드**여야 한다(`exp.sh begin E4`가 점검한다).
-- 정책은 새 연결만 막는다. 이미 맺어진 frontend → 대상 연결은 그대로라서 **frontend를 재시작**한다. 새 Pod가 Ready가 된 뒤 옛 Pod가 내려가므로 단기 재시작 DOWN이 섞이지 않는다.
+**방식: 호출자 Pod netns의 iptables DROP** (사람 결정 2026-11-28, TASK-018. 자동 실행은 `scripts/exp/e4-block.sh`). 막는 구간은 읽기 업무 호출이 지나는 frontend → productcatalogservice:3550이다(ADR-002 D6, A안).
+
+**왜 NetworkPolicy가 아닌가.** NetworkPolicy는 새 연결만 막는다. 이미 맺어진(ESTABLISHED) frontend → 대상 gRPC 연결은 그대로라서 frontend를 `rollout restart`해야 하고, 그 재시작이 별도 장애(단기 재시작·DOWN)로 섞여 탐지 지연과 오탐 측정을 오염시킨다. iptables DROP은 호출자 Pod에서 나가는 **모든 패킷**을 막으므로 기존 연결까지 즉시 끊고 재시작이 필요 없다. Agent의 Probe는 Agent netns에서 출발하므로 영향이 없고, 그래서 대상의 헬스는 정상으로 남는다(E4 모양).
+
+**대체 방법.** 노드에서 `iptables`나 `nsenter`가 동작하지 않으면(스크립트는 주입 전에 점검하고 `iptables does not work inside the Pod namespace`로 멈춘다) 기존 NetworkPolicy 방식을 쓴다: [deploy/experiments/e4-deny-productcatalog.yaml](../../deploy/experiments/e4-deny-productcatalog.yaml)을 사람이 적용하고 `kubectl -n online-boutique rollout restart deploy/frontend`로 연결을 새로 맺게 한 뒤, **새 Pod가 Ready가 된 시각부터** 측정한다(`exp.sh mark E4 inject --at <Ready 시각>`). 적용 전 선택자 라벨(`app=productcatalogservice`)과 frontend·대상이 다른 노드인지 확인하고, frontend 이미지가 기동 때 하위 서비스 연결을 기다리지 않는지 리허설 1회(기록하지 않음)로 본다. 복구는 `kubectl delete -f ...`다.
 
 **사전 확인.**
-1. Pod 라벨이 정책의 선택자와 같은지: `kubectl -n online-boutique get pods --show-labels | grep productcatalogservice`에 `app=productcatalogservice`가 있어야 한다. 아니면 YAML의 선택자를 먼저 고친다. 선택자가 아무것도 고르지 않으면 아무것도 막히지 않아 미탐으로 기록된다.
-2. frontend 노드와 대상 노드가 다른지 `kubectl -n online-boutique get pods -o wide`로 본다. 같으면 둘 중 하나를 옮긴 뒤 시작한다.
-3. **리허설 1회**(기록하지 않는다). frontend 이미지가 기동할 때 하위 서비스 연결을 기다리면 차단 중에는 새 Pod가 Ready가 되지 않는다. 정책을 적용하고 `kubectl -n online-boutique rollout restart deploy/frontend` 뒤 `rollout status --timeout=120s`로 새 Pod가 Ready가 되는지 본다. Ready가 되지 않으면 정책을 지우고 이 절차를 멈춘 채 알린다(절차 변경은 사람이 정한다). 되면 정책을 지우고 모든 Pod Ready, 열린 Incident 0을 기다린 뒤 본 실험을 시작한다.
+1. frontend Pod의 노드와 이름: `kubectl -n online-boutique get pods -l app=frontend -o wide`.
+2. 노드에서 컨테이너 PID: 
+   ```bash
+   cid=$(sudo k3s crictl ps -q --state running --label io.kubernetes.pod.name=<frontend pod> --label io.kubernetes.pod.namespace=online-boutique | head -n 1)
+   pid=$(sudo k3s crictl inspect --output go-template --template '{{.info.pid}}' "$cid"); echo "$pid"
+   sudo nsenter -t "$pid" -n iptables -S OUTPUT        # 동작하는지
+   ```
+3. 막을 주소: productcatalogservice의 ClusterIP와 Pod IP(`kubectl -n online-boutique get svc,pods -l app=productcatalogservice -o wide`).
 4. 트래픽 스크립트(`ob-traffic.sh run`)를 켠다. 홈이 200이었는지 로그로 확인한다.
 
-**주입.**
+**주입.** (frontend가 있는 노드에서; 주소마다 한 줄. 규칙에 주석 `k3s-exp-e4`를 달아 복구가 주소 없이 지울 수 있게 한다)
 ```bash
-scripts/exp.sh mark E4 note "policy apply" && kubectl apply -f deploy/experiments/e4-deny-productcatalog.yaml
-kubectl -n online-boutique rollout restart deploy/frontend
-kubectl -n online-boutique rollout status deploy/frontend
-kubectl -n online-boutique get pods | grep frontend
-kubectl -n online-boutique get pod <새 frontend pod> -o jsonpath='{.status.conditions[?(@.type=="Ready")].lastTransitionTime}'
-scripts/exp.sh mark E4 inject --at <그 Ready 시각> "new frontend Pod Ready, measure from here"
+scripts/exp.sh mark E4 inject && sudo nsenter -t "$pid" -n iptables -I OUTPUT 1 -d <ClusterIP> -p tcp --dport 3550 -m comment --comment k3s-exp-e4 -j DROP
+sudo nsenter -t "$pid" -n iptables -I OUTPUT 1 -d <Pod IP> -p tcp --dport 3550 -m comment --comment k3s-exp-e4 -j DROP
 ```
-**측정은 새 Pod가 Ready가 된 시각부터다.** 정책 적용 시각은 note로만 남는다.
 
 **기대 판정.**
 
@@ -367,21 +374,22 @@ scripts/exp.sh mark E4 inject --at <그 Ready 시각> "new frontend Pod Ready, m
 |---|---|
 | Incident | frontend에 의존 구간 WARN(종류 `dependency`, 분류 `dependency_suspected`). 관련 서비스(홈 경로: product·currency·cart·ad, redis)가 표시된다 |
 | 규칙 | 헬스 정상 2곳 이상 + frontend 업무 호출(`GET /`) 5xx 또는 제한 시간 초과가 지점별 연속 2회, 2곳 이상 |
-| 대상 서비스 | **가용성 Incident가 열리지 않아야 한다**(Agent는 허용돼 헬스가 정상) |
+| 대상 서비스 | **가용성 Incident가 열리지 않아야 한다**(Agent는 막히지 않아 헬스가 정상). 열리면 오탐(금지 항목 위반)으로 기록한다 |
 | 끊긴 구간 | 관측 Edge의 "응답 없는 시도"(`SYN_SENT`)로 특정된다면 `path_suspected:<구간>`. 없으면 "관련 서비스(후보)"로만 표시한다. 한계로 적는다 |
 | 예상 지연 상한 | 측정 |
 
-Probe는 Agent netns 출발이라 호출자(frontend)의 경로와 같지 않다. 화면·보고서에서 "Agent 발 TCP 연결 RTT"로 한정해 쓴다(ADR-011).
+Probe는 Agent netns 출발이라 호출자(frontend)의 경로와 같지 않다. 화면·보고서에서 "Agent 발 TCP 연결 RTT"로 한정해 쓴다(ADR-011). 호출자 Pod 안의 `OUTPUT` DROP은 conntrack에 `SYN_SENT`를 남기지 않을 수 있다(패킷이 노드 netns에 닿기 전에 버려진다). 그러면 끊긴 구간 특정은 기대하지 않고 "관련 서비스(후보)" 표시만 본다. 스크립트 실행에서 이 점을 측정한다.
 
 **복구.**
 ```bash
-scripts/exp.sh mark E4 recover && kubectl delete -f deploy/experiments/e4-deny-productcatalog.yaml
+scripts/exp.sh mark E4 recover && sudo nsenter -t "$pid" -n iptables -S OUTPUT | grep -- k3s-exp-e4 | sed 's/^-A /-D /' | while read -r r; do sudo nsenter -t "$pid" -n iptables $r; done
+sudo nsenter -t "$pid" -n iptables -S OUTPUT | grep -c k3s-exp-e4      # 0이어야 한다
 ```
-`ob-traffic.sh run` 로그에서 `recover` 이후 **홈이 처음 200**이 된 줄의 시각이 실제 복구다(`restored --at`). gRPC 재연결 백오프 때문에 정책을 지운 뒤에도 한동안 실패가 이어질 수 있다. 그 시간이 측정값이다. 닫기: 업무 호출 성공이 2곳 이상(ADR-006 D6).
+`ob-traffic.sh run` 로그에서 `recover` 이후 **홈이 처음 200**이 된 줄의 시각이 실제 복구다(`restored --at`). gRPC 재연결 백오프 때문에 규칙을 지운 뒤에도 한동안 실패가 이어질 수 있다. 그 시간이 측정값이다. 닫기: 업무 호출 성공이 2곳 이상(ADR-006 D6).
 
-**기록.** 시각 5개, 관련 서비스 표시, 끊긴 구간이 특정됐는지와 `SYN_SENT` 관측 여부, 대상의 가용성 상태가 UP이었는지, `ob-traffic` 로그(정책 적용·삭제 전후), 스크린샷.
+**기록.** 시각 5개, 관련 서비스 표시, 끊긴 구간이 특정됐는지와 `SYN_SENT` 관측 여부, 대상의 가용성 상태가 UP이었는지, `ob-traffic` 로그(규칙 적용·삭제 전후), 스크린샷.
 
-**롤백.** `kubectl delete -f deploy/experiments/e4-deny-productcatalog.yaml`(복구 명령과 같다). 삭제 뒤 `kubectl -n online-boutique get networkpolicy`에 `e4-deny-productcatalog-ingress`가 없는지 확인한다.
+**롤백.** 위 복구 한 줄. frontend Pod를 지우면 netns와 함께 규칙도 사라진다(실험은 중단하고 이유를 note로 남긴다). 규칙이 남았는지는 `scripts/exp/*.sh`의 preflight가 `IPTABLES:` 줄로 알려 준다.
 
 ## 9. E5 — 노드 장애
 
@@ -498,10 +506,10 @@ python3 -I scripts/exp-summary.py docs/experiments/E2-a/2026-11-24-r1
 | E1: 인터프리터를 직접 실행해 확인, 임시 디버그 컨테이너 쓰지 않음 | 2절 사전 확인 1·2 |
 | E1: 요청 폭주는 따로 | 3절(E1-b) |
 | E3: 지연 주입 위치를 정한다 | 7절(Pod netns, Q2) |
-| E4: 대상 Ingress 차단 | 8절 |
-| E4: frontend와 대상이 다른 노드인지 확인 | 8절 사전 확인 2, `exp.sh begin E4` |
-| E4: 정책 → `rollout restart` → 새 Pod Ready 뒤 측정 | 8절 주입 |
-| E4: frontend 이미지가 하위 서비스 연결을 기다리는지 1회 확인 | 8절 사전 확인 3(리허설) |
+| E4: 대상 Ingress 차단 | 8절. 2026-11-28부터 기본은 호출자 Pod netns iptables DROP이고 Ingress 차단은 대체 방법이다 |
+| E4: frontend와 대상이 다른 노드인지 확인 | 대체 방법(NetworkPolicy)일 때만, `exp.sh begin E4` |
+| E4: 정책 → `rollout restart` → 새 Pod Ready 뒤 측정 | 8절 대체 방법 |
+| E4: frontend 이미지가 하위 서비스 연결을 기다리는지 1회 확인 | 8절 대체 방법(리허설) |
 | E5: Hub·CoreDNS가 없는 노드 | 9절 |
 | E5-H: Hub 노드는 따로, 통과 기준 없이 단계별 시각 | 10절 |
 | ADR-007 D5: 실험 전 번들, 종료 후 6시간 안 번들, E5-a는 주입 전과 새 Hub Ready 후 | 1.2(6), 1.4(2·3), 10절 |

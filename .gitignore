@@ -42,3 +42,6 @@ vendor/
 .idea/
 .vscode/
 *.swp
+
+# 실험 스크립트의 개인 설정(노드 사용자·주소). 커밋하지 않는다.
+scripts/exp/config.local.env

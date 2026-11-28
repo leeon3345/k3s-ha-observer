@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Fake kubectl for test-e2e.sh: canned answers, never touches a cluster.
+args="$*"
+case "$args" in
+*" logs "*)
+	t=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+	printf '%s\n' '{"level":"INFO","msg":"some other line"}' \
+		"{\"level\":\"INFO\",\"msg\":\"incident transition\",\"incident_id\":\"mock-1\",\"target\":\"currencyservice\",\"kind\":\"availability\",\"from_severity\":\"suspected\",\"to_severity\":\"down\",\"at\":\"$t\",\"evidence\":{\"rule\":\"mock rule\",\"actual\":\"probe 10.42.0.9 refused\"}}"
+	;;
+*"get ns "*) echo "namespace/online-boutique" ;;
+*"get deploy"*) printf 'currencyservice=1\nfrontend=1\n' ;;
+*"get networkpolicy"*) ;;
+*"get pods -l app="*"jsonpath"*) echo "currencyservice-abc12 master-3" ;;
+*"lastTransitionTime"*) echo "2026-01-01T00:00:00Z" ;;
+*"get pod "*"jsonpath"*) echo "Running ready=true restarts=0" ;;
+*"custom-columns"*) printf 'NAME PHASE READY RESTARTS NODE\ncurrencyservice-abc12 Running true 0 master-3\n' ;;
+esac
+exit 0
