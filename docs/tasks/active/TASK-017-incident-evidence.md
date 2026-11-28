@@ -119,3 +119,18 @@
 - 그래서 "화면만 고치면 되는" 경우가 아니다. 전이 근거를 보이려면 API와 저장소 변경이 필요하다. Design 결정대로 **하지 않고 한계로 기록한다.**
 - 화면에서는 목록 열 제목을 **"판정 근거 (개시)"**로 바꿔 이 열이 장애가 열릴 때의 근거라는 것을 열 이름이 말하게 했다(상세의 제목은 이미 "(개시)").
 - **한계(승격·강등된 장애)**: 목록과 상세의 판정 근거는 장애가 열릴 때의 것이다. 승격·강등을 만든 근거는 보이지 않고, 전이의 시각·방향은 `severity_changes`(엔진·DB의 `severity_changes` 컬럼)에는 있으나 API에는 아직 나오지 않는다. 필요해지면 `api.Incident`에 전이 목록(시각·방향·그 단계의 근거)을 싣고 전이 근거를 저장하는 변경을 별도 Task로 한다.
+
+### 전이 근거 로그 (Design 추가 요청, 2026-11-28)
+
+- **문제**: Suspected → DOWN 전이 근거(`2 of 3 points failing`, 지점별 결과)가 API·DB에 없어서 E2 같은 실험 결과표에 DOWN 판정 근거가 남지 않는다.
+- **확인 1 — Hub가 이미 로그로 남기는가**: 이벤트마다 한 줄(`"event"`: `type`, `kind`, `target`, `from`, `to`, `incident_id`, `reason`, `detail`)은 이미 남기지만 **evidence가 없고**, `updated` 이벤트에는 `from`(이전 심각도)이 비어 있다. 그래서 전이 근거는 로그에도 없었다.
+- **확인 2 — 추가**: `internal/hub/hub.go`의 `logTransitions`가 열린 장애의 심각도가 바뀔 때(Suspected → DOWN, DOWN → Suspected) `"incident transition"` info 로그 한 줄을 남긴다.
+  - 필드: `incident_id`, `target`, `kind`, `from_severity`, `to_severity`, `at`(UTC, RFC 3339), `evidence`(장애 자신의 evidence와 같은 구조, 이미 같은 2KiB 한도로 잘린 값).
+  - IP·포트·토큰은 없다(근거에는 서비스·Agent·노드 이름과 수뿐이고, 테스트가 주소·`token` 문자열이 줄에 없음을 확인).
+  - API·DB·탐지 로직은 바꾸지 않았다. 엔진이 돌려준 이벤트만 읽는다.
+  - `from_severity`는 Step 이전 상태의 심각도다. 한 Step에서 두 번 바뀌면 두 줄이고 각각 직전 단계를 `from`으로 한다.
+  - 클래스·연결만 바뀐 `updated`(심각도 그대로)와 같은 Step에서 열린 장애(전이 없음)는 줄을 만들지 않는다.
+- **실제 줄의 예**(Hub 테스트 시나리오, 주소 없음): `{"level":"INFO","msg":"incident transition","incident_id":"inc-000001","target":"frontend","kind":"availability","from_severity":"suspected","to_severity":"down","at":"2026-11-22T12:01:00Z","evidence":{"rule":"ADR-006 D2 DOWN","threshold":"DOWN: 2 points x 2 consecutive failures; error rate open 20% close 10%","actual":"2 of 3 points failing","points":[{"agent":"master-1","outcome":"refused (error rate 45% of 11)","streak":5,…},…],"k8s":[…]}}`.
+- **테스트**: `TestSeverityStepIsLoggedWithItsEvidence` — Hub에서 한 지점이 실패해 Suspected로 열리면(전이 줄 없음) 둘째 지점이 실패해 DOWN이 되고, 전이 줄이 정확히 한 줄이며 위 필드를 갖고 `evidence.rule`이 DOWN 판정이고 근거가 2KiB 이하이며 `api.Evidence`로 읽힌다. 장애는 개시 근거를 그대로 유지한다. `logTransitions` 호출을 지우면 실패하는 것을 확인했다.
+- **한계**: 이 줄은 Hub 로그에만 있다. Pod 로그는 Pod가 교체되면(재시작 포함) `kubectl logs --previous`로 한 세대 전까지만 남고 그 뒤로는 사라진다. 그래서 실험 기록은 실험 창(주입 − 60초 ~ 복구 + 120초)의 Hub 로그를 `kubectl logs --since-time`으로 그때 저장해야 한다. 승격·강등의 근거는 DB와 API에는 여전히 없다(위 "확인 3"의 한계 유지).
+- **TASK-018(실험 스크립트) 쪽 반영**은 이 세션의 범위가 아니다: 실험 창 로그 저장(IP 마스킹), `summary.md`의 전이 행(시각, from → to, 근거), 로그에서 못 찾으면 "전이 근거 로그 없음".
