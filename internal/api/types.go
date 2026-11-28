@@ -168,7 +168,14 @@ type Incident struct {
 	// DependencyOf lists the services whose dependency incident this one
 	// absorbed ("영향: frontend").
 	DependencyOf []string `json:"dependency_of,omitempty"`
-	Evidence     Evidence `json:"evidence"`
+	// Evidence is what the incident was opened on: the rule, the threshold and
+	// the value at that moment. It does not change afterwards (TASK-017). On a
+	// record stored before TASK-017 it is whatever was last written there,
+	// which for a closed incident is the recovery judgment.
+	Evidence Evidence `json:"evidence"`
+	// RecoveryEvidence is what the recovery was judged on, in the same shape.
+	// Absent while the incident is open and on records stored before TASK-017.
+	RecoveryEvidence *Evidence `json:"recovery_evidence,omitempty"`
 	// Pending is set while some step of this incident is not yet written to
 	// the database ("저장 대기", ADR-007 D3-3). The incident itself is real:
 	// the verdict is the Hub's, only its record is late.

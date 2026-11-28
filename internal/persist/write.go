@@ -199,8 +199,12 @@ type incidentRow struct {
 	PreviousID, NodeIncidentID           string
 	AffectedServices, DependencyOf       []string
 	SeverityChanges                      []engine.SeverityChange
-	Evidence                             engine.Evidence
-	ObservedAt, ReceivedAt               time.Time
+	// Evidence is what the incident opened on and never changes; RecoveryEvidence
+	// is what it closed on, nil until then (TASK-017). Both live in the one
+	// evidence JSON column: the second as the member recovery_evidence.
+	Evidence               engine.Evidence
+	RecoveryEvidence       *engine.Evidence
+	ObservedAt, ReceivedAt time.Time
 }
 
 // writeIncident writes the incident row for an incident step: the whole row
@@ -227,7 +231,7 @@ func rowFromSnapshot(inc engine.Incident, ev engine.Event) incidentRow {
 		OpenedAt: inc.OpenedAt, FirstSignalAt: inc.FirstSignalAt, RecoveredAt: inc.RecoveredAt,
 		Recurrence: inc.Recurrence, PreviousID: inc.PreviousID, NodeIncidentID: inc.NodeIncidentID,
 		AffectedServices: inc.AffectedServices, DependencyOf: inc.DependencyOf,
-		SeverityChanges: inc.SeverityChanges, Evidence: inc.Evidence,
+		SeverityChanges: inc.SeverityChanges, Evidence: inc.Evidence, RecoveryEvidence: inc.RecoveryEvidence,
 		ReceivedAt: ev.At.UTC(),
 	}
 	if ev.Type == engine.EventIncidentClosed {
@@ -245,8 +249,10 @@ func rowFromSnapshot(inc engine.Incident, ev engine.Event) incidentRow {
 		case row.RecoveredAt.IsZero():
 			row.RecoveredAt = ev.At.UTC()
 		}
-		if ev.Evidence != nil {
-			row.Evidence = *ev.Evidence
+		// The opening evidence stays the snapshot's. The close event brings the
+		// recovery judgment apart (TASK-017).
+		if ev.RecoveryEvidence != nil {
+			row.RecoveryEvidence = ev.RecoveryEvidence
 		}
 		if row.Severity == "" {
 			row.Severity = ev.From
@@ -364,7 +370,7 @@ WHERE incidents.received_at <= EXCLUDED.received_at`
 // row that is not newer; without, an existing row is left alone (an "opened"
 // event seen a second time).
 func upsertIncident(ctx context.Context, tx pgx.Tx, row incidentRow, instance string, overwrite bool) error {
-	evJSON, truncated := fitEvidence(row.Evidence, maxEvidenceBytes)
+	evJSON, truncated := evidenceColumn(row.Evidence, row.RecoveryEvidence, maxEvidenceBytes)
 	sql := upsertIncidentSQL + `NOTHING`
 	if overwrite {
 		sql = upsertIncidentSQL + upsertIncidentUpdate
@@ -391,28 +397,56 @@ func sevRank(expr string) string {
 	return "(CASE " + expr + " WHEN 'warn' THEN 1 WHEN 'suspected' THEN 2 WHEN 'down' THEN 3 WHEN 'unreachable' THEN 3 ELSE 0 END)"
 }
 
-func eventEvidence(ev engine.Event) (any, bool, any) {
-	if ev.Evidence == nil {
-		return nil, false, nil
+// storedEvidence is the evidence column: the opening evidence's members, and
+// recovery_evidence beside them once the incident has closed. A row written
+// before TASK-017 has the first part only, and its evidence is whatever was
+// last written there; it reads back unchanged.
+type storedEvidence struct {
+	engine.Evidence
+	RecoveryEvidence *engine.Evidence `json:"recovery_evidence,omitempty"`
+}
+
+// evidenceColumn is the value of the evidence column and whether anything was
+// cut. The opening evidence and the recovery evidence are each bounded to the
+// K3 size on their own: neither may squeeze the other.
+func evidenceColumn(opening engine.Evidence, recovery *engine.Evidence, limit int) (string, bool) {
+	openJSON, truncated := fitEvidence(opening, limit)
+	if recovery == nil {
+		return openJSON, truncated
 	}
-	j, t := fitEvidence(*ev.Evidence, maxEvidenceBytes)
-	return j, t, nullTime(ev.Evidence.ResultAt)
+	recJSON, recTruncated := fitEvidence(*recovery, limit)
+	var se storedEvidence
+	var rec engine.Evidence
+	if json.Unmarshal([]byte(openJSON), &se.Evidence) != nil || json.Unmarshal([]byte(recJSON), &rec) != nil {
+		// Both strings were just written by mustJSON: this cannot fail. Keep the
+		// opening evidence rather than lose the row.
+		return openJSON, truncated
+	}
+	se.RecoveryEvidence = &rec
+	return mustJSON(se), truncated || recTruncated
+}
+
+// recoveryJSON is the recovery evidence of a close event as a JSON value for
+// jsonb_set, or nil when the event has none.
+func recoveryJSON(ev engine.Event) (any, bool) {
+	if ev.RecoveryEvidence == nil {
+		return nil, false
+	}
+	return fitEvidence(*ev.RecoveryEvidence, maxEvidenceBytes)
 }
 
 // updateIncidentFromEvent applies an "updated" event with no snapshot: the
-// severity and the class the event names, and the evidence if it has any.
+// severity and the class the event names. The evidence is not touched: what
+// the incident opened on stays (TASK-017); this step's own evidence is on the
+// event.
 func updateIncidentFromEvent(ctx context.Context, tx pgx.Tx, ev engine.Event) error {
-	evJSON, truncated, observed := eventEvidence(ev)
 	_, err := tx.Exec(ctx, `UPDATE incidents SET
 			severity = CASE WHEN $2::text <> '' THEN $2::text ELSE severity END,
 			max_severity = CASE WHEN `+sevRank("$2::text")+` > `+sevRank("max_severity")+` THEN $2::text ELSE max_severity END,
 			class = CASE WHEN $3::text <> '' THEN $3::text ELSE class END,
-			evidence = COALESCE($4::jsonb, evidence),
-			truncated = CASE WHEN $4::jsonb IS NULL THEN truncated ELSE $5::boolean END,
-			observed_at = COALESCE($6::timestamptz, observed_at),
-			received_at = $7::timestamptz, committed_at = clock_timestamp()
-		WHERE incident_id = $1::text AND received_at <= $7::timestamptz`,
-		ev.IncidentID, ev.To, ev.Reason, evJSON, truncated, observed, ev.At.UTC())
+			received_at = $4::timestamptz, committed_at = clock_timestamp()
+		WHERE incident_id = $1::text AND received_at <= $4::timestamptz`,
+		ev.IncidentID, ev.To, ev.Reason, ev.At.UTC())
 	return err
 }
 
@@ -420,15 +454,18 @@ func updateIncidentFromEvent(ctx context.Context, tx pgx.Tx, ev engine.Event) er
 // event's recovery time wins over the row's, and the close time is used only
 // when neither has one (see rowFromSnapshot).
 func closeIncidentFromEvent(ctx context.Context, tx pgx.Tx, ev engine.Event) error {
-	evJSON, truncated, observed := eventEvidence(ev)
+	// The recovery evidence goes into the evidence column as the member
+	// recovery_evidence; the opening evidence's members are left as they are
+	// (TASK-017).
+	recJSON, truncated := recoveryJSON(ev)
 	_, err := tx.Exec(ctx, `UPDATE incidents SET
 			open = false, closed_at = $2::timestamptz,
-			recovered_at = COALESCE($6::timestamptz, recovered_at, $2::timestamptz),
-			evidence = COALESCE($3::jsonb, evidence),
-			truncated = CASE WHEN $3::jsonb IS NULL THEN truncated ELSE $4::boolean END,
-			observed_at = COALESCE($5::timestamptz, observed_at),
+			recovered_at = COALESCE($4::timestamptz, recovered_at, $2::timestamptz),
+			evidence = CASE WHEN $3::jsonb IS NULL THEN evidence
+				ELSE jsonb_set(evidence, '{recovery_evidence}', $3::jsonb) END,
+			truncated = truncated OR $5::boolean,
 			received_at = $2::timestamptz, committed_at = clock_timestamp()
 		WHERE incident_id = $1::text AND received_at <= $2::timestamptz`,
-		ev.IncidentID, ev.At.UTC(), evJSON, truncated, observed, nullTime(ev.RecoveredAt))
+		ev.IncidentID, ev.At.UTC(), recJSON, nullTime(ev.RecoveredAt), truncated)
 	return err
 }

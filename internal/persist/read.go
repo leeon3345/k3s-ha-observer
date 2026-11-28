@@ -57,6 +57,17 @@ func scanIncident(row pgx.Row) (storedIncident, error) {
 		}
 	}
 	si.evidenceRaw = evidence
+	// recovery_evidence is a member of the same JSON (TASK-017). A row from
+	// before has none and reads as it always did.
+	if len(evidence) > 0 {
+		var wrap struct {
+			Recovery *engine.Evidence `json:"recovery_evidence"`
+		}
+		if err := json.Unmarshal(evidence, &wrap); err != nil {
+			return si, fmt.Errorf("incident %s: stored JSON: %w", r.ID, err)
+		}
+		r.RecoveryEvidence = wrap.Recovery
+	}
 	return si, nil
 }
 
@@ -100,6 +111,7 @@ func (si storedIncident) toEngine() engine.Incident {
 		AffectedServices: r.AffectedServices,
 		DependencyOf:     r.DependencyOf,
 		Evidence:         r.Evidence,
+		RecoveryEvidence: r.RecoveryEvidence,
 	}
 }
 
@@ -116,6 +128,12 @@ func (si storedIncident) toAPI() api.Incident {
 	}
 	if len(si.evidenceRaw) > 0 {
 		_ = json.Unmarshal(si.evidenceRaw, &out.Evidence)
+		var wrap struct {
+			Recovery *api.Evidence `json:"recovery_evidence"`
+		}
+		if json.Unmarshal(si.evidenceRaw, &wrap) == nil {
+			out.RecoveryEvidence = wrap.Recovery
+		}
 	}
 	return out
 }
