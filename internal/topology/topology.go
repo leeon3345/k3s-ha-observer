@@ -410,6 +410,7 @@ func (s *State) render(ix *index, probes ProbeView, now time.Time) api.Topology 
 			To:               k.to,
 			Source:           SourceObserved,
 			LastSeenAt:       e.lastObserved.UTC(),
+			LastActivityAt:   e.lastActivity.UTC(),
 			ViaService:       e.via,
 			Observer:         e.observer,
 			System:           e.system,

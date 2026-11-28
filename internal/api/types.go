@@ -292,6 +292,14 @@ type TopologyEdge struct {
 	// calls the services made to each other. Nil when no Probe covers it.
 	RTTMS      *float64  `json:"rtt_ms"`
 	LastSeenAt time.Time `json:"last_seen_at,omitzero"`
+	// LastActivityAt is the time of the last dump that showed activity on the
+	// Edge: a new connection, an unanswered attempt, a state that is not steady
+	// or an ESTABLISHED entry whose timeout was just reset (ADR-011 D2). It is
+	// the very time the Edge's state is judged from: the Edge is idle when it is
+	// more than ten minutes old. LastSeenAt moves with every dump that still
+	// holds an entry, so it cannot tell a busy Edge from a quiet one; this can.
+	// A service-name level value: no address, no port (TASK-014 AC6).
+	LastActivityAt time.Time `json:"last_activity_at,omitzero"`
 
 	// ViaService is the Service the caller went through, when it went through
 	// one. The Edge itself is caller workload -> backend workload.
