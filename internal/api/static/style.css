@@ -361,6 +361,8 @@ button { font: inherit; color: inherit; }
 .topo-band:empty { display: none; }
 .topo-grid { flex: 1 1 auto; min-height: 0; display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); }
 .topo-main { min-width: 0; min-height: 480px; }
+.topo-grid.fold { grid-template-columns: minmax(0, 1fr); }
+.topo-grid.fold .topo-side, .topo-grid.fold .topo-resize { display: none; }
 .topo-svg { position: absolute; inset: 0; display: flex; overflow: auto; }
 .topo-svg svg { flex: none; margin: auto; display: block; }
 .topo-legend[hidden] { display: none; }
