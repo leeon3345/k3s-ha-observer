@@ -1180,12 +1180,9 @@
   var NODE_W = 172, NODE_H = 34, COL_W = 340, MIN_GAP = 92, ROW_H = 64, PAD_X = 10, PAD_Y = 36, MIN_SCALE = 0.92;
   // "RTT 모두 표시" opens the columns up (MIN_GAP_ALL) so the labels have room.
   var MIN_GAP_ALL = 140;
-  // Zoom: the picture shrinks to fit when the observer or system Edges are shown
-  // (the graph is then much larger), and "전체 맞춤" fits the whole graph, but
-  // neither goes below MIN_SCALE: the 12 px SVG text is then never under 11 px
-  // and what does not fit is reached by scrolling or panning.
-  // The + and - buttons set a scale of the operator's own; any toggle goes back
-  // to the automatic one.
+  // Zoom: fit-to-panel and "전체 맞춤" never go below MIN_SCALE (12 px text
+  // stays over 11 px); the rest is scrolled. + and - set the operator's own
+  // scale; any toggle goes back to the automatic one.
   var ZOOM_MIN = MIN_SCALE, ZOOM_MAX = 2.5, ZOOM_STEP = 1.25;
   var EDGE_STATE = {
     active: '활성', idle: '유휴 (10분 이상 활동 없음)', gone: '사라짐 (연결 항목이 없음)'
@@ -1481,9 +1478,6 @@
 
     var L = layout(nodes, edges, host.clientWidth);
     var q = S.topQuery;
-    // Drawn at a readable size: it shrinks to fit the panel but not below
-    // 92%, so 12 px text never renders under 11 px; past that the panel
-    // scrolls rather than shrinking the text.
     var availW = host.clientWidth || L.W, availH = host.clientHeight || L.H;
     var fitScale = Math.min(1.15, availW / L.W, availH / L.H);
     var scale;
@@ -1858,6 +1852,8 @@
     $('topo-obs').addEventListener('change', function (ev) { S.topShowObs = ev.target.checked; S.topScale = null; renderTopology(); });
     $('topo-sys').addEventListener('change', function (ev) { S.topShowSys = ev.target.checked; S.topScale = null; renderTopology(); });
     // The legend can be folded away for a capture or a small window; it is shown by default.
+    // Folding the detail pane gives its width to the picture.
+    $('topo-fold').addEventListener('change', function (ev) { document.querySelector('.topo-grid').classList.toggle('fold', ev.target.checked); S.topScale = null; renderTopology(); });
     $('topo-lg').addEventListener('change', function (ev) { $('topo-legend').hidden = !ev.target.checked; S.topScale = null; renderTopology(); });
     function zoomTo(v) { S.topScale = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, v)); renderTopology(); }
     $('topo-zm').addEventListener('click', function () { zoomTo(S.topEff / ZOOM_STEP); });
