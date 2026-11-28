@@ -22,6 +22,7 @@
 | TASK-015 | Incident·상태 전이·관측자 이벤트 DB 저장과 Hub 재시작 복구 (TASK-012에서 분할, 2026-11-22, Human). 메트릭 DB 저장은 3단계 | DONE (2026-11-24, Human) | ADR-007, ADR-005, ADR-010 | [completed/TASK-015-incident-persistence.md](completed/TASK-015-incident-persistence.md) |
 | TASK-016 | 대시보드 가독성·정보 위계 개편 적용 (디자인 세션 산출물 `dashboard-redesign/`). ADR-009 D6 개정 질문(Q1) 포함. 캐시 버스터 `assetver`는 제안상 제외 | APPROVED (2026-11-26, Human) | ADR-009, ADR-011, ADR-001, ADR-010 | [active/TASK-016-dashboard-redesign.md](active/TASK-016-dashboard-redesign.md) |
 | TASK-017 | 장애 판정 근거 보존 — 개시 근거 고정, 복구 근거(`recovery_evidence`) 분리, points 중복 제거. 탐지 규칙·전이 로직은 바꾸지 않음 | APPROVED (2026-11-28, Human) | ADR-006, ADR-005, ADR-007 | [active/TASK-017-incident-evidence.md](active/TASK-017-incident-evidence.md) |
+| TASK-019 | 대시보드 외부 리뷰 반영 — 종료 장애 심각도, 판정 문구 한국어화, 토폴로지 글자 하한·RTT 겹침·구간 보기. 화면 표시만 바꾸고 API·저장 값은 그대로 | APPROVED (2026-11-28, Human, 사후 승인) | ADR-009 | [active/TASK-019-dashboard-external-review.md](active/TASK-019-dashboard-external-review.md) |
 
 ## 묶음과 병렬 진행 (2026-11-20, 묶음 3·4는 2026-11-22 갱신)
 

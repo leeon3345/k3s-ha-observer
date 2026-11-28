@@ -147,28 +147,79 @@
   var RANK = { down: 4, unreachable: 4, suspected: 3, warn: 2, unknown: 1 };
   function rankOf(state) { return RANK[state] || 0; }
 
-  /* Evidence lines the Hub writes in English are shown in Korean when they
-     follow a known pattern; anything else is shown as sent. The original
-     text is kept for the tooltip. */
+  /* Evidence lines the engine writes in English (internal/engine: evidence
+     builders in heartbeat.go, service.go, resource.go) are shown in Korean when
+     they follow a known format; anything else is shown as sent, never guessed
+     at. The original text is kept for the tooltip. Display only: the API and
+     the stored values do not change. */
+  var RULE = {
+    'ADR-005 D1 Unreachable': 'Heartbeat 부재 · 도달 불가', 'ADR-005 D4 recovery': 'Heartbeat 복구',
+    'ADR-006 D2 DOWN': '연속 실패 · DOWN', 'ADR-006 D2 Suspected': '연속 실패 · 의심', 'ADR-006 D2 단기 재시작': '단기 재시작',
+    'ADR-006 D4-1 오류율 WARN': '오류율 WARN', 'ADR-006 D4 지연 WARN': '응답 지연 WARN', 'ADR-006 D6 close': '복구 확인 · 종료 규칙',
+    'ADR-006 D3 의존 구간 장애 의심': '의존 구간 장애 의심'
+  };
+  // A Go duration ("47.123s", "1m2s") in Korean units.
+  function gd(d) { return d.replace(/([\d.]+)(ms|h|m|s)/g, function (x, n, u) { return n + ({ ms: 'ms', h: '시간', m: '분', s: '초' })[u]; }); }
   var LOCAL = [
-    [/^suspected (\d+)s, unreachable (\d+)s, recovery (\d+) receipts$/, function (m) { return '의심 ' + m[1] + '초 · 도달 불가 ' + m[2] + '초 · 복구 ' + m[3] + '회 연속 수신'; }],
-    [/^no receipt for (\S+) \(threshold (\S+)\)$/, function (m) { return '수신 없음 ' + m[1] + ' (기준 ' + m[2] + ')'; }],
-    [/^(\d+) consecutive receipts under (\d+)s apart$/, function (m) { return m[2] + '초 이내 간격으로 ' + m[1] + '회 연속 수신'; }],
-    [/^ADR-(\d+) (D\d+) recovery$/, function (m) { return 'ADR-' + m[1] + ' ' + m[2] + ' · Heartbeat 복구'; }],
-    [/^last receipt (\S+?Z); auth failures seen hub-wide: (\d+) \(requests arrive but fail authentication\)$/, function (m) {
-      var t = ms(m[1]);
-      return '마지막 수신 ' + (isNaN(t) ? m[1] : tHMS(t) + ' KST') + ' · Hub 전체 인증 실패 ' + m[2] + '건(요청은 도착했지만 인증 실패)';
-    }]
+    // rule
+    [/^ADR-\d+ D[\d-]+ \S.*$/, function (m) {
+      var r = /^ADR-006 D5 (\w+)$/.exec(m);
+      return RULE[m] || (r && CAUSE[r[1]] ? '자원 · ' + CAUSE[r[1]] : m);
+    }],
+    // node (heartbeat): threshold, actual, note
+    [/^suspected (\d+)s, unreachable (\d+)s, recovery (\d+) receipts$/, '의심 $1초 · 도달 불가 $2초 · 복구 $3회 연속 수신'],
+    [/^no receipt for (\S+) \(threshold (\S+)\)$/, function (m, a, b) { return '수신 없음 ' + gd(a) + ' (기준 ' + gd(b) + ')'; }],
+    [/^(\d+) consecutive receipts under (\d+)s apart$/, '$2초 이내 간격으로 $1회 연속 수신'],
+    [/^last receipt (\S+)$/, function (m, t) {
+      if (t === 'never') return '수신 기록 없음';
+      var x = ms(t);
+      return '마지막 수신 ' + (isNaN(x) ? t : tHMS(x) + ' KST');
+    }],
+    [/^auth failures seen hub-wide: (\d+) \(requests arrive but fail authentication\)$/, 'Hub 전체 인증 실패 $1건 (요청은 도착했지만 인증 실패)'],
+    [/^token review unavailable: new judgments held$/, '토큰 검토 불가 · 새 판정 보류'],
+    [/^observer restart grace$/, 'Observer 재시작 직후 유예 중'],
+    [/^k8s cache not ready$/, 'Kubernetes 캐시 준비 안 됨'],
+    [/^k8s cache stale \(age (\S+)\)$/, function (m, a) { return 'Kubernetes 캐시 오래됨 (경과 ' + gd(a) + ')'; }],
+    // service availability / latency / dependency
+    [/^DOWN: (\d+) points x (\d+) consecutive failures; error rate open (\d+)% close (\d+)%$/, 'DOWN: $1개 지점 × 연속 실패 $2회 · 오류율 개시 $3% · 종료 $4%'],
+    [/^(\d+) of (\d+) points failing$/, '$2개 지점 중 $1개 실패'],
+    [/^x(\d+) and \+(\S+) over baseline \(connect (\S+), health (\S+), business (\S+)\); (\d+) points x (\d+) consecutive$/,
+      '기준선 대비 $1배 그리고 +$2 초과 (연결 $3, 헬스 $4, 업무 $5) · $6개 지점 × 연속 $7회'],
+    [/^(\d+) of (\d+) points slow$/, '$2개 지점 중 $1개 느림'],
+    [/^health ok at (\d+)\+ points and business call failing (\d+) consecutive at (\d+)\+ points$/, '헬스 정상 지점 $1개 이상 · 업무 호출 연속 $2회 실패 지점 $3개 이상'],
+    [/^business call failing at (\d+) points$/, '$1개 지점에서 업무 호출 실패'],
+    [/^(\d+) agents not healthy: verdict capped at Suspected$/, '정상이 아닌 Agent $1개 · 판정은 의심까지로 제한'],
+    [/^k8s evidence: (.+)$/, 'Kubernetes 근거: $1'],
+    [/^baseline source: configured initial value \(기준선 초기값\)$/, '기준선: 설정된 초기값'],
+    [/^absorbed by (\S+) \((.+)\)$/, '장애 $1 ($2)에 흡수됨'],
+    [/^related services \(candidates\): (.+)$/, '관련 서비스(후보): $1'],
+    // resource
+    [/^(usage\/limit|working set\/limit|usage) >= (\d+)% for (\d+) samples \(close below (\d+)%\)$/, function (m, k, a, n, c) {
+      return ({ 'usage/limit': '사용량/limit', 'working set/limit': '작업 집합/limit', usage: '사용률' })[k] + ' ' + a + '% 이상 · ' + n + '회 연속 샘플 (종료: ' + c + '% 미만)';
+    }],
+    [/^available < (\d+)% for (\d+) samples \(close at or above (\d+)%\)$/, '가용 $1% 미만 · $2회 연속 샘플 (종료: $3% 이상)'],
+    [/^([\d.]+)% over (\d+) consecutive samples$/, '$1% · $2회 연속 샘플'],
+    [/^limits: cpu ([\d.]+) cores, memory (\d+) bytes$/, function (m, c, b) { return 'limit: CPU ' + c + '코어 · 메모리 ' + (+b ? Math.round(b / 1048576) + ' MiB' : '없음'); }],
+    [/^(pod|node) cpu psi some\.avg10 ([\d.]+)$/, function (m, k, v) { return (k === 'pod' ? 'Pod' : '노드') + ' CPU PSI(some.avg10) ' + v; }]
   ];
+  function loc1(s) {
+    for (var i = 0; i < LOCAL.length; i++) {
+      if (LOCAL[i][0].test(s)) return s.replace(LOCAL[i][0], LOCAL[i][1]);
+    }
+    return null;
+  }
+  // The whole text first; a note joins several lines with "; ", so failing
+  // that each line is tried alone and the unknown ones stay as sent.
   function localize(s) {
     if (!s) return s;
-    for (var i = 0; i < LOCAL.length; i++) {
-      var m = LOCAL[i][0].exec(s);
-      if (m) return LOCAL[i][1](m);
-    }
-    return s;
+    var k = loc1(s);
+    if (k != null) return k;
+    var parts = s.split('; '), hit = false;
+    if (parts.length < 2) return s;
+    parts = parts.map(function (p) { var q = loc1(p); if (q == null) return p; hit = true; return q; });
+    return hit ? parts.join(' · ') : s;
   }
-  // A text node that reads in Korean and keeps the Hub's words in a tooltip.
+  // A text node that reads in Korean and keeps the engine's words in a tooltip.
   function ltext(s) {
     var k = localize(s);
     return k === s ? h('span', { text: s }) : h('span', { title: s, text: k });
@@ -203,9 +254,19 @@
   function kindText(k) { return KIND[k] || k || ''; }
   var OUTCOME = {
     ok: '정상', timeout: '시간 초과', refused: '연결 거부', conn_refused: '연결 거부',
-    no_route: '경로 없음', unhealthy: '비정상 응답', error: '오류'
+    no_route: '경로 없음', unhealthy: '비정상 응답', error: '오류',
+    reset: '연결 재설정', not_serving: '서비스 불가', http_status: 'HTTP 상태 오류'
   };
-  function outcomeText(o) { return OUTCOME[o] || o || '–'; }
+  // Probe results as the engine words them: "timeout", "http_status/503 (error
+  // rate 40% of 5)", "business refused", "slow (connect 1.0ms health …)".
+  function outcomeText(o) {
+    if (!o) return '–';
+    var m = /^(within baseline|slow) \(connect (\S+) health (\S+) business (\S+)\)$/.exec(o);
+    if (m) return (m[1] === 'slow' ? '느림' : '기준선 이내') + ' (연결 ' + m[2] + ' · 헬스 ' + m[3] + ' · 업무 ' + m[4] + ')';
+    m = /^(business )?([a-z_]+)(?:\/(\d+))?(?: \(error rate (\d+)% of (\d+)\))?$/.exec(o);
+    if (!m || !OUTCOME[m[2]]) return OUTCOME[o] || o;
+    return (m[1] ? '업무 호출 ' : '') + OUTCOME[m[2]] + (m[3] ? ' (' + m[3] + ')' : '') + (m[4] ? ' · 오류율 ' + m[4] + '% (' + m[5] + '건 중)' : '');
+  }
 
   // Bars stay grey: the Hub decides what is too high (its thresholds are on
   // the charts and in the incidents), the screen does not invent another.
@@ -401,13 +462,13 @@
   function nodeNote(n) {
     if (n.state !== 'healthy' && n.cpu_pct == null && n.mem_pct == null && n.disk_pct == null) return '측정값 없음';
     if (n.clock_warning) return '시계 경고';
-    return n.last_heartbeat_at ? 'HB ' + ago(n.last_heartbeat_at) : 'HB 없음';
+    return n.last_heartbeat_at ? '수신 ' + ago(n.last_heartbeat_at) : '수신 기록 없음';
   }
   // One status line under the name: a bad state first (with its word), and
   // for a healthy node only the heartbeat age, the bar already says ok.
   function nodeLine(n) {
-    if (n.state !== 'healthy') return h('span', { class: 'node-st', title: nodeNote(n) }, badge(n.state));
-    return h('span', { class: 'node-st num', title: '정상 (healthy)', text: nodeNote(n) });
+    if (n.state !== 'healthy') return h('span', { class: 'node-st', title: 'Heartbeat · ' + nodeNote(n) }, badge(n.state));
+    return h('span', { class: 'node-st num', title: 'Heartbeat 수신 시각 기준 · 정상 (healthy)', text: nodeNote(n) });
   }
 
   function renderNodes() {
@@ -487,7 +548,7 @@
     var e = inc.evidence || {};
     var bits = [];
     if (e.actual) bits.push(localize(e.actual));
-    if (e.threshold) bits.push('기준 ' + localize(e.threshold));
+    if (e.threshold) bits.push('임계값 ' + localize(e.threshold));
     return bits.join(' · ');
   }
   function whyRaw(inc) {
@@ -503,10 +564,12 @@
     var when = tHMS(openedMs);
     var last = isNaN(endMs) ? '–' : dur(endMs - openedMs);
     var recovered = inc.open ? '' : (inc.recovered_at ? tHMS(ms(inc.recovered_at)) : (inc.closed_at ? tHMS(ms(inc.closed_at)) : '–'));
-    // A closed incident reads as recovered, not with the severity it had:
-    // a red word next to "열린 장애 없음" would contradict it.
+    // A closed incident reads as recovered, but the severity it had stays next
+    // to it in plain grey (no status colour: a red word beside "열린 장애
+    // 없음" would contradict it).
     var stateCell = inc.open ? badge(inc.severity)
-      : h('span', { class: 'state rec', title: '종료됨 · 당시 심각도 ' + x.t + ' (' + inc.severity + ')' }, icon('ok'), h('span', { text: '복구됨' }));
+      : h('span', { class: 'state rec', title: '종료됨 · 당시 심각도 ' + x.t + ' (' + inc.severity + ')' }, icon('ok'),
+        h('span', null, '복구됨', h('span', { class: 'sev', text: ' · ' + x.t })));
     var row = h('button', {
       type: 'button', 'data-id': inc.id,
       class: 'inc-row ' + (inc.open ? x.c : 'rec') + (child ? ' child' : '') + (inc.open ? '' : ' closed') + (isFresh ? ' fresh' : ''),
@@ -514,7 +577,8 @@
       onclick: function () { onOpen(inc); }
     },
       h('span', { class: 'c-state' }, stateCell),
-      h('span', { class: 'tgt ellip', title: inc.target + ' · ' + kindText(inc.kind) }, inc.target, h('small', { text: kindText(inc.kind) }),
+      h('span', { class: 'tgt ellip', title: inc.target + ' · ' + kindText(inc.kind) }, inc.target,
+        kindText(inc.kind) && kindText(inc.kind) !== causeText(inc.class) ? h('small', { text: kindText(inc.kind) }) : null,
         inc.pending ? h('small', { class: 'pending', title: '아직 DB에 기록하지 못했습니다', text: '저장 대기' }) : null),
       h('span', { class: 'ellip', title: inc.class ? causeText(inc.class) + ' (' + inc.class + ')' : null, text: causeText(inc.class) }),
       h('span', { class: 'when num', text: when }),
@@ -522,7 +586,7 @@
       h('span', { class: 'rec num', text: inc.open ? '진행 중' : recovered }),
       h('span', { class: 'why ellip', title: whyText(inc), text: whyText(inc) }),
       h('span', { class: 'go' }, icon('chevron')));
-    row.setAttribute('aria-label', (inc.open ? x.t : '복구됨') + ' ' + inc.target + ' ' + kindText(inc.kind));
+    row.setAttribute('aria-label', (inc.open ? x.t : '복구됨 · ' + x.t) + ' ' + inc.target + ' ' + kindText(inc.kind));
     return row;
   }
 
@@ -708,7 +772,7 @@
         return true;
       }).forEach(function (p) {
         tbody.append(h('tr', null,
-          h('td', { text: p.agent }), h('td', { title: p.outcome || null, text: outcomeText(p.outcome) }),
+          h('td', { class: 'nw', text: p.agent }), h('td', { title: p.outcome || null, text: outcomeText(p.outcome) }),
           h('td', { class: 'num', text: String(p.streak) }),
           h('td', { class: 'num', text: p.value_ms ? fix(p.value_ms, 0) + ' ms' : '–' }),
           h('td', { class: 'num', text: p.at ? tHMS(ms(p.at)) : '–' })));
@@ -734,7 +798,25 @@
     if (inc.dependency_of && inc.dependency_of.length) rel.push(['영향', inc.dependency_of.join(', ')]);
     if (rel.length) body.append(sec('연관', kv(rel)));
 
-    showDrawer(st(inc.severity).t + ' · ' + inc.target, body);
+    var go = topoTarget(inc);
+    if (go) {
+      body.append(sec('토폴로지', h('div', null, h('button', { type: 'button', class: 'btn-primary', onclick: function () { closeDrawer(); showTopologyFor(go); } }, '토폴로지에서 구간 보기'))));
+    }
+    showDrawer((inc.open ? st(inc.severity).t : '복구됨 · ' + st(inc.severity).t) + ' · ' + inc.target, body);
+  }
+
+  // The service an incident is about, when the topology can show it: not a
+  // node incident, and a name the topology draws.
+  function topoTarget(inc) {
+    if (inc.kind === 'node' || !S.topo) return null;
+    var found = (S.topo.nodes || []).some(function (n) { return n.name === inc.target; });
+    return found ? inc.target : null;
+  }
+  function showTopologyFor(name) {
+    S.topSel = name;
+    S.topEdge = null;
+    S.topScale = null;
+    selectTab('topology');
   }
 
   function openAllIncidents() {
@@ -1100,11 +1182,15 @@
   // Spacing: leaves 64 apart (30 clear between boxes), columns at least 92
   // clear so the short RTT labels sit between boxes instead of on them.
   var NODE_W = 172, NODE_H = 34, COL_W = 340, MIN_GAP = 92, ROW_H = 64, PAD_X = 10, PAD_Y = 36, MIN_SCALE = 0.92;
+  // "RTT 모두 표시" opens the columns up (MIN_GAP_ALL) so the labels have room.
+  var MIN_GAP_ALL = 140;
   // Zoom: the picture shrinks to fit when the observer or system Edges are shown
-  // (the graph is then much larger), and "전체 맞춤" always fits the whole graph.
+  // (the graph is then much larger), and "전체 맞춤" fits the whole graph, but
+  // neither goes below MIN_SCALE: the 12 px SVG text is then never under 11 px
+  // and what does not fit is reached by scrolling or panning.
   // The + and - buttons set a scale of the operator's own; any toggle goes back
   // to the automatic one.
-  var TOPO_FIT_MIN = 0.4, ZOOM_MIN = 0.3, ZOOM_MAX = 2.5, ZOOM_STEP = 1.25;
+  var ZOOM_MIN = MIN_SCALE, ZOOM_MAX = 2.5, ZOOM_STEP = 1.25;
   var EDGE_STATE = {
     active: '활성', idle: '유휴 (10분 이상 활동 없음)', gone: '사라짐 (연결 항목이 없음)'
   };
@@ -1278,11 +1364,12 @@
     names.forEach(function (n) { byLayer[dist[n]].push(n); });
 
     // Columns close up to fit the panel at the smallest readable scale, but
-    // keep at least MIN_GAP between boxes for the Edge labels.
-    var colW = COL_W;
+    // keep at least MIN_GAP between boxes for the Edge labels (wider with
+    // "RTT 모두 표시", where every label is on screen at once).
+    var colW = COL_W, gap = S.topAllLabels ? MIN_GAP_ALL : MIN_GAP;
     if (availW && cols > 1) {
       var fit = (availW / MIN_SCALE - PAD_X * 2 - NODE_W) / (cols - 1);
-      colW = Math.max(NODE_W + MIN_GAP, Math.min(COL_W, fit));
+      colW = Math.max(NODE_W + gap, Math.min(COL_W, fit));
     }
     var W = PAD_X * 2 + (cols - 1) * colW + NODE_W;
     var H = PAD_Y * 2 + (rows - 1) * ROW_H + NODE_H;
@@ -1400,10 +1487,10 @@
     var fitScale = Math.min(1.15, availW / L.W, availH / L.H);
     var scale;
     if (S.topScale != null) scale = S.topScale;
-    else if (S.topShowObs || S.topShowSys) scale = Math.max(TOPO_FIT_MIN, fitScale);
+    else if (S.topShowObs || S.topShowSys) scale = Math.max(MIN_SCALE, fitScale);
     else scale = Math.max(MIN_SCALE, Math.min(1.15, availW / L.W));
     S.topEff = scale;
-    S.topFit = Math.max(ZOOM_MIN, fitScale);
+    S.topFit = Math.max(MIN_SCALE, fitScale);
     $('topo-zv').textContent = Math.round(scale * 100) + '%';
     var svg = sv('svg', { viewBox: '0 0 ' + L.W + ' ' + L.H, width: Math.round(L.W * scale), height: Math.round(L.H * scale),
       role: 'img', 'aria-label': '서비스 호출 그래프' });
@@ -1449,6 +1536,8 @@
       var hit = sv('path', { class: 'edge-hit', d: p.d });
       var g = sv('g', { class: 'edge-g', tabindex: '0', role: 'button',
         'aria-label': e.from + ' → ' + e.to + ' Edge 상세' }, path, hit);
+      var tip = sv('title', null, '');
+      g.append(tip);
       var pick = function () { S.topEdge = e; S.topSel = null; renderTopology(); };
       g.addEventListener('click', pick);
       g.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); } });
@@ -1467,6 +1556,7 @@
       var lines = [];
       if (tag) lines.push(tag);
       if (txt) lines.push(txt);
+      tip.textContent = e.from + ' → ' + e.to + (full ? '\n' + full : '');
       var item = { e: e, g: g, path: path, key: e.from + '\u0000' + e.to, label: null };
       if (lines.length) {
         var tw = 0;
@@ -1523,7 +1613,7 @@
     host.classList.toggle('all-labels', !!S.topAllLabels);
     // Labels are placed after the SVG is in the page, so each can be put on
     // a point of its own line (getPointAtLength), never beside it.
-    placeOnPaths(edgeItems, nodes.map(function (n) { return L.pos[n.name]; }).filter(Boolean)).forEach(function (it) {
+    placeOnPaths(edgeItems, nodes.map(function (n) { return L.pos[n.name]; }).filter(Boolean), S.topAllLabels).forEach(function (it) {
       var lb = it.at;
       it.label = sv('g', { class: it.spec.cls },
         sv('title', null, it.spec.full),
@@ -1555,7 +1645,7 @@
     });
   }
 
-  function placeOnPaths(items, boxes) {
+  function placeOnPaths(items, boxes, strict) {
     var M = 2, rects = boxes.map(function (b) { return { x: b.x - M, y: b.y - M, w: NODE_W + 2 * M, h: NODE_H + 2 * M }; });
     function hits(r) {
       for (var i = 0; i < rects.length; i++) {
@@ -1578,9 +1668,12 @@
         var r = { x: pt.x - it.spec.w / 2 - M, y: pt.y - it.spec.h / 2 - M, w: it.spec.w + 2 * M, h: it.spec.h + 2 * M };
         if (!hits(r)) { at = pt; rects.push(r); break; }
       }
-      it.at = at || first;
+      // No free spot: with "RTT 모두 표시" the label is not drawn over a
+      // service at all (the line's tooltip still has the text); otherwise it is
+      // only on screen while the cursor is on its line.
+      it.at = at || (strict ? null : first);
     });
-    return withLabel;
+    return withLabel.filter(function (it) { return it.at; });
   }
 
 
@@ -1669,7 +1762,7 @@
   // to half of the topology area (like a side panel); double-click or Home puts
   // it back. The width is a CSS variable on the grid, so a 5-second refresh,
   // which redraws only the contents, keeps it.
-  var SIDE_MIN = 224;
+  var SIDE_MIN = 256;
   function setupSideResize() {
     var grid = document.querySelector('.topo-grid'), handle = $('topo-resize'), side = $('topo-side');
     var raf = 0;
@@ -1769,7 +1862,7 @@
     $('topo-zm').addEventListener('click', function () { zoomTo(S.topEff / ZOOM_STEP); });
     $('topo-zp').addEventListener('click', function () { zoomTo(S.topEff * ZOOM_STEP); });
     $('topo-zf').addEventListener('click', function () { zoomTo(S.topFit); });
-    $('topo-rtt').addEventListener('change', function (ev) { S.topAllLabels = ev.target.checked; $('topo-svg').classList.toggle('all-labels', S.topAllLabels); });
+    $('topo-rtt').addEventListener('change', function (ev) { S.topAllLabels = ev.target.checked; S.topScale = null; renderTopology(); });
     $('drawer-close').append(icon('close'));
     $('drawer-close').addEventListener('click', closeDrawer);
     $('all-incidents').addEventListener('click', openAllIncidents);
