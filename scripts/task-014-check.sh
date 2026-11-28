@@ -25,11 +25,20 @@
 #   master-1  v6 appear FROM TO     seconds until FROM -> TO is an Edge     AC10, V6
 #   master-1  v6 idle FROM TO       when FROM -> TO turns idle after the    AC10, V6
 #                                   traffic stopped
+#   master-1  v6 check FROM TO      is the Edge active, and is its          AC10, V6
+#                                   last_activity_at recent? (before you
+#                                   stop the traffic)
+#   master-1  v6 watch FROM TO [S [M]]  every S seconds (default 30) for M
+#                                   minutes (default 12): state,            AC10, V6
+#                                   last_activity_at, new connections; then
+#                                   idle time against last_activity_at + 10 min
 #
 # Every subcommand but `transfer` and `apply-order` runs on master-1: kubectl
 # (`KUBECTL="sudo k3s kubectl"`) and the Hub's NodePort are reachable there.
 # It reads the dashboard token from the Secret into a shell variable and hands
-# it to curl on stdin, never on a command line, and prints no token.
+# it to curl on stdin, never on a command line, and prints no token. A token
+# already in the environment (TOKEN=...) is used instead of reading the Secret;
+# it is never written to a file.
 #
 # The traffic itself is the experiment's: scripts/ob-traffic.sh run on the Mac
 # (ADR-011 D6). It must be running for `v2`, and its start and stop times go in
@@ -148,7 +157,7 @@ need_tools() {
 	command -v python3 >/dev/null 2>&1 || die "python3 not found"
 }
 
-TOKEN=""
+TOKEN=${TOKEN:-}
 load_token() {
 	[ -n "$TOKEN" ] && return 0
 	TOKEN=$(kube -n "$HUB_NS" get secret observer-dashboard-token -o jsonpath='{.data.token}' 2>/dev/null | base64 -d 2>/dev/null)
@@ -360,29 +369,42 @@ Make a path that is not an Edge right now. Look first (it only reads):
     The Edge goes gone when its connection leaves the table and comes back as a
     new one when the Deployment is up and called.
 
+Before anything: the clocks of the Mac and the three nodes must agree (a node
+that was behind made the Hub's times wrong by 1 h 12 min on 2026-11-27), and
+the Mac must not sleep while this runs:
+
+  Mac:  scripts/clock-check.sh        (compares date -u; prints the fix, runs none)
+  Mac:  caffeinate -dims              (leave it running in its own terminal)
+
 Then, in this order and with no gap:
 
+  0. when the path is an Edge and you are about to stop its traffic:
+       scripts/task-014-check.sh v6 check checkoutservice emailservice
+     It says whether the Edge is active and last_activity_at is recent. Stop
+     the traffic only when it says READY.
   1. start the path (a or b), and in the same breath
        scripts/task-014-check.sh v6 appear checkoutservice emailservice
      It prints the seconds from the moment it started until the Edge is there.
      AC10 asks for 20 s or less. Note the time you started the path as well:
      the script counts from its own start.
   2. let it run a minute, then stop the traffic (Ctrl-C of ob-traffic.sh)
-  3. scripts/task-014-check.sh v6 idle checkoutservice emailservice
-     It follows the state until idle (up to 14 minutes). AC10 / V6 expect idle
-     ten minutes after the last activity; an ESTABLISHED connection whose
-     timeout is reset by keepalive can hold it active longer (ADR-011 V13), and
-     if so that is the finding.
+  3. scripts/task-014-check.sh v6 watch checkoutservice emailservice
+     It records, every 30 s for 12 minutes, the state, last_activity_at and the
+     new connections of the Edge, then compares the time it turned idle with
+     last_activity_at + 10 minutes (AC10 / V6 expect the two to agree). An
+     ESTABLISHED connection whose timeout is reset by keepalive can hold it
+     active longer (ADR-011 V13), and if so that is the finding.
+     (v6 idle FROM TO is the shorter form that only waits for idle.)
 TXT
 }
 
-edge_state() { # edge_state FROM TO -> "state|last_seen|new1m|open"  or "absent"
+edge_state() { # edge_state FROM TO -> "state|last_seen|new1m|open|last_activity"  or "absent"
 	topo_json | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 for e in d.get("edges") or []:
     if e["from"] == sys.argv[1] and e["to"] == sys.argv[2]:
-        print("%s|%s|%s|%s" % (e.get("state"), e.get("last_seen_at"), e.get("new_conns_1m"), e.get("active_conns")))
+        print("%s|%s|%s|%s|%s" % (e.get("state"), e.get("last_seen_at"), e.get("new_conns_1m"), e.get("active_conns"), e.get("last_activity_at", "-")))
         sys.exit(0)
 print("absent")
 ' "$1" "$2"
@@ -447,6 +469,131 @@ v6_idle() {
 	return 1
 }
 
+
+# edge_row FROM TO -> "state<TAB>last_activity<TAB>new1m<TAB>open<TAB>last_seen" or "absent"
+edge_row() {
+	topo_json | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+for e in d.get("edges") or []:
+    if e["from"] == sys.argv[1] and e["to"] == sys.argv[2]:
+        print("\t".join(str(x) for x in (e.get("state"), e.get("last_activity_at", "-"), e.get("new_conns_1m"), e.get("active_conns"), e.get("last_seen_at", "-"))))
+        sys.exit(0)
+print("absent")
+' "$1" "$2"
+}
+
+# age_s ISO8601Z -> whole seconds from that time to now (UTC), "-" if unusable
+age_s() {
+	python3 -c '
+import sys
+from datetime import datetime, timezone
+def parse(s):
+    s = s.rstrip("Z")
+    if "." in s:
+        base, frac = s.split(".", 1)
+        s = base + "." + frac[:6].ljust(6, "0")
+    return datetime.fromisoformat(s).replace(tzinfo=timezone.utc)
+try:
+    print(int((datetime.now(timezone.utc) - parse(sys.argv[1])).total_seconds()))
+except Exception:
+    print("-")
+' "$1"
+}
+
+v6_check() {
+	local from=${1:-} to=${2:-} row state la new1m open seen age
+	[ -n "$from" ] && [ -n "$to" ] || die "usage: v6 check FROM TO"
+	need_tools
+	load_token
+	head2 "V6: is $from -> $to ready for the traffic to stop? ($(utc))"
+	row=$(edge_row "$from" "$to") || die "the Hub's query port did not answer"
+	if [ "$row" = absent ]; then
+		printf '  NOT READY  %s -> %s is not an Edge.\n' "$from" "$to"
+		return 1
+	fi
+	IFS=$'\t' read -r state la new1m open seen <<<"$row"
+	age=$(age_s "$la")
+	printf '  state=%s  last_activity_at=%s  (%ss ago)  new1m=%s  open=%s  last_seen_at=%s\n' "$state" "$la" "$age" "$new1m" "$open" "$seen"
+	record "v6 check $from>$to state=$state last_activity_at=$la age=${age}s new1m=$new1m"
+	if [ "$state" = active ] && [ "$age" != - ] && [ "$age" -le 60 ]; then
+		printf '  READY  active, last activity %ss ago. Note this time, then stop the traffic.\n' "$age"
+		return 0
+	fi
+	if [ "$la" = - ]; then
+		printf '  NOT READY  the Hub sent no last_activity_at (an older image?). Check the image digest.\n'
+	else
+		printf '  NOT READY  the Edge is %s and its last activity is %ss old. Let the traffic run and look again.\n' "$state" "$age"
+	fi
+	return 1
+}
+
+v6_watch() {
+	local from=${1:-} to=${2:-} every=${3:-30} minutes=${4:-12} row state la new1m open seen t0 log
+	[ -n "$from" ] && [ -n "$to" ] || die "usage: v6 watch FROM TO [seconds between looks, default 30] [minutes, default 12]"
+	need_tools
+	load_token
+	log=$(mktemp "${TMPDIR:-/tmp}/task014-watch.XXXXXX") || die "mktemp failed"
+	head2 "V6: watching $from -> $to every ${every}s for ${minutes} min ($(utc))"
+	printf '  Stop the traffic first (note the time), then this. Clocks of the Mac and the nodes must agree (scripts/clock-check.sh).\n\n'
+	printf '  %-9s %-9s %-26s %-6s %s\n' "UTC" "state" "last_activity_at" "new1m" "open"
+	t0=$SECONDS
+	while [ $((SECONDS - t0)) -lt $((minutes * 60)) ]; do
+		row=$(edge_row "$from" "$to") || row=error
+		if [ "$row" = absent ] || [ "$row" = error ]; then
+			state=$row la=- new1m=- open=-
+		else
+			IFS=$'\t' read -r state la new1m open seen <<<"$row"
+		fi
+		printf '  %-9s %-9s %-26s %-6s %s\n' "$(date -u +%H:%M:%S)" "$state" "$la" "$new1m" "$open"
+		printf '%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$state" "$la" "$new1m" >>"$log"
+		record "v6 watch $from>$to state=$state last_activity_at=$la new1m=$new1m"
+		[ "$state" = idle ] && break
+		[ "$state" = gone ] && break
+		sleep "$every"
+	done
+	python3 -c '
+import sys
+from datetime import datetime, timedelta, timezone
+def t(s):
+    # Go trims trailing zeros of the fraction and drops it when it is zero
+    s = s.rstrip("Z")
+    if "." in s:
+        base, frac = s.split(".", 1)
+        s = base + "." + frac[:6].ljust(6, "0")
+    return datetime.fromisoformat(s).replace(tzinfo=timezone.utc)
+every = int(sys.argv[2])
+rows = [l.rstrip("\n").split("\t") for l in open(sys.argv[1])]
+idle = [r for r in rows if r[1] == "idle"]
+gone = [r for r in rows if r[1] == "gone"]
+print()
+if idle:
+    seen_at, la = t(idle[0][0]), idle[0][2]
+    if la == "-":
+        print("  idle seen at %s, but the Hub sent no last_activity_at." % idle[0][0])
+    else:
+        expect = t(la) + timedelta(minutes=10)
+        diff = (seen_at - expect).total_seconds()
+        ok = -every <= diff <= every + 10
+        print("  last_activity_at      %s" % la)
+        print("  expected idle at      %s   (last_activity_at + 10 min)" % expect.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        print("  idle first seen at    %s   (%+.0f s from expected; looks are %d s apart)" % (idle[0][0], diff, every))
+        if ok:
+            print("  AGREE   idle appeared at last_activity_at + 10 min (within one look)")
+        else:
+            print("  DIFFER  idle appeared %+.0f s from last_activity_at + 10 min" % diff)
+        if not ok:
+            print("  If the Mac and the nodes disagree on the time, fix that first (scripts/clock-check.sh) and run again.")
+elif gone:
+    print("  The Edge went GONE (its connection left the table) at %s before it was idle; V6 allows either, write down which." % gone[0][0])
+else:
+    print("  Not idle within the time watched. The last look: %s" % "  ".join(rows[-1][1:]) if rows else "  no looks")
+    print("  Something kept the Edge active, or the time was too short (a keepalive that resets the timeout: ADR-011 V13). Write it down.")
+' "$log" "$every"
+	rm -f "$log"
+	printf '\nAppended to %s\n' "$RECORD"
+}
+
 case ${1:-} in
 transfer) transfer ;;
 apply-order) apply_order ;;
@@ -464,7 +611,9 @@ v6)
 	steps) v6_steps ;;
 	appear) v6_appear "${3:-}" "${4:-}" "${5:-}" ;;
 	idle) v6_idle "${3:-}" "${4:-}" ;;
-	*) die "usage: v6 steps | v6 appear FROM TO [secs] | v6 idle FROM TO" ;;
+	check) v6_check "${3:-}" "${4:-}" ;;
+	watch) v6_watch "${3:-}" "${4:-}" "${5:-}" "${6:-}" ;;
+	*) die "usage: v6 steps | v6 appear FROM TO [secs] | v6 idle FROM TO | v6 check FROM TO | v6 watch FROM TO [secs] [min]" ;;
 	esac
 	;;
 -h | --help | help) usage 0 ;;

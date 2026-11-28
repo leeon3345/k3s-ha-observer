@@ -1600,7 +1600,7 @@
 
   function renderEdgeSide(side, e) {
     var sty = edgeStyle(e);
-    var seen = ms(e.last_seen_at);
+    var seen = ms(e.last_seen_at), active = ms(e.last_activity_at);
     var note = sty.kind === 'fail' ? '응답 없는 시도가 관측됐습니다(연속 두 덤프 동안 응답이 없거나, 응답 없이 사라진 연결).'
       : sty.kind === 'susp' ? '이 Edge에서 실패가 관측된 것은 아닙니다. 호출자의 "의존 구간 의심"(ADR-006 D3)과 대상 서비스 상태로 후보로만 표시합니다.' : null;
     side.append(
@@ -1613,6 +1613,9 @@
           ['출처', '관측 — 실제 연결을 봄'],
           ['경유 Service', e.via_service],
           ['마지막 관측', isNaN(seen) ? null : tFull(seen) + ' (' + ago(e.last_seen_at) + ')'],
+          // The time the state is judged from: idle is ten minutes after it. The
+          // last sighting moves with every dump, so it says nothing about activity.
+          ['마지막 활동', isNaN(active) ? null : tHMS(active) + ' KST (' + ago(e.last_activity_at) + ')'],
           ['새 연결 (1분)', String(e.new_conns_1m)],
           ['열린 연결', String(e.active_conns)],
           ['응답 없는 시도 (1분)', String(e.failed_attempts_1m)],
