@@ -208,8 +208,7 @@
     }
     return null;
   }
-  // The whole text first; a note joins several lines with "; ", so failing
-  // that each line is tried alone and the unknown ones stay as sent.
+  // Whole text first, else each "; "-joined line alone (unknown ones as sent).
   function localize(s) {
     if (!s) return s;
     var k = loc1(s);
@@ -219,7 +218,7 @@
     parts = parts.map(function (p) { var q = loc1(p); if (q == null) return p; hit = true; return q; });
     return hit ? parts.join(' · ') : s;
   }
-  // A text node that reads in Korean and keeps the engine's words in a tooltip.
+  // Korean text; the engine's words in the tooltip.
   function ltext(s) {
     var k = localize(s);
     return k === s ? h('span', { text: s }) : h('span', { title: s, text: k });
@@ -257,8 +256,6 @@
     no_route: '경로 없음', unhealthy: '비정상 응답', error: '오류',
     reset: '연결 재설정', not_serving: '서비스 불가', http_status: 'HTTP 상태 오류'
   };
-  // Probe results as the engine words them: "timeout", "http_status/503 (error
-  // rate 40% of 5)", "business refused", "slow (connect 1.0ms health …)".
   function outcomeText(o) {
     if (!o) return '–';
     var m = /^(within baseline|slow) \(connect (\S+) health (\S+) business (\S+)\)$/.exec(o);
@@ -753,7 +750,7 @@
         ['근거 시각', x.result_at ? tFull(ms(x.result_at)) : null], ['비고', x.note ? ltext(x.note) : null]
       ];
     }
-    var legacy = !inc.open && !inc.recovery_evidence && /recovery/i.test(e.rule || '');
+    var legacy = !inc.open && !inc.recovery_evidence && /recovery|D6 close/i.test(e.rule || '');
     body.append(sec(legacy ? '판정 근거 (예전 기록: 복구 근거만 남아 있음)' : '판정 근거 (개시)', kv(evidenceRows(e))));
     if (inc.recovery_evidence) {
       body.append(sec('복구 근거', h('div', null, kv(evidenceRows(inc.recovery_evidence)),
@@ -805,8 +802,7 @@
     showDrawer((inc.open ? st(inc.severity).t : '복구됨 · ' + st(inc.severity).t) + ' · ' + inc.target, body);
   }
 
-  // The service an incident is about, when the topology can show it: not a
-  // node incident, and a name the topology draws.
+  // The service of an incident, if the topology draws it (never a node).
   function topoTarget(inc) {
     if (inc.kind === 'node' || !S.topo) return null;
     var found = (S.topo.nodes || []).some(function (n) { return n.name === inc.target; });
@@ -1438,7 +1434,12 @@
     };
   }
 
-  function clip(text, n) { return text.length > n ? text.slice(0, n - 1) + '…' : text; }
+  // Middle cut: names that differ only at the tail stay apart.
+  function clip(text, n) {
+    if (text.length <= n) return text;
+    var tail = (n - 1) >> 1;
+    return text.slice(0, n - 1 - tail) + '…' + text.slice(text.length - tail);
+  }
 
   function renderTopology() {
     var host = $('topo-svg'), side = $('topo-side'), band = $('topo-band');
