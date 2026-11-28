@@ -19,6 +19,7 @@ set -uo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 
 EXP_ID=e2-hang
+EXP_DIR_NAME=E2-b   # folder under docs/experiments/
 EXP_TITLE="E2-b no answer (SIGSTOP): $TARGET_SVC"
 EXP_VARIANTS="hang:R"
 EXP_HOLD=$HOLD_E2B

@@ -21,6 +21,7 @@ set -uo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 
 EXP_ID=e4-block
+EXP_DIR_NAME=E4   # folder under docs/experiments/
 EXP_TITLE="E4 network block: $E4_CALLER -> $E4_CALLEE:$E4_PORT"
 EXP_VARIANTS="block:R"
 EXP_HOLD=$HOLD_E4

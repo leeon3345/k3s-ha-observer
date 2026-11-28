@@ -20,6 +20,7 @@ set -uo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 
 EXP_ID=e2-stop
+EXP_DIR_NAME=E2-a   # folder under docs/experiments/
 EXP_TITLE="E2-a service stop: $TARGET_SVC"
 EXP_VARIANTS="scale:R,delete:R"
 EXP_HOLD=$HOLD_E2A

@@ -43,7 +43,7 @@ echo "== run 1: two rounds"
 rc=$?
 check "script exits 0" test "$rc" -eq 0
 # shellcheck disable=SC2012
-d=$(ls -d "$tmp"/results/e2-hang-* 2>/dev/null | head -1)
+d=$(ls -d "$tmp"/results/E2-b/runs/* 2>/dev/null | head -1)
 check "result folder exists" test -d "$d"
 check "events.jsonl has 2 inject_before" test "$(grep -c '"type": "inject_before"' "$d/events.jsonl")" -eq 2
 check "events.jsonl has 2 recover_found" test "$(grep -c '"type": "recover_found"' "$d/events.jsonl")" -eq 2

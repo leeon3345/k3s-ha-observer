@@ -28,6 +28,7 @@ set -uo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 
 EXP_ID=e5-node
+EXP_DIR_NAME=E5   # folder under docs/experiments/
 EXP_TITLE="E5 node failure"
 EXP_VARIANTS="vmstop:R"
 EXP_HOLD=$HOLD_E5

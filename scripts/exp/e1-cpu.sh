@@ -21,6 +21,7 @@ set -uo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 
 EXP_ID=e1-cpu
+EXP_DIR_NAME=E1   # folder under docs/experiments/
 EXP_TITLE="E1 CPU overload on $E1_TARGET"
 EXP_VARIANTS="load:R"
 EXP_HOLD=$HOLD_E1

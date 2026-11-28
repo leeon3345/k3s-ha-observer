@@ -25,6 +25,7 @@ set -uo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 
 EXP_ID=e3-delay
+EXP_DIR_NAME=E3   # folder under docs/experiments/
 EXP_TITLE="E3 network delay: $TARGET_SVC"
 EXP_VARIANTS="high:R,control:1"
 EXP_HOLD=$HOLD_E3

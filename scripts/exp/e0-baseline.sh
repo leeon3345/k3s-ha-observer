@@ -13,6 +13,7 @@ set -uo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 
 EXP_ID=e0-baseline
+EXP_DIR_NAME=E0   # folder under docs/experiments/
 EXP_TITLE="E0 baseline: traffic only, no fault"
 EXP_VARIANTS="idle:1"
 EXP_HOLD=$HOLD_E0

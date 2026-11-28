@@ -286,13 +286,13 @@ ctr_pid() {
 
 setup_run() {
 	local root stamp
-	root=${RESULTS_ROOT:-$EXP_REPO_ROOT/experiments/results}
+	root=${RESULTS_ROOT:-$EXP_REPO_ROOT/docs/experiments}
 	stamp=$(date -u +%Y%m%dT%H%M%SZ)
 	if dry; then
 		RUN_DIR=""
 		return 0
 	fi
-	RUN_DIR="$root/${EXP_ID}-${stamp}"
+	RUN_DIR="$root/${EXP_DIR_NAME:-$EXP_ID}/runs/${stamp}"
 	mkdir -p "$RUN_DIR/snapshots" || die "cannot create $RUN_DIR"
 	COMMANDS_LOG="$RUN_DIR/commands.log"
 	TRACE="$RUN_DIR/incident-trace.jsonl"

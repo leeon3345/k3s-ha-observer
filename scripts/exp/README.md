@@ -41,6 +41,15 @@ scripts/exp/run-all.sh --dry-run         # 순서대로 전부 (E0 → E1 → E2
 | `--no-traffic` | `ob-traffic.sh`를 띄우지 않음 |
 | `--recover` | 그 실험의 복구 명령만 지금 실행하고 끝냄(스크립트가 죽었을 때). E5는 `--node master-N` 필요 |
 
+### 처음 실행하는 순서 (TASK-018 사람 결정)
+
+1. **실험마다 `--dry-run`을 먼저 본다.** 명령이 의도와 같은지 읽는다.
+2. **`--repeat 1`로 1회만 실행**하고 결과(`summary.md`, `commands.log`, 5절의 "첫 실행 때 확인할 출력")를 확인한다. 변형이 둘인 실험(E2-a, E3)은 변형마다 1회가 돈다.
+3. 이상이 없으면 **나머지 회차**를 돈다(`--repeat 3`, 이미 한 1회를 다시 해도 된다).
+4. **`run-all.sh`는 모든 실험이 1회씩 통과한 뒤에만** 쓴다. 한 번도 안 돌려 본 실험이 중간에 실패하면 뒤의 실험이 막히고, 그 실험이 만든 상태를 사람이 정리해야 한다.
+
+실행은 TASK-017 이미지가 적용된 뒤 E0부터 한다. AC10(트래픽 중단 → idle)은 이 실험들이 끝난 뒤 따로 한다.
+
 ### 실험 한눈에
 
 | 스크립트 | 대상 | 주입 | 유지 | 복구 | 기대 | 변형(기본) |
@@ -71,7 +80,7 @@ E3의 지연 D는 엔진의 지연 WARN 기준(연결·헬스: 기준선×3, +50
 
 ## 3. 결과물
 
-`experiments/results/<실험>-<UTC시각>/` (한 번 실행에 폴더 하나, 회차는 안에서 구분):
+`docs/experiments/<E#>/runs/<UTC시각>/` (한 번 실행에 폴더 하나, 회차는 안에서 구분. `<E#>`는 E0, E1, E2-a, E2-b, E3, E4, E5. `RESULTS_ROOT`로 루트를 바꿀 수 있다):
 
 | 파일 | 내용 |
 |---|---|
@@ -371,28 +380,33 @@ RECOVER at <time>
 [dry-run] done. Nothing was run.
 ```
 
-## 5. Design에 알리는 것, 처음 실행할 때 확인할 것
+## 5. 사람 결정과 처음 실행할 때 확인할 것
 
-### 판단이 필요한 것 (스크립트가 정하지 않았다)
+### 사람이 정한 것 (TASK-018, 2026-11-28)
 
-1. **E4 주입 방식이 절차서와 다르다.** 요청대로 frontend Pod netns의 `iptables DROP`(ADR-002 E4 A안)을 구현했다. `docs/experiments/PROCEDURES.md` 8절은 NetworkPolicy(`deploy/experiments/e4-deny-productcatalog.yaml`) + `rollout restart`를 쓴다. 두 문서가 어긋난다. 이 스크립트는 절차서를 고치지 않았다. 어느 쪽을 쓸지는 사람이 정한다.
-2. **대상 서비스가 절차서와 다르다.** 요청대로 E2·E3 대상은 홈 경로의 `currencyservice`, E1은 `recommendationservice`다(절차서 기본은 홈 경로 밖의 `emailservice`). 홈 경로 서비스라 frontend 의존 구간 장애가 같이 열릴 수 있다. 그것은 "연관 표시"로 분류한다(ADR-006 D7 동작을 보는 용도).
-3. **결과 위치**가 `experiments/results/`다(요청 그대로). 절차서의 `docs/experiments/<E#>/<날짜>-r<N>/`와 다르다. 결과를 보고서에 옮길 때 어느 위치를 기준으로 할지 정해야 한다.
-4. **E1 CPU 기준 점검.** 엔진 규칙은 "컨테이너 CPU / limit ≥ 80%, 연속 3샘플"이다(ADR-006 D5). 스크립트는 주입 전에 limit이 있는지, 보이는 코어 수로 80%를 채울 수 있는지 확인하고, 안 맞으면 **아무것도 주입하지 않고** 멈춰 Design에 보고하라고 출력한다. recommendationservice의 limit은 200m(baseline §2.3)이라 코어 3개 루프는 cgroup 쿼터에 막혀 100%에 가깝게 나온다고 예상한다. 실측으로 확인해야 한다.
-5. **E3의 "응답 시간 WARN 기준"**을 지연 WARN 판정선(기준선×3이면서 +50ms)으로 해석했다. 다른 값을 뜻했다면 `E3_DELAY_HIGH_MS`로 지정한다.
-6. **Hub 이벤트 형식.** "확정 시각"은 export의 이벤트(`incident_id`, `to`)로 구한다. 이벤트 `to` 값이 `down·warn·unreachable`이라는 가정이다(PROCEDURES 1.1). 아니면 스크립트가 처음 본 시각으로 대신하고 표에 "script first seen"으로 적는다. `recovery_evidence`는 필드 이름만 가정했고(`incidents[].recovery_evidence`), 모양은 그대로 JSON으로 적는다.
+1. **E4는 frontend Pod netns의 iptables DROP**이다. NetworkPolicy는 기존 ESTABLISHED gRPC 연결을 끊지 못해 `rollout restart`가 필요하고, 그 재시작이 별도 장애로 섞여 측정을 오염시킨다. 노드에서 `iptables`/`nsenter`가 안 되면 `PROCEDURES.md` 8절의 기존 NetworkPolicy 방식으로 대체한다.
+2. E2·E3 대상은 `currencyservice`(홈 화면 업무 호출로 frontend까지 영향이 전파된다), E1은 `recommendationservice`다. frontend 의존 구간 장애는 "연관 표시"로 분류한다.
+3. 결과 위치는 `docs/experiments/<E#>/runs/<UTC시각>/`다.
+4. 실험 번호: `e2-stop.sh`=E2-a(scale·delete), `e2-hang.sh`=E2-b다. `PROCEDURES.md`·INDEX의 옛 표기(E2-b 지속 중단, E2-c 먹통)와 다르다. 표는 사람이 정리한다.
 
-### 처음 실행할 때 확인 (이 환경에서 검증하지 못한 가정)
+### 스크립트가 해석한 것 (다르면 알려 달라)
 
-각 항목은 `--dry-run`으로 명령을 본 뒤 1회만 실제로 돌려 본다.
+- **E1 CPU 기준 점검.** 엔진 규칙은 "컨테이너 CPU / limit ≥ 80%, 연속 3샘플"(ADR-006 D5)이다. 스크립트는 주입 전에 limit이 있는지, 보이는 코어 수로 80%를 채울 수 있는지 확인하고 안 맞으면 **아무것도 주입하지 않고** 멈춘다. recommendationservice의 limit은 200m(baseline §2.3)이라 코어 3개 루프는 cgroup 쿼터에 막혀 100%에 가깝게 나온다고 예상한다. 실측으로 확인한다.
+- **E3의 "응답 시간 WARN 기준"**을 지연 WARN 판정선(기준선×3이면서 +50ms)으로 읽었다. 다른 값이면 `E3_DELAY_HIGH_MS`로 지정한다.
 
-- `ssh`의 `sudo -n`, `crictl ps --label io.kubernetes.pod.name=...`로 컨테이너를 찾고 `crictl inspect --template '{{.info.pid}}'`가 숫자를 준다(E2-b·E3·E4).
-- 잔여물 점검의 `crictl inspect ... '{{index .status.labels "io.kubernetes.pod.name"}}'`(Pod 이름 표시용). 실패해도 점검은 컨테이너 ID로 계속된다.
-- 노드에 `iptables`(호스트 쪽)가 있고 `nsenter -n`으로 Pod netns에서 동작한다(E4). 없으면 E4는 아무것도 주입하지 않고 멈춘다.
-- recommendationservice 이미지에서 `kubectl exec ... python3`이 되고 `/proc`을 읽을 수 있다(E1). 안 되면 멈춘다.
-- `utmctl stop --force`의 동작과 `utmctl status`의 출력(`started`/`stopped`)(E5). 다르면 `UTM_STOP_FLAGS`를 바꾼다. E5 중에 `kubectl`과 Hub NodePort가 살아 있는 노드를 가리키는지(스크립트가 URL은 옮기고 kubeconfig는 거부한다).
-- E4는 Pod에서 나가는 패킷을 막으므로 Agent의 Probe(Agent netns 출발)는 영향이 없다. 그래서 productcatalog가 UP으로 남아야 한다.
-- 노드 VM이 꺼지면서 `ssh` ControlMaster 소켓이 남을 수 있다. 다음 회차 전에 노드가 다시 응답하는지는 preflight가 본다.
+### 처음 실행할 때 확인할 것 (이 환경에서 검증하지 못한 가정 5개)
+
+각 줄: **무엇을 보면 되는가**(첫 실행 때 확인할 출력) / **실패하면 무엇이 보이는가**.
+
+| # | 가정 | 첫 실행 때 확인할 출력 | 실패하면 보일 메시지 |
+|---|---|---|---|
+| 1 | `crictl ps --label io.kubernetes.pod.name=...`로 컨테이너를 찾고 `crictl inspect --template '{{.info.pid}}'`가 PID를 준다 (E2-b·E3·E4) | `note: target <pod> on <node>, container main PID <숫자>` (E3·E4는 `caller ... (PID <숫자>)`). 같은 숫자를 노드에서 `ps -p <숫자>`로 볼 수 있다 | `ERROR: could not read the container PID of <pod> on <node> (got: '')`. 잔여물 점검의 Pod 이름 템플릿(`index .status.labels`)이 안 되면 preflight의 `leftover NETEM:`·`IPTABLES:` 뒤에 Pod 이름 대신 컨테이너 ID가 나온다(점검 자체는 계속된다) |
+| 2 | 노드에 `iptables`가 있고 `nsenter -t <PID> -n`으로 Pod netns에서 동작한다 (E4) | 로그에 `ssh <node> -- '... iptables -S OUTPUT >/dev/null && echo iptables-ok'`가 있고 `note: caller ... blocking 2 address(es) ...`가 이어진다 | `ERROR: iptables does not work inside the Pod namespace on <node>. Report to Design; nothing was injected.` → 8절의 NetworkPolicy 방식으로 대체 |
+| 3 | recommendationservice 이미지에서 `kubectl exec ... python3`이 되고 CPU 규칙을 채울 수 있다 (E1) | `note: target <pod> on <node>. CPU rule check ok: limit 200m, rule 80% = 160m, load = 3 loop(s) ...` 그리고 첫 tick의 `note: load processes started inside <pod> ...: <PID들>`, 30초 뒤 `note: kubectl top at 30s: ...` | `ERROR: python3 is not usable in <pod> (got ''). Pick another E1_TARGET ...` 또는 `ERROR: <svc> has no CPU limit ...` 또는 `ERROR: limit ... needs ...m to reach the 80% rule ...`(모두 주입 전에 멈춘다) |
+| 4 | `utmctl stop --force`가 VM을 끄고 `utmctl status <VM>`이 `started`/`stopped`를 출력한다 (E5) | preflight의 `ok    VM <vm> is started`, 복구 단계의 `utmctl start`와 `note: etcd check after recovery: nodes Ready=3/3 ...` | `FAIL  utmctl is not on PATH (set UTMCTL)` 또는 `FAIL  VM <vm> is not started ('<출력>')`(출력 형식이 다르면 여기서 드러난다). 정지 실패는 `WARNING: the injection command failed (rc=N); recovering` + `ERROR: injection failed`. `UTM_STOP_FLAGS`를 바꾼다 |
+| 5 | Hub 이벤트의 `to` 값이 `down`·`warn`·`unreachable`이다 | `snapshots/r1-*-export.json`의 `events[]`에 `incident_id`와 `to`가 있고, `summary.md`의 "확정(down·warn·unreachable)" 행이 `(Hub event)`로 끝난다 | 행이 `(script first seen)`으로 끝난다(이벤트에서 확정 시각을 못 찾아 스크립트가 처음 본 시각으로 대신한 것. 확정 지연이 최대 1초 늦다). `recovery_evidence`의 모양은 가정하지 않고 JSON을 그대로 적는다 |
+
+그 밖의 확인: E4는 Pod에서 나가는 패킷만 막으므로 Agent의 Probe(Agent netns 출발)는 영향이 없고 productcatalogservice는 UP으로 남아야 한다(DOWN이면 "금지 항목 위반(오탐)"으로 표에 나온다). 노드 VM이 꺼지면 ssh ControlMaster 소켓이 남을 수 있는데, 다음 회차 전에 노드가 응답하는지는 preflight가 본다.
 
 ### 알려진 한계
 
