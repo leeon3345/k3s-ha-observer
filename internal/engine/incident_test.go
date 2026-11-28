@@ -138,8 +138,13 @@ func TestDependencyAbsorbedWhenItOpensFirst(t *testing.T) {
 	if closed[0].IncidentID != dep.ID {
 		t.Errorf("closed %s, want %s", closed[0].IncidentID, dep.ID)
 	}
-	if !containsSubstring(closed[0].Evidence.Note, cart.ID) {
-		t.Errorf("close evidence %q does not name the absorbing incident %s", closed[0].Evidence.Note, cart.ID)
+	// What closed it is the recovery evidence (TASK-017); the opening evidence
+	// of the dependency incident stays as it was.
+	if closed[0].RecoveryEvidence == nil || !containsSubstring(closed[0].RecoveryEvidence.Note, cart.ID) {
+		t.Errorf("close evidence %+v does not name the absorbing incident %s", closed[0].RecoveryEvidence, cart.ID)
+	}
+	if closed[0].Evidence == nil || containsSubstring(closed[0].Evidence.Note, cart.ID) {
+		t.Errorf("the dependency incident's opening evidence was replaced by the close evidence: %+v", closed[0].Evidence)
 	}
 	if !containsString(cart.DependencyOf, svcFrontend) {
 		t.Errorf("downstream incident does not record the affected frontend: %v", cart.DependencyOf)

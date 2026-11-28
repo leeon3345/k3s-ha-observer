@@ -98,8 +98,14 @@ type Incident struct {
 	// AbsorbedBy is, on a dependency incident closed by D7, the availability
 	// incident that absorbed it.
 	AbsorbedBy string
-	// Evidence is the judgment evidence, bounded to Config.MaxEvidenceBytes.
+	// Evidence is the judgment evidence at the moment the incident opened,
+	// bounded to Config.MaxEvidenceBytes. It is never replaced afterwards
+	// (TASK-017): not by a severity step, not by recovery. A transition has its
+	// own record (SeverityChanges and the event's evidence).
 	Evidence Evidence
+	// RecoveryEvidence is the evidence for the recovery judgment, set when the
+	// close rule held and gave one. Nil while the incident is open.
+	RecoveryEvidence *Evidence
 
 	// closeStreak counts consecutive evaluations (or samples, for resources)
 	// in which the close rule held.
@@ -111,6 +117,7 @@ func (i Incident) clone() Incident {
 	i.AffectedServices = append([]string(nil), i.AffectedServices...)
 	i.DependencyOf = append([]string(nil), i.DependencyOf...)
 	i.Evidence = i.Evidence.clone()
+	i.RecoveryEvidence = evidencePtrOrNil(i.RecoveryEvidence)
 	return i
 }
 
@@ -186,7 +193,8 @@ func (ec *evalCtx) openOrUpdate(key IncidentKey, sev Severity, class string, fir
 			inc.Class = class
 			changed = true
 		}
-		inc.Evidence = ev
+		// The opening evidence stays as it was (TASK-017); the event below carries
+		// this step's own evidence as the record of the transition.
 		ec.st.incidents[key] = inc
 		if changed {
 			ec.emit(Event{
@@ -253,7 +261,10 @@ func (ec *evalCtx) closing(key IncidentKey, closeAfter int, recovered time.Time,
 		inc.RecoveredAt = recovered
 	}
 	if ev.Rule != "" {
-		inc.Evidence = ev.fit(ec.cfg.MaxEvidenceBytes)
+		// What justified the recovery is kept apart from what opened the
+		// incident (TASK-017): the opening evidence is not touched.
+		fitted := ev.fit(ec.cfg.MaxEvidenceBytes)
+		inc.RecoveryEvidence = &fitted
 	}
 	if closeAfter < 1 {
 		closeAfter = 1
@@ -284,8 +295,9 @@ func (ec *evalCtx) closing(key IncidentKey, closeAfter int, recovered time.Time,
 		Reason:     inc.Class,
 		Detail: fmt.Sprintf("recovered at %s, confirmed at %s",
 			inc.RecoveredAt.Format(time.RFC3339), inc.ConfirmedAt.Format(time.RFC3339)),
-		Evidence:    evidencePtr(inc.Evidence),
-		RecoveredAt: inc.RecoveredAt,
+		Evidence:         evidencePtr(inc.Evidence),
+		RecoveryEvidence: evidencePtrOrNil(inc.RecoveryEvidence),
+		RecoveredAt:      inc.RecoveredAt,
 	})
 }
 
