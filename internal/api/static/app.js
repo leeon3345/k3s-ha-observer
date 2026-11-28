@@ -33,7 +33,7 @@
     selNode: null, selSvc: null, pickedNode: false, pickedSvc: false,
     seen: new Set(), fresh: new Map(),
     charts: {}, tab: 'overview', openIncidentId: null,
-    topo: null, topoErr: false, topSel: null, topEdge: null, topShowObs: false, topShowSys: false, topScale: null, topEff: 1, topFit: 1, topQuery: '', topHover: null, topAllLabels: false
+    topo: null, topoErr: false, topSel: null, topEdge: null, topShowObs: false, topShowSys: false, topScale: null, topEff: 1, topFit: 1, topQuery: '', topHover: null, topAllLabels: false, topFold: false, topPan: null, topView: null
   };
 
   /* ---------- tiny DOM helpers ---------- */
@@ -147,28 +147,78 @@
   var RANK = { down: 4, unreachable: 4, suspected: 3, warn: 2, unknown: 1 };
   function rankOf(state) { return RANK[state] || 0; }
 
-  /* Evidence lines the Hub writes in English are shown in Korean when they
-     follow a known pattern; anything else is shown as sent. The original
-     text is kept for the tooltip. */
+  /* Evidence lines the engine writes in English (internal/engine: evidence
+     builders in heartbeat.go, service.go, resource.go) are shown in Korean when
+     they follow a known format; anything else is shown as sent, never guessed
+     at. The original text is kept for the tooltip. Display only: the API and
+     the stored values do not change. */
+  var RULE = {
+    'ADR-005 D1 Unreachable': 'Heartbeat 부재 · 도달 불가', 'ADR-005 D4 recovery': 'Heartbeat 복구',
+    'ADR-006 D2 DOWN': '연속 실패 · DOWN', 'ADR-006 D2 Suspected': '연속 실패 · 의심', 'ADR-006 D2 단기 재시작': '단기 재시작',
+    'ADR-006 D4-1 오류율 WARN': '오류율 WARN', 'ADR-006 D4 지연 WARN': '응답 지연 WARN', 'ADR-006 D6 close': '복구 확인 · 종료 규칙',
+    'ADR-006 D3 의존 구간 장애 의심': '의존 구간 장애 의심'
+  };
+  // A Go duration ("47.123s", "1m2s") in Korean units.
+  function gd(d) { return d.replace(/([\d.]+)(ms|h|m|s)/g, function (x, n, u) { return n + ({ ms: 'ms', h: '시간', m: '분', s: '초' })[u]; }); }
   var LOCAL = [
-    [/^suspected (\d+)s, unreachable (\d+)s, recovery (\d+) receipts$/, function (m) { return '의심 ' + m[1] + '초 · 도달 불가 ' + m[2] + '초 · 복구 ' + m[3] + '회 연속 수신'; }],
-    [/^no receipt for (\S+) \(threshold (\S+)\)$/, function (m) { return '수신 없음 ' + m[1] + ' (기준 ' + m[2] + ')'; }],
-    [/^(\d+) consecutive receipts under (\d+)s apart$/, function (m) { return m[2] + '초 이내 간격으로 ' + m[1] + '회 연속 수신'; }],
-    [/^ADR-(\d+) (D\d+) recovery$/, function (m) { return 'ADR-' + m[1] + ' ' + m[2] + ' · Heartbeat 복구'; }],
-    [/^last receipt (\S+?Z); auth failures seen hub-wide: (\d+) \(requests arrive but fail authentication\)$/, function (m) {
-      var t = ms(m[1]);
-      return '마지막 수신 ' + (isNaN(t) ? m[1] : tHMS(t) + ' KST') + ' · Hub 전체 인증 실패 ' + m[2] + '건(요청은 도착했지만 인증 실패)';
-    }]
+    // rule
+    [/^ADR-\d+ D[\d-]+ \S.*$/, function (m) {
+      var r = /^ADR-006 D5 (\w+)$/.exec(m);
+      return RULE[m] || (r && CAUSE[r[1]] ? '자원 · ' + CAUSE[r[1]] : m);
+    }],
+    // node (heartbeat): threshold, actual, note
+    [/^suspected (\d+)s, unreachable (\d+)s, recovery (\d+) receipts$/, '의심 $1초 · 도달 불가 $2초 · 복구 $3회 연속 수신'],
+    [/^no receipt for (\S+) \(threshold (\S+)\)$/, function (m, a, b) { return '수신 없음 ' + gd(a) + ' (기준 ' + gd(b) + ')'; }],
+    [/^(\d+) consecutive receipts under (\d+)s apart$/, '$2초 이내 간격으로 $1회 연속 수신'],
+    [/^last receipt (\S+)$/, function (m, t) {
+      if (t === 'never') return '수신 기록 없음';
+      var x = ms(t);
+      return '마지막 수신 ' + (isNaN(x) ? t : tHMS(x) + ' KST');
+    }],
+    [/^auth failures seen hub-wide: (\d+) \(requests arrive but fail authentication\)$/, 'Hub 전체 인증 실패 $1건 (요청은 도착했지만 인증 실패)'],
+    [/^token review unavailable: new judgments held$/, '토큰 검토 불가 · 새 판정 보류'],
+    [/^observer restart grace$/, 'Observer 재시작 직후 유예 중'],
+    [/^k8s cache not ready$/, 'Kubernetes 캐시 준비 안 됨'],
+    [/^k8s cache stale \(age (\S+)\)$/, function (m, a) { return 'Kubernetes 캐시 오래됨 (경과 ' + gd(a) + ')'; }],
+    // service availability / latency / dependency
+    [/^DOWN: (\d+) points x (\d+) consecutive failures; error rate open (\d+)% close (\d+)%$/, 'DOWN: $1개 지점 × 연속 실패 $2회 · 오류율 개시 $3% · 종료 $4%'],
+    [/^(\d+) of (\d+) points failing$/, '$2개 지점 중 $1개 실패'],
+    [/^x(\d+) and \+(\S+) over baseline \(connect (\S+), health (\S+), business (\S+)\); (\d+) points x (\d+) consecutive$/,
+      '기준선 대비 $1배 그리고 +$2 초과 (연결 $3, 헬스 $4, 업무 $5) · $6개 지점 × 연속 $7회'],
+    [/^(\d+) of (\d+) points slow$/, '$2개 지점 중 $1개 느림'],
+    [/^health ok at (\d+)\+ points and business call failing (\d+) consecutive at (\d+)\+ points$/, '헬스 정상 지점 $1개 이상 · 업무 호출 연속 $2회 실패 지점 $3개 이상'],
+    [/^business call failing at (\d+) points$/, '$1개 지점에서 업무 호출 실패'],
+    [/^(\d+) agents not healthy: verdict capped at Suspected$/, '정상이 아닌 Agent $1개 · 판정은 의심까지로 제한'],
+    [/^k8s evidence: (.+)$/, 'Kubernetes 근거: $1'],
+    [/^baseline source: configured initial value \(기준선 초기값\)$/, '기준선: 설정된 초기값'],
+    [/^absorbed by (\S+) \((.+)\)$/, '장애 $1 ($2)에 흡수됨'],
+    [/^related services \(candidates\): (.+)$/, '관련 서비스(후보): $1'],
+    // resource
+    [/^(usage\/limit|working set\/limit|usage) >= (\d+)% for (\d+) samples \(close below (\d+)%\)$/, function (m, k, a, n, c) {
+      return ({ 'usage/limit': '사용량/limit', 'working set/limit': '작업 집합/limit', usage: '사용률' })[k] + ' ' + a + '% 이상 · ' + n + '회 연속 샘플 (종료: ' + c + '% 미만)';
+    }],
+    [/^available < (\d+)% for (\d+) samples \(close at or above (\d+)%\)$/, '가용 $1% 미만 · $2회 연속 샘플 (종료: $3% 이상)'],
+    [/^([\d.]+)% over (\d+) consecutive samples$/, '$1% · $2회 연속 샘플'],
+    [/^limits: cpu ([\d.]+) cores, memory (\d+) bytes$/, function (m, c, b) { return 'limit: CPU ' + c + '코어 · 메모리 ' + (+b ? Math.round(b / 1048576) + ' MiB' : '없음'); }],
+    [/^(pod|node) cpu psi some\.avg10 ([\d.]+)$/, function (m, k, v) { return (k === 'pod' ? 'Pod' : '노드') + ' CPU PSI(some.avg10) ' + v; }]
   ];
+  function loc1(s) {
+    for (var i = 0; i < LOCAL.length; i++) {
+      if (LOCAL[i][0].test(s)) return s.replace(LOCAL[i][0], LOCAL[i][1]);
+    }
+    return null;
+  }
+  // Whole text first, else each "; "-joined line alone (unknown ones as sent).
   function localize(s) {
     if (!s) return s;
-    for (var i = 0; i < LOCAL.length; i++) {
-      var m = LOCAL[i][0].exec(s);
-      if (m) return LOCAL[i][1](m);
-    }
-    return s;
+    var k = loc1(s);
+    if (k != null) return k;
+    var parts = s.split('; '), hit = false;
+    if (parts.length < 2) return s;
+    parts = parts.map(function (p) { var q = loc1(p); if (q == null) return p; hit = true; return q; });
+    return hit ? parts.join(' · ') : s;
   }
-  // A text node that reads in Korean and keeps the Hub's words in a tooltip.
+  // Korean text; the engine's words in the tooltip.
   function ltext(s) {
     var k = localize(s);
     return k === s ? h('span', { text: s }) : h('span', { title: s, text: k });
@@ -203,9 +253,17 @@
   function kindText(k) { return KIND[k] || k || ''; }
   var OUTCOME = {
     ok: '정상', timeout: '시간 초과', refused: '연결 거부', conn_refused: '연결 거부',
-    no_route: '경로 없음', unhealthy: '비정상 응답', error: '오류'
+    no_route: '경로 없음', unhealthy: '비정상 응답', error: '오류',
+    reset: '연결 재설정', not_serving: '서비스 불가', http_status: 'HTTP 상태 오류'
   };
-  function outcomeText(o) { return OUTCOME[o] || o || '–'; }
+  function outcomeText(o) {
+    if (!o) return '–';
+    var m = /^(within baseline|slow) \(connect (\S+) health (\S+) business (\S+)\)$/.exec(o);
+    if (m) return (m[1] === 'slow' ? '느림' : '기준선 이내') + ' (연결 ' + m[2] + ' · 헬스 ' + m[3] + ' · 업무 ' + m[4] + ')';
+    m = /^(business )?([a-z_]+)(?:\/(\d+))?(?: \(error rate (\d+)% of (\d+)\))?$/.exec(o);
+    if (!m || !OUTCOME[m[2]]) return OUTCOME[o] || o;
+    return (m[1] ? '업무 호출 ' : '') + OUTCOME[m[2]] + (m[3] ? ' (' + m[3] + ')' : '') + (m[4] ? ' · 오류율 ' + m[4] + '% (' + m[5] + '건 중)' : '');
+  }
 
   // Bars stay grey: the Hub decides what is too high (its thresholds are on
   // the charts and in the incidents), the screen does not invent another.
@@ -401,13 +459,13 @@
   function nodeNote(n) {
     if (n.state !== 'healthy' && n.cpu_pct == null && n.mem_pct == null && n.disk_pct == null) return '측정값 없음';
     if (n.clock_warning) return '시계 경고';
-    return n.last_heartbeat_at ? 'HB ' + ago(n.last_heartbeat_at) : 'HB 없음';
+    return n.last_heartbeat_at ? '수신 ' + ago(n.last_heartbeat_at) : '수신 기록 없음';
   }
   // One status line under the name: a bad state first (with its word), and
   // for a healthy node only the heartbeat age, the bar already says ok.
   function nodeLine(n) {
-    if (n.state !== 'healthy') return h('span', { class: 'node-st', title: nodeNote(n) }, badge(n.state));
-    return h('span', { class: 'node-st num', title: '정상 (healthy)', text: nodeNote(n) });
+    if (n.state !== 'healthy') return h('span', { class: 'node-st', title: 'Heartbeat · ' + nodeNote(n) }, badge(n.state));
+    return h('span', { class: 'node-st num', title: 'Heartbeat 수신 시각 기준 · 정상 (healthy)', text: nodeNote(n) });
   }
 
   function renderNodes() {
@@ -487,7 +545,7 @@
     var e = inc.evidence || {};
     var bits = [];
     if (e.actual) bits.push(localize(e.actual));
-    if (e.threshold) bits.push('기준 ' + localize(e.threshold));
+    if (e.threshold) bits.push('임계값 ' + localize(e.threshold));
     return bits.join(' · ');
   }
   function whyRaw(inc) {
@@ -503,10 +561,12 @@
     var when = tHMS(openedMs);
     var last = isNaN(endMs) ? '–' : dur(endMs - openedMs);
     var recovered = inc.open ? '' : (inc.recovered_at ? tHMS(ms(inc.recovered_at)) : (inc.closed_at ? tHMS(ms(inc.closed_at)) : '–'));
-    // A closed incident reads as recovered, not with the severity it had:
-    // a red word next to "열린 장애 없음" would contradict it.
+    // A closed incident reads as recovered, but the severity it had stays next
+    // to it in plain grey (no status colour: a red word beside "열린 장애
+    // 없음" would contradict it).
     var stateCell = inc.open ? badge(inc.severity)
-      : h('span', { class: 'state rec', title: '종료됨 · 당시 심각도 ' + x.t + ' (' + inc.severity + ')' }, icon('ok'), h('span', { text: '복구됨' }));
+      : h('span', { class: 'state rec', title: '종료됨 · 당시 심각도 ' + x.t + ' (' + inc.severity + ')' }, icon('ok'),
+        h('span', null, '복구됨', h('span', { class: 'sev', text: ' · ' + x.t })));
     var row = h('button', {
       type: 'button', 'data-id': inc.id,
       class: 'inc-row ' + (inc.open ? x.c : 'rec') + (child ? ' child' : '') + (inc.open ? '' : ' closed') + (isFresh ? ' fresh' : ''),
@@ -514,7 +574,8 @@
       onclick: function () { onOpen(inc); }
     },
       h('span', { class: 'c-state' }, stateCell),
-      h('span', { class: 'tgt ellip', title: inc.target + ' · ' + kindText(inc.kind) }, inc.target, h('small', { text: kindText(inc.kind) }),
+      h('span', { class: 'tgt ellip', title: inc.target + ' · ' + kindText(inc.kind) }, inc.target,
+        kindText(inc.kind) && kindText(inc.kind) !== causeText(inc.class) ? h('small', { text: kindText(inc.kind) }) : null,
         inc.pending ? h('small', { class: 'pending', title: '아직 DB에 기록하지 못했습니다', text: '저장 대기' }) : null),
       h('span', { class: 'ellip', title: inc.class ? causeText(inc.class) + ' (' + inc.class + ')' : null, text: causeText(inc.class) }),
       h('span', { class: 'when num', text: when }),
@@ -522,7 +583,7 @@
       h('span', { class: 'rec num', text: inc.open ? '진행 중' : recovered }),
       h('span', { class: 'why ellip', title: whyText(inc), text: whyText(inc) }),
       h('span', { class: 'go' }, icon('chevron')));
-    row.setAttribute('aria-label', (inc.open ? x.t : '복구됨') + ' ' + inc.target + ' ' + kindText(inc.kind));
+    row.setAttribute('aria-label', (inc.open ? x.t : '복구됨 · ' + x.t) + ' ' + inc.target + ' ' + kindText(inc.kind));
     return row;
   }
 
@@ -586,10 +647,7 @@
     });
     el.append(body);
 
-    // Show as many rows as the panel holds. The rest are one click away, so
-    // the page itself never scrolls (ADR-009 D1). Every row is measured before
-    // any is hidden: hiding one would pull the next one up and make it look as
-    // if it fit.
+    // Fit visible rows inside panel; remainder opens in drawer.
     var bottoms = rows.map(function (r) { return r.getBoundingClientRect().bottom; });
     var limit = body.getBoundingClientRect().bottom - 1;
     var hidden = 0;
@@ -680,16 +738,14 @@
       [inc.open ? '지속 시간' : '장애 시간', isNaN(endMs) ? null : dur(endMs - openedMs)]
     ])));
 
-    // What the incident was opened on, and apart from it what the recovery was
-    // judged on (TASK-017). A record from before keeps only the last one in
-    // evidence; a closed incident whose evidence is a recovery judgment says so.
+    // Show opening evidence separately from recovery_evidence (TASK-017).
     function evidenceRows(x) {
       return [
         ['규칙', x.rule ? ltext(x.rule) : null], ['기준', x.threshold ? ltext(x.threshold) : null], ['실제 값', x.actual ? ltext(x.actual) : null],
         ['근거 시각', x.result_at ? tFull(ms(x.result_at)) : null], ['비고', x.note ? ltext(x.note) : null]
       ];
     }
-    var legacy = !inc.open && !inc.recovery_evidence && /recovery/i.test(e.rule || '');
+    var legacy = !inc.open && !inc.recovery_evidence && /recovery|D6 close/i.test(e.rule || '');
     body.append(sec(legacy ? '판정 근거 (예전 기록: 복구 근거만 남아 있음)' : '판정 근거 (개시)', kv(evidenceRows(e))));
     if (inc.recovery_evidence) {
       body.append(sec('복구 근거', h('div', null, kv(evidenceRows(inc.recovery_evidence)),
@@ -708,7 +764,7 @@
         return true;
       }).forEach(function (p) {
         tbody.append(h('tr', null,
-          h('td', { text: p.agent }), h('td', { title: p.outcome || null, text: outcomeText(p.outcome) }),
+          h('td', { class: 'nw', text: p.agent }), h('td', { title: p.outcome || null, text: outcomeText(p.outcome) }),
           h('td', { class: 'num', text: String(p.streak) }),
           h('td', { class: 'num', text: p.value_ms ? fix(p.value_ms, 0) + ' ms' : '–' }),
           h('td', { class: 'num', text: p.at ? tHMS(ms(p.at)) : '–' })));
@@ -734,7 +790,24 @@
     if (inc.dependency_of && inc.dependency_of.length) rel.push(['영향', inc.dependency_of.join(', ')]);
     if (rel.length) body.append(sec('연관', kv(rel)));
 
-    showDrawer(st(inc.severity).t + ' · ' + inc.target, body);
+    var go = topoTarget(inc);
+    if (go) {
+      body.append(sec('토폴로지', h('div', null, h('button', { type: 'button', class: 'btn-primary', onclick: function () { closeDrawer(); showTopologyFor(go); } }, '토폴로지에서 구간 보기'))));
+    }
+    showDrawer((inc.open ? st(inc.severity).t : '복구됨 · ' + st(inc.severity).t) + ' · ' + inc.target, body);
+  }
+
+  // The service of an incident, if the topology draws it (never a node).
+  function topoTarget(inc) {
+    if (inc.kind === 'node' || !S.topo) return null;
+    var found = (S.topo.nodes || []).some(function (n) { return n.name === inc.target; });
+    return found ? inc.target : null;
+  }
+  function showTopologyFor(name) {
+    S.topSel = name;
+    S.topEdge = null;
+    S.topScale = null;
+    selectTab('topology');
   }
 
   function openAllIncidents() {
@@ -750,9 +823,7 @@
 
   /* ---------- charts (ADR-009 D2: drawn directly in SVG) ---------- */
 
-  // Series are told apart by line style (solid, dashed, dotted), not by
-  // colour: colour on this page means state, and a threshold crossing is the
-  // only thing drawn in a status colour.
+  // Distinguish series by line dash; colour is reserved for status/thresholds.
   var SERIES_META = {
     cpu: { label: 'CPU', cls: 's-cpu' },
     memory: { label: '메모리', cls: 's-memory' },
@@ -876,8 +947,7 @@
       var t = x0 + (x1 - x0) * i / 5;
       svg.append(sv('text', { class: 'axis-label', x: X(t), y: H - 6, 'text-anchor': i === 0 ? 'start' : i === 5 ? 'end' : 'middle' }, tHM(t)));
     }
-    // Threshold lines (ADR-009 D4): dashed, in the colour of the state they
-    // lead to, labelled at the left so they never run into the newest data.
+    // Threshold lines (ADR-009 D4).
     var seenThr = {};
     series.forEach(function (s) {
       (s.thresholds || []).forEach(function (th) {
@@ -889,8 +959,7 @@
         svg.append(sv('text', { class: 'thr-label ' + lv, x: m.l + 5, y: Y(th.value) - 4 }, th.label));
       });
     });
-    // Stale stretches: where a series has no samples, inside the window or up
-    // to now, the chart is shaded and says so instead of drawing a flat line.
+    // Shade gaps with no samples.
     var staleDrawn = {};
     series.forEach(function (s) {
       var rs = runs(s.points);
@@ -1100,18 +1169,15 @@
   // Spacing: leaves 64 apart (30 clear between boxes), columns at least 92
   // clear so the short RTT labels sit between boxes instead of on them.
   var NODE_W = 172, NODE_H = 34, COL_W = 340, MIN_GAP = 92, ROW_H = 64, PAD_X = 10, PAD_Y = 36, MIN_SCALE = 0.92;
-  // Zoom: the picture shrinks to fit when the observer or system Edges are shown
-  // (the graph is then much larger), and "전체 맞춤" always fits the whole graph.
-  // The + and - buttons set a scale of the operator's own; any toggle goes back
-  // to the automatic one.
-  var TOPO_FIT_MIN = 0.4, ZOOM_MIN = 0.3, ZOOM_MAX = 2.5, ZOOM_STEP = 1.25;
+  // "RTT 모두 표시" opens the columns up (MIN_GAP_ALL) so the labels have room.
+  var MIN_GAP_ALL = 140;
+  // Auto-fit stays >= MIN_SCALE (11px SVG text); manual zoom/전체 맞춤 can go down to ZOOM_MIN.
+  var ZOOM_MIN = 0.4, ZOOM_MAX = 2.5, ZOOM_STEP = 1.25;
   var EDGE_STATE = {
     active: '활성', idle: '유휴 (10분 이상 활동 없음)', gone: '사라짐 (연결 항목이 없음)'
   };
 
-  // The width a label needs, measured with the page's own font: the labels sit
-  // in the gap between two columns of services, so an estimate by character
-  // count would either clip them or waste the gap.
+  // Measure label width with the page font for column-gap placement.
   var measureCtx = null;
   function textWidth(str, px) {
     try {
@@ -1163,9 +1229,7 @@
     return !isNaN(t) && Date.now() - t > TOPO_STALE_MS;
   }
 
-  // An Edge of the observer itself, or of the cluster's own system traffic
-  // (kube-system callers, the Kubernetes API Service), is hidden until its
-  // toggle is on (ADR-011 D6, TASK-016 Q5).
+  // Hide observer and system Edges until toggled (ADR-011 D6).
   function edgeShown(e) {
     return (S.topShowObs || !e.observer) && (S.topShowSys || !e.system);
   }
@@ -1175,9 +1239,7 @@
     return (t.edges || []).filter(edgeShown);
   }
 
-  // The words that say an Edge is not normal, so its state does not rest on
-  // colour alone: 실패/의심 for what was observed or suspected on the line, DOWN
-  // or WARN for the state of the service it goes to.
+  // Non-normal Edge tag so state does not rely on colour alone.
   function edgeTag(sty) {
     if (sty.kind === 'fail') return '실패';
     if (sty.kind === 'susp') return '의심';
@@ -1186,11 +1248,7 @@
     return '';
   }
 
-  // layout places every node. A layer is the longest path from the entry
-  // (external, then frontend), so a service always stands to the right of every
-  // service that calls it; an Edge that would close a cycle is left out of the
-  // count. Callers with no caller of their own join the frontend's layer, and
-  // nodes no Edge touches go last. Inside a layer, by name.
+  // Layered DAG layout from entry points (longest path; cycles ignored).
   function layout(nodes, edges, availW) {
     var names = nodes.map(function (n) { return n.name; });
     var has = {};
@@ -1238,12 +1296,7 @@
     names.forEach(function (n) { if (dist[n] == null) { dist[n] = maxLayer + 1; lonely = true; } });
     var cols = (lonely ? maxLayer + 1 : maxLayer) + 1;
 
-    // Mind-map layout. Every service gets one parent: a caller exactly one
-    // layer to its left (there is always one, the layer is the longest
-    // path), the one with the fewest children so far. Those parent links
-    // form a tree drawn as branches; the services stack leaf by leaf and a
-    // parent sits in the middle of its children. Every other observed call
-    // is still drawn, as a faint secondary line (ADR-009 D6 keeps all Edges).
+    // Spanning tree for branch layout; other Edges draw as faint secondary lines.
     var preds = {};
     usable.forEach(function (e, i) { if (!back[i]) (preds[e.to] = preds[e.to] || []).push(e.from); });
     var parent = {}, kids = {}, nkids = {};
@@ -1277,12 +1330,11 @@
     for (var c = 0; c < cols; c++) byLayer.push([]);
     names.forEach(function (n) { byLayer[dist[n]].push(n); });
 
-    // Columns close up to fit the panel at the smallest readable scale, but
-    // keep at least MIN_GAP between boxes for the Edge labels.
-    var colW = COL_W;
+    // Keep at least MIN_GAP (or MIN_GAP_ALL) between columns for labels.
+    var colW = COL_W, gap = S.topAllLabels ? MIN_GAP_ALL : MIN_GAP;
     if (availW && cols > 1) {
       var fit = (availW / MIN_SCALE - PAD_X * 2 - NODE_W) / (cols - 1);
-      colW = Math.max(NODE_W + MIN_GAP, Math.min(COL_W, fit));
+      colW = Math.max(NODE_W + gap, Math.min(COL_W, fit));
     }
     var W = PAD_X * 2 + (cols - 1) * colW + NODE_W;
     var H = PAD_Y * 2 + (rows - 1) * ROW_H + NODE_H;
@@ -1298,11 +1350,7 @@
     return { pos: pos, W: Math.max(W, 520), H: Math.max(H, 220), cols: cols, lonely: lonely, colW: colW, layerCy: layerCy, parent: parent };
   }
 
-  // path draws a curve from the right of the caller to the left of the target;
-  // an Edge that goes back or sideways loops round the right side instead. The
-  // label sits 55% of the way along, a little nearer the target, so the labels of the
-  // Edges leaving one caller spread out with their targets instead of piling
-  // up at one midpoint.
+  // Curve from caller right to target left (back/same-layer edges loop right).
   function bez(p0, p1, p2, p3, t) {
     var u = 1 - t;
     return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
@@ -1351,13 +1399,19 @@
     };
   }
 
-  function clip(text, n) { return text.length > n ? text.slice(0, n - 1) + '…' : text; }
+  // Middle cut: names that differ only at the tail stay apart.
+  function clip(text, n) {
+    if (text.length <= n) return text;
+    var tail = (n - 1) >> 1;
+    return text.slice(0, n - 1 - tail) + '…' + text.slice(text.length - tail);
+  }
 
   function renderTopology() {
     var host = $('topo-svg'), side = $('topo-side'), band = $('topo-band');
     clear(host); clear(band);
     var t = S.topo;
     if (!t) {
+      S.topView = null;
       host.append(h('div', { class: 'topo-empty' },
         h('strong', { text: S.topoErr ? '토폴로지를 불러오지 못했습니다' : '불러오는 중…' }),
         h('span', { class: 'muted', text: S.topoErr ? 'Hub가 /api/v1/topology에 답하지 않습니다.' : '' })));
@@ -1384,6 +1438,7 @@
       (hiddenObs ? ' (Observer ' + hiddenObs + '개 숨김)' : '') + (hiddenSys ? ' (시스템 ' + hiddenSys + '개 숨김)' : '');
 
     if (!nodes.length) {
+      S.topView = null;
       host.append(h('div', { class: 'topo-empty' },
         h('strong', { text: '관측된 연결이 아직 없습니다' }),
         h('span', { class: 'muted', text: '수집기가 보낸 흐름이 들어오면 Edge가 생깁니다. 정적 목록은 없습니다.' })));
@@ -1393,20 +1448,28 @@
 
     var L = layout(nodes, edges, host.clientWidth);
     var q = S.topQuery;
-    // Drawn at a readable size: it shrinks to fit the panel but not below
-    // 92%, so 12 px text never renders under 11 px; past that the panel
-    // scrolls rather than shrinking the text.
     var availW = host.clientWidth || L.W, availH = host.clientHeight || L.H;
     var fitScale = Math.min(1.15, availW / L.W, availH / L.H);
     var scale;
     if (S.topScale != null) scale = S.topScale;
-    else if (S.topShowObs || S.topShowSys) scale = Math.max(TOPO_FIT_MIN, fitScale);
+    else if (S.topShowObs || S.topShowSys) scale = Math.max(MIN_SCALE, fitScale);
     else scale = Math.max(MIN_SCALE, Math.min(1.15, availW / L.W));
     S.topEff = scale;
     S.topFit = Math.max(ZOOM_MIN, fitScale);
     $('topo-zv').textContent = Math.round(scale * 100) + '%';
-    var svg = sv('svg', { viewBox: '0 0 ' + L.W + ' ' + L.H, width: Math.round(L.W * scale), height: Math.round(L.H * scale),
+    var vw = availW / scale, vh = availH / scale;
+    var vx, vy, cx, cy;
+    if (S.topPan) {
+      cx = S.topPan.x; cy = S.topPan.y;
+      vx = cx - vw / 2; vy = cy - vh / 2;
+    } else {
+      vx = vw >= L.W ? (L.W - vw) / 2 : 0;
+      vy = vh >= L.H ? (L.H - vh) / 2 : 0;
+      cx = vx + vw / 2; cy = vy + vh / 2;
+    }
+    var svg = sv('svg', { viewBox: vx + ' ' + vy + ' ' + vw + ' ' + vh, width: availW, height: availH,
       role: 'img', 'aria-label': '서비스 호출 그래프' });
+    S.topView = { cx: cx, cy: cy, vw: vw, vh: vh, scale: scale, svg: svg };
     var defs = sv('defs');
     ['up', 'warn', 'down', 'unk', 'idle'].forEach(function (c) {
       defs.append(sv('marker', { id: 'arr-' + c, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 5, markerHeight: 5, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' },
@@ -1449,6 +1512,8 @@
       var hit = sv('path', { class: 'edge-hit', d: p.d });
       var g = sv('g', { class: 'edge-g', tabindex: '0', role: 'button',
         'aria-label': e.from + ' → ' + e.to + ' Edge 상세' }, path, hit);
+      var tip = sv('title', null, '');
+      g.append(tip);
       var pick = function () { S.topEdge = e; S.topSel = null; renderTopology(); };
       g.addEventListener('click', pick);
       g.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); } });
@@ -1467,6 +1532,7 @@
       var lines = [];
       if (tag) lines.push(tag);
       if (txt) lines.push(txt);
+      tip.textContent = e.from + ' → ' + e.to + (full ? '\n' + full : '');
       var item = { e: e, g: g, path: path, key: e.from + '\u0000' + e.to, label: null };
       if (lines.length) {
         var tw = 0;
@@ -1523,7 +1589,7 @@
     host.classList.toggle('all-labels', !!S.topAllLabels);
     // Labels are placed after the SVG is in the page, so each can be put on
     // a point of its own line (getPointAtLength), never beside it.
-    placeOnPaths(edgeItems, nodes.map(function (n) { return L.pos[n.name]; }).filter(Boolean)).forEach(function (it) {
+    placeOnPaths(edgeItems, nodes.map(function (n) { return L.pos[n.name]; }).filter(Boolean), S.topAllLabels).forEach(function (it) {
       var lb = it.at;
       it.label = sv('g', { class: it.spec.cls },
         sv('title', null, it.spec.full),
@@ -1555,7 +1621,7 @@
     });
   }
 
-  function placeOnPaths(items, boxes) {
+  function placeOnPaths(items, boxes, strict) {
     var M = 2, rects = boxes.map(function (b) { return { x: b.x - M, y: b.y - M, w: NODE_W + 2 * M, h: NODE_H + 2 * M }; });
     function hits(r) {
       for (var i = 0; i < rects.length; i++) {
@@ -1578,9 +1644,12 @@
         var r = { x: pt.x - it.spec.w / 2 - M, y: pt.y - it.spec.h / 2 - M, w: it.spec.w + 2 * M, h: it.spec.h + 2 * M };
         if (!hits(r)) { at = pt; rects.push(r); break; }
       }
-      it.at = at || first;
+      // No free spot: with "RTT 모두 표시" the label is not drawn over a
+      // service at all (the line's tooltip still has the text); otherwise it is
+      // only on screen while the cursor is on its line.
+      it.at = at || (strict ? null : first);
     });
-    return withLabel;
+    return withLabel.filter(function (it) { return it.at; });
   }
 
 
@@ -1590,6 +1659,17 @@
       h('span', { class: 'erow-n ellip', title: dir === 'in' ? e.from : e.to, text: dir === 'in' ? e.from : e.to }),
       h('span', { class: 'erow-s', text: (EDGE_STATE[e.state] || e.state || '').split(' ')[0] }),
       h('span', { class: 'num', text: e.failed_attempts_1m > 0 ? '실패 ' + e.failed_attempts_1m : '새 ' + e.new_conns_1m }));
+  }
+
+  function setFold(v) {
+    S.topFold = !!v;
+    document.querySelector('.topo-grid').classList.toggle('fold', S.topFold);
+    S.topScale = null;
+    S.topPan = null;
+    renderTopology();
+  }
+  function foldBtn() {
+    return h('button', { type: 'button', class: 'zbtn fold-btn', 'aria-label': '상세 패널 접기', onclick: function () { setFold(true); } }, '접기');
   }
 
   function renderTopologySide() {
@@ -1603,7 +1683,7 @@
       S.topEdge = null;
     }
     if (S.topSel && t) { renderNodeSide(side, S.topSel); return; }
-    side.append(h('div', { class: 'panel-h' }, h('h2', { text: '상세' })),
+    side.append(h('div', { class: 'panel-h' }, h('h2', { text: '상세' }), h('span', { class: 'sp' }), foldBtn()),
       h('div', { class: 'side-b' },
         h('p', { class: 'muted', text: '서비스(상자)를 누르면 상태와 근거, 들어오고 나가는 경로가 강조됩니다. 선을 누르면 그 Edge의 관측 정보를 봅니다.' }),
         h('p', { class: 'muted', text: '이 그래프는 정적 목록이 아니라 노드의 conntrack에서 본 실제 연결로 만들어집니다.' })));
@@ -1616,7 +1696,7 @@
       : sty.kind === 'susp' ? '이 Edge에서 실패가 관측된 것은 아닙니다. 호출자의 "의존 구간 의심"(ADR-006 D3)과 대상 서비스 상태로 후보로만 표시합니다.' : null;
     side.append(
       h('div', { class: 'panel-h' }, h('h2', { class: 'ellip', text: e.from + ' → ' + e.to }),
-        h('span', { class: 'sp' }), h('button', { type: 'button', class: 'x', 'aria-label': '선택 해제', onclick: function () { S.topEdge = null; renderTopology(); } }, icon('close'))),
+        h('span', { class: 'sp' }), foldBtn(), h('button', { type: 'button', class: 'x', 'aria-label': '선택 해제', onclick: function () { S.topEdge = null; renderTopology(); } }, icon('close'))),
       h('div', { class: 'side-b' },
         note ? h('div', { class: 'callout', text: note }) : null,
         sec('관측 (conntrack)', kv([
@@ -1650,7 +1730,7 @@
     var ev = (incident && incident.evidence) || {};
     side.append(
       h('div', { class: 'panel-h' }, h('h2', { class: 'ellip', title: name, text: name }), h('span', { class: 'sp' }),
-        h('button', { type: 'button', class: 'x', 'aria-label': '선택 해제', onclick: function () { S.topSel = null; renderTopology(); } }, icon('close'))),
+        foldBtn(), h('button', { type: 'button', class: 'x', 'aria-label': '선택 해제', onclick: function () { S.topSel = null; renderTopology(); } }, icon('close'))),
       h('div', { class: 'side-b' },
         sec('서비스 상태', svc ? kv([
           ['상태', badge(svc.state)],
@@ -1665,11 +1745,8 @@
         sec('나가는 경로 (' + outs.length + ')', outs.length ? h('div', { class: 'elist' }, outs.map(function (e) { return edgeRow(e, 'out'); })) : h('p', { class: 'muted', text: '없음' }))));
   }
 
-  // The detail pane can be widened by dragging the handle on its left edge, up
-  // to half of the topology area (like a side panel); double-click or Home puts
-  // it back. The width is a CSS variable on the grid, so a 5-second refresh,
-  // which redraws only the contents, keeps it.
-  var SIDE_MIN = 224;
+  // Side pane width stored in CSS --side-w so 5s refreshes preserve it.
+  var SIDE_MIN = 256;
   function setupSideResize() {
     var grid = document.querySelector('.topo-grid'), handle = $('topo-resize'), side = $('topo-side');
     var raf = 0;
@@ -1754,22 +1831,75 @@
     if (name === 'topology') renderTopology();
   }
 
+  function setupTopoPan(zoomTo) {
+    var host = $('topo-svg'), down = null, moved = false, suppressClick = false;
+    function setView(ncx, ncy) {
+      var v = S.topView;
+      S.topPan = { x: ncx, y: ncy };
+      v.cx = ncx; v.cy = ncy;
+      v.svg.setAttribute('viewBox', (ncx - v.vw / 2) + ' ' + (ncy - v.vh / 2) + ' ' + v.vw + ' ' + v.vh);
+    }
+    host.addEventListener('pointerdown', function (ev) {
+      if (ev.button !== 0 || !S.topView) return;
+      down = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, cx: S.topView.cx, cy: S.topView.cy, scale: S.topView.scale };
+      moved = false;
+    });
+    host.addEventListener('pointermove', function (ev) {
+      if (!down || ev.pointerId !== down.id || !S.topView) return;
+      var dx = ev.clientX - down.x, dy = ev.clientY - down.y;
+      if (!moved) {
+        if (dx * dx + dy * dy < 16) return;
+        moved = true;
+        host.setPointerCapture(ev.pointerId);
+        host.classList.add('panning');
+      }
+      setView(down.cx - dx / down.scale, down.cy - dy / down.scale);
+    });
+    function end(ev) {
+      if (!down || ev.pointerId !== down.id) return;
+      if (moved) {
+        suppressClick = true;
+        setTimeout(function () { suppressClick = false; }, 0);
+        host.classList.remove('panning');
+        if (host.hasPointerCapture(ev.pointerId)) host.releasePointerCapture(ev.pointerId);
+      }
+      down = null; moved = false;
+    }
+    host.addEventListener('pointerup', end);
+    host.addEventListener('pointercancel', end);
+    host.addEventListener('click', function (ev) {
+      if (suppressClick) { ev.stopPropagation(); ev.preventDefault(); suppressClick = false; }
+    }, true);
+    host.addEventListener('wheel', function (ev) {
+      if (!S.topView) return;
+      if (ev.ctrlKey || ev.metaKey) {
+        ev.preventDefault();
+        S.topPan = { x: S.topView.cx, y: S.topView.cy };
+        zoomTo(S.topEff * Math.exp(-ev.deltaY * 0.008));
+      } else if (window.innerWidth >= 1100) {
+        ev.preventDefault();
+        setView(S.topView.cx + ev.deltaX / S.topView.scale, S.topView.cy + ev.deltaY / S.topView.scale);
+      }
+    }, { passive: false });
+  }
+
   function start() {
     document.querySelectorAll('.tab').forEach(function (b) {
       b.addEventListener('click', function () { selectTab(b.getAttribute('data-tab')); });
     });
     buildTopologyLegend();
     setupSideResize();
-    $('topo-q').addEventListener('input', function (ev) { S.topQuery = ev.target.value.trim().toLowerCase(); renderTopology(); });
-    $('topo-obs').addEventListener('change', function (ev) { S.topShowObs = ev.target.checked; S.topScale = null; renderTopology(); });
-    $('topo-sys').addEventListener('change', function (ev) { S.topShowSys = ev.target.checked; S.topScale = null; renderTopology(); });
-    // The legend can be folded away for a capture or a small window; it is shown by default.
-    $('topo-lg').addEventListener('change', function (ev) { $('topo-legend').hidden = !ev.target.checked; S.topScale = null; renderTopology(); });
     function zoomTo(v) { S.topScale = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, v)); renderTopology(); }
+    setupTopoPan(zoomTo);
+    $('topo-q').addEventListener('input', function (ev) { S.topQuery = ev.target.value.trim().toLowerCase(); renderTopology(); });
+    $('topo-obs').addEventListener('change', function (ev) { S.topShowObs = ev.target.checked; S.topScale = null; S.topPan = null; renderTopology(); });
+    $('topo-sys').addEventListener('change', function (ev) { S.topShowSys = ev.target.checked; S.topScale = null; S.topPan = null; renderTopology(); });
+    $('topo-unfold').addEventListener('click', function () { setFold(false); });
+    $('topo-lg').addEventListener('change', function (ev) { $('topo-legend').hidden = !ev.target.checked; S.topScale = null; S.topPan = null; renderTopology(); });
     $('topo-zm').addEventListener('click', function () { zoomTo(S.topEff / ZOOM_STEP); });
     $('topo-zp').addEventListener('click', function () { zoomTo(S.topEff * ZOOM_STEP); });
-    $('topo-zf').addEventListener('click', function () { zoomTo(S.topFit); });
-    $('topo-rtt').addEventListener('change', function (ev) { S.topAllLabels = ev.target.checked; $('topo-svg').classList.toggle('all-labels', S.topAllLabels); });
+    $('topo-zf').addEventListener('click', function () { S.topPan = null; zoomTo(S.topFit); });
+    $('topo-rtt').addEventListener('change', function (ev) { S.topAllLabels = ev.target.checked; S.topScale = null; S.topPan = null; renderTopology(); });
     $('drawer-close').append(icon('close'));
     $('drawer-close').addEventListener('click', closeDrawer);
     $('all-incidents').addEventListener('click', openAllIncidents);
