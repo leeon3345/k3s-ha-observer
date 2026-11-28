@@ -567,7 +567,7 @@
     }
     body.append(h('div', { class: 'inc-head' },
       h('span', { text: '상태' }), h('span', { text: '대상' }), h('span', { text: '원인 분류' }),
-      h('span', { text: '시작' }), h('span', { text: '지속' }), h('span', { text: '복구' }), h('span', { text: '판정 근거' }), h('span')));
+      h('span', { text: '시작' }), h('span', { text: '지속' }), h('span', { text: '복구' }), h('span', { text: '판정 근거 (개시)' }), h('span')));
     // Closed incidents alone would read as if something were still wrong.
     if (!open) body.append(h('div', { class: 'inc-ok' }, h('span', { class: 'state up' }, icon('ok'), h('span', { text: '열린 장애 없음' })),
       h('span', { class: 'muted', text: '아래는 최근 1시간 안에 복구된 장애입니다' })));
@@ -691,7 +691,10 @@
     }
     var legacy = !inc.open && !inc.recovery_evidence && /recovery/i.test(e.rule || '');
     body.append(sec(legacy ? '판정 근거 (예전 기록: 복구 근거만 남아 있음)' : '판정 근거 (개시)', kv(evidenceRows(e))));
-    if (inc.recovery_evidence) body.append(sec('복구 근거', kv(evidenceRows(inc.recovery_evidence))));
+    if (inc.recovery_evidence) {
+      body.append(sec('복구 근거', h('div', null, kv(evidenceRows(inc.recovery_evidence)),
+        inc.recovery_evidence.truncated ? h('div', { class: 'callout', text: '복구 근거가 저장 한도를 넘어 일부 줄였습니다.' }) : null)));
+    }
 
     if (e.points && e.points.length) {
       var tb = h('table', { class: 'tbl' }, h('thead', null, h('tr', null,
@@ -718,7 +721,7 @@
       e.k8s.forEach(function (l) { ul.append(h('li', { text: l })); });
       body.append(sec('Kubernetes 상태', ul));
     }
-    if (e.truncated) body.append(h('div', { class: 'callout', text: '근거가 저장 한도를 넘어 일부 줄였습니다.' }));
+    if (e.truncated) body.append(h('div', { class: 'callout', text: '판정 근거(개시)가 저장 한도를 넘어 일부 줄였습니다.' }));
 
     var rel = [];
     if (inc.node_incident_id) {
