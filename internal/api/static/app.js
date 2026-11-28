@@ -152,6 +152,7 @@
      text is kept for the tooltip. */
   var LOCAL = [
     [/^suspected (\d+)s, unreachable (\d+)s, recovery (\d+) receipts$/, function (m) { return '의심 ' + m[1] + '초 · 도달 불가 ' + m[2] + '초 · 복구 ' + m[3] + '회 연속 수신'; }],
+    [/^no receipt for (\S+) \(threshold (\S+)\)$/, function (m) { return '수신 없음 ' + m[1] + ' (기준 ' + m[2] + ')'; }],
     [/^(\d+) consecutive receipts under (\d+)s apart$/, function (m) { return m[2] + '초 이내 간격으로 ' + m[1] + '회 연속 수신'; }],
     [/^ADR-(\d+) (D\d+) recovery$/, function (m) { return 'ADR-' + m[1] + ' ' + m[2] + ' · Heartbeat 복구'; }],
     [/^last receipt (\S+?Z); auth failures seen hub-wide: (\d+) \(requests arrive but fail authentication\)$/, function (m) {
@@ -566,7 +567,7 @@
     }
     body.append(h('div', { class: 'inc-head' },
       h('span', { text: '상태' }), h('span', { text: '대상' }), h('span', { text: '원인 분류' }),
-      h('span', { text: '시작' }), h('span', { text: '지속' }), h('span', { text: '복구' }), h('span', { text: '판정 근거' }), h('span')));
+      h('span', { text: '시작' }), h('span', { text: '지속' }), h('span', { text: '복구' }), h('span', { text: '판정 근거 (개시)' }), h('span')));
     // Closed incidents alone would read as if something were still wrong.
     if (!open) body.append(h('div', { class: 'inc-ok' }, h('span', { class: 'state up' }, icon('ok'), h('span', { text: '열린 장애 없음' })),
       h('span', { class: 'muted', text: '아래는 최근 1시간 안에 복구된 장애입니다' })));
@@ -679,11 +680,21 @@
       [inc.open ? '지속 시간' : '장애 시간', isNaN(endMs) ? null : dur(endMs - openedMs)]
     ])));
 
-    var ev = [
-      ['규칙', e.rule ? ltext(e.rule) : null], ['기준', e.threshold ? ltext(e.threshold) : null], ['실제 값', e.actual ? ltext(e.actual) : null],
-      ['근거 시각', e.result_at ? tFull(ms(e.result_at)) : null], ['비고', e.note ? ltext(e.note) : null]
-    ];
-    body.append(sec('판정 근거', kv(ev)));
+    // What the incident was opened on, and apart from it what the recovery was
+    // judged on (TASK-017). A record from before keeps only the last one in
+    // evidence; a closed incident whose evidence is a recovery judgment says so.
+    function evidenceRows(x) {
+      return [
+        ['규칙', x.rule ? ltext(x.rule) : null], ['기준', x.threshold ? ltext(x.threshold) : null], ['실제 값', x.actual ? ltext(x.actual) : null],
+        ['근거 시각', x.result_at ? tFull(ms(x.result_at)) : null], ['비고', x.note ? ltext(x.note) : null]
+      ];
+    }
+    var legacy = !inc.open && !inc.recovery_evidence && /recovery/i.test(e.rule || '');
+    body.append(sec(legacy ? '판정 근거 (예전 기록: 복구 근거만 남아 있음)' : '판정 근거 (개시)', kv(evidenceRows(e))));
+    if (inc.recovery_evidence) {
+      body.append(sec('복구 근거', h('div', null, kv(evidenceRows(inc.recovery_evidence)),
+        inc.recovery_evidence.truncated ? h('div', { class: 'callout', text: '복구 근거가 저장 한도를 넘어 일부 줄였습니다.' }) : null)));
+    }
 
     if (e.points && e.points.length) {
       var tb = h('table', { class: 'tbl' }, h('thead', null, h('tr', null,
@@ -710,7 +721,7 @@
       e.k8s.forEach(function (l) { ul.append(h('li', { text: l })); });
       body.append(sec('Kubernetes 상태', ul));
     }
-    if (e.truncated) body.append(h('div', { class: 'callout', text: '근거가 저장 한도를 넘어 일부 줄였습니다.' }));
+    if (e.truncated) body.append(h('div', { class: 'callout', text: '판정 근거(개시)가 저장 한도를 넘어 일부 줄였습니다.' }));
 
     var rel = [];
     if (inc.node_incident_id) {

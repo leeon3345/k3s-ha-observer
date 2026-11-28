@@ -31,8 +31,15 @@ type Event struct {
 	// Detail is a short human-readable line for the log (ADR-007 D4).
 	Detail string
 	// Evidence is the judgment evidence of ADR-006 D6, set on incident
-	// events. Nil elsewhere.
+	// events. Nil elsewhere. On an opened event it is the opening evidence; on
+	// an updated event it is the evidence at that step (a transition record,
+	// the incident's own Evidence does not change); on a closed event it is the
+	// incident's opening evidence, unchanged.
 	Evidence *Evidence
+	// RecoveryEvidence is the evidence for the recovery judgment, set on
+	// EventIncidentClosed when the close rule gave one (TASK-017). It is kept
+	// apart from Evidence so the reason an incident was opened is not lost.
+	RecoveryEvidence *Evidence
 	// RecoveredAt is the first normal result's time, set on
 	// EventIncidentClosed only. The close rule may fill it in the very Step
 	// that closes the incident (a short restart, a node with its second

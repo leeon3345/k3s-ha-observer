@@ -475,20 +475,40 @@ func TestToAPIIncidentAndClosedFromState(t *testing.T) {
 		t.Errorf("evidence = %+v", open.Evidence)
 	}
 
+	// A close event (TASK-017): its Evidence is the incident's opening evidence,
+	// unchanged, and the recovery judgment comes apart as RecoveryEvidence.
 	ev := engine.Event{At: closedAt, Type: engine.EventIncidentClosed, Kind: "availability", Target: "frontend",
-		IncidentID: "inc-000001", Evidence: &engine.Evidence{Rule: "ADR-006 D6 close", Actual: "recovered"}}
+		IncidentID: "inc-000001", Evidence: &inc.Evidence,
+		RecoveryEvidence: &engine.Evidence{Rule: "ADR-006 D6 close", Actual: "recovered"}}
 	closed := closedFromState(inc, ev)
 	if closed.Open || !closed.ClosedAt.Equal(closedAt) || !closed.RecoveredAt.Equal(recovered) || !closed.OpenedAt.Equal(opened) {
 		t.Errorf("closed incident = %+v", closed)
 	}
-	if closed.Evidence.Rule != "ADR-006 D6 close" {
-		t.Errorf("the closing evidence did not replace the old: %+v", closed.Evidence)
+	if closed.Evidence.Rule != "ADR-006 D2 DOWN" {
+		t.Errorf("the closed incident's evidence is no longer what it opened on: %+v", closed.Evidence)
+	}
+	if closed.RecoveryEvidence == nil || closed.RecoveryEvidence.Rule != "ADR-006 D6 close" || closed.RecoveryEvidence.Actual != "recovered" {
+		t.Errorf("recovery evidence = %+v", closed.RecoveryEvidence)
 	}
 
 	// An incident the previous state did not know falls back to the event.
 	bare := closedFromEvent(ev)
 	if bare.Open || bare.ID != "inc-000001" || !bare.ClosedAt.Equal(closedAt) {
 		t.Errorf("event-only incident = %+v", bare)
+	}
+	if bare.Evidence.Rule != "ADR-006 D2 DOWN" || bare.RecoveryEvidence == nil || bare.RecoveryEvidence.Rule != "ADR-006 D6 close" {
+		t.Errorf("event-only evidence = %+v, recovery %+v", bare.Evidence, bare.RecoveryEvidence)
+	}
+
+	// (d) A close with no recovery evidence (the close rule gave none, or the
+	// record is from before TASK-017) is an incident without that member, not
+	// an error.
+	plain := closedFromState(inc, engine.Event{At: closedAt, Type: engine.EventIncidentClosed, IncidentID: "inc-000001"})
+	if plain.RecoveryEvidence != nil || plain.Evidence.Rule != "ADR-006 D2 DOWN" {
+		t.Errorf("close without recovery evidence = %+v", plain)
+	}
+	if open.RecoveryEvidence != nil {
+		t.Errorf("an open incident has recovery evidence: %+v", open.RecoveryEvidence)
 	}
 	// A previous incident with no recovery time yet (a node incident closes
 	// in the evaluation that sees the second receipt) borrows the close time.

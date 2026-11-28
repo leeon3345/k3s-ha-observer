@@ -477,7 +477,11 @@ func TestNodeClassificationTable(t *testing.T) {
 }
 
 // TestNodeEvidenceCarriesNodeReady checks the ADR-005 D2 evidence K: the Node
-// Ready condition and when it changed are added to the evidence.
+// Ready condition and when it changed are in the evidence. Since TASK-017 the
+// evidence is the one the incident opened with and does not change afterwards:
+// it carries the condition as it was at that moment (still Ready=True, the
+// kubelet's lease had not run out yet), and the later flip to Unknown does not
+// rewrite it.
 func TestNodeEvidenceCarriesNodeReady(t *testing.T) {
 	r := newRig(t)
 	r.cycle(healthy)
@@ -489,21 +493,28 @@ func TestNodeEvidenceCarriesNodeReady(t *testing.T) {
 	})
 	r.ticks(6)
 	inc := r.mustIncident(node1, KindNode)
+	opening := inc.Evidence.K8s
+	hasReady := func(lines []string, state string) bool {
+		for _, line := range lines {
+			if containsSubstring(line, "Ready="+state) {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasReady(opening, "True") {
+		t.Errorf("opening evidence %v does not carry the Node Ready condition", opening)
+	}
 
 	// The Ready condition flips to Unknown later, as it does in a real
-	// cluster roughly 50s in (ADR-005 D2 evidence K).
+	// cluster roughly 50s in (ADR-005 D2 evidence K). The opening evidence is
+	// not rewritten by it (TASK-017).
 	r.k8s.Nodes[0].Ready = "Unknown"
 	r.k8s.Nodes[0].ChangedAt = r.now
 	r.tick()
 	inc = r.mustIncident(node1, KindNode)
-	found := false
-	for _, line := range inc.Evidence.K8s {
-		if containsSubstring(line, "Ready=Unknown") {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("evidence %v does not carry the Node Ready condition", inc.Evidence.K8s)
+	if hasReady(inc.Evidence.K8s, "Unknown") || !hasReady(inc.Evidence.K8s, "True") {
+		t.Errorf("evidence %v changed after the incident opened", inc.Evidence.K8s)
 	}
 	if len(inc.Evidence.Points) == 0 {
 		t.Error("evidence carries no per-point probe results (ADR-005 D2 evidence P)")
