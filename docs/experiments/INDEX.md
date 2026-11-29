@@ -5,16 +5,17 @@
 
 | ID | 실험 | 장애 주입 방법 | 상태 | 기록 |
 |---|---|---|---|---|
-| NORMAL | 오탐 측정 (정상 1시간, 장애 없음) | 없음. 트래픽만 켜고 1시간 ([절차](PROCEDURES.md#15-오탐미탐-측정)) | 미실행 | — |
-| E1 | CPU Overload | 대상 컨테이너 안에서 `exec` 부하 (아래 조건) ([절차](PROCEDURES.md#2-e1--cpu-과부하)) | 미실행 | — |
-| E1-b | 요청 폭주·드롭 (구두 요구) | Mac에서 frontend NodePort로 동시 요청 `ob-traffic.sh burst` ([절차](PROCEDURES.md#3-e1-b--요청-폭주드롭-구두-요구)) | 미실행 | — |
-| E2 | Service Failure | 컨테이너/Pod 또는 프로세스 중지. 아래 E2-a·E2-b로 나눈다 | 미실행 | — |
-| E2-a | 서비스 중지 (scale 0·Pod 삭제 두 변형, 대상 currencyservice) | `kubectl scale --replicas=0` 약 2분 뒤 복원, `kubectl delete pod` ([절차](PROCEDURES.md#5-e2-a--서비스-중지-scale-0-변형), [Pod 삭제](PROCEDURES.md#4-e2-a--서비스-중지-pod-삭제-변형)) | 미실행 | — |
-| E2-b | 응답 없음 (구두 요구: 무한루프, 대상 currencyservice) | 노드에서 `crictl`로 찾은 주 프로세스에 `SIGSTOP` 약 2분 뒤 `SIGCONT` ([절차](PROCEDURES.md#6-e2-b--응답-없음-sigstop-구두-요구-무한루프)) | 미실행 | — |
-| E3 | Network Delay | `tc netem delay`, 대상 Pod netns ([절차](PROCEDURES.md#7-e3--통신-지연)) | 미실행 | — |
-| E4 | Network Failure | frontend Pod netns에서 productcatalogservice:3550으로 `iptables DROP` (아래 조건) ([절차](PROCEDURES.md#8-e4--통신-실패)) | 미실행 | — |
-| E5 | Node Failure | 노드 중지 또는 격리 (한 번에 1노드, Hub·CoreDNS가 없는 노드). Hub 노드는 E5-H로 따로 ([절차](PROCEDURES.md#9-e5--노드-장애)) | 미실행 | — |
-| E5-H | Hub 노드 장애 (통과 기준 없음, TASK-015 머지 뒤) | Hub가 있는 노드 정지 ([절차](PROCEDURES.md#10-e5-h--hub-노드-장애-task-015-머지-뒤)) | 미실행 | — |
+| NORMAL | 오탐 측정 (E0 정상 30분 기준선) | 없음. 트래픽만 켜고 30분 (`02:21:09Z~02:51:13Z`, 0건/h) ([절차](PROCEDURES.md#15-오탐미탐-측정)) | 완료 | [20261129T022102Z](E0/runs/20261129T022102Z/summary.md) |
+| E1 | CPU Overload | 대상 컨테이너 안에서 `exec` 부하 (`3회`, `SIGKILL` 정리) ([절차](PROCEDURES.md#2-e1--cpu-과부하)) | 완료 | [r1](E1/runs/20261128T033205Z/summary.md), [r2·r3](E1/runs/20261128T034124Z/summary.md) |
+| E1-b | 요청 폭주·드롭 (구두 요구) | Mac에서 frontend NodePort로 동시 요청 `ob-traffic.sh burst 60 60` ([절차](PROCEDURES.md#3-e1-b--요청-폭주드롭-구두-요구)) | 완료 | [20261129T034626Z](E1-b/runs/20261129T034626Z/summary.md) |
+| E2 | Service Failure | 컨테이너/Pod 또는 프로세스 중지. 아래 E2-a·E2-b로 나눈다 | 완료 | 아래 E2-a · E2-b |
+| E2-a | 서비스 중지 (scale 0·Pod 삭제 각 3회, 대상 currencyservice) | `kubectl scale --replicas=0` 약 2분 뒤 복원, `kubectl delete pod` ([절차](PROCEDURES.md#5-e2-a--서비스-중지-scale-0-변형), [Pod 삭제](PROCEDURES.md#4-e2-a--서비스-중지-pod-삭제-변형)) | 완료 | [040256Z](E2-a/runs/20261128T040256Z/summary.md), [010206Z](E2-a/runs/20261129T010206Z/summary.md) |
+| E2-b | 응답 없음 (3회, 구두 요구: 무한루프/먹통, 대상 currencyservice) | 노드에서 `crictl`로 찾은 주 프로세스에 `SIGSTOP` 약 2분 뒤 `SIGCONT` ([절차](PROCEDURES.md#6-e2-b--응답-없음-sigstop-구두-요구-무한루프)) | 완료 | [043450Z](E2-b/runs/20261128T043450Z/summary.md), [011906Z](E2-b/runs/20261129T011906Z/summary.md) |
+| E3 | Network Delay (180ms 3회 · 대조군 20ms 2회) | `tc netem delay`, 대상 Pod netns ([절차](PROCEDURES.md#7-e3--통신-지연)) | 완료 | [044411Z](E3/runs/20261128T044411Z/summary.md), [012729Z](E3/runs/20261129T012729Z/summary.md) |
+| E4 | Network Failure (3회 + NetworkPolicy L2 교차 검증) | frontend Pod netns에서 productcatalogservice:3550으로 `iptables DROP` ([절차](PROCEDURES.md#8-e4--통신-실패)) | 완료 | [050929Z](E4/runs/20261128T050929Z/summary.md), [014312Z](E4/runs/20261129T014312Z/summary.md), [L2 netpol](E4/runs/20261129T035400Z-netpol/summary.md) |
+| E5 | Node Failure (3회, master-1) | VM 강제 정지 180초 유지 후 재시작 (Hub·CoreDNS 없는 노드) ([절차](PROCEDURES.md#9-e5--노드-장애)) | 완료 | [054101Z](E5/runs/20261128T054101Z/summary.md), [020239Z](E5/runs/20261129T020239Z/summary.md), [021050Z](E5/runs/20261129T021050Z/summary.md) |
+| E5-H | Hub 노드 장애 (통과 기준 없음, TASK-015 머지 뒤) | Hub가 있는 노드 정지 ([절차](PROCEDURES.md#10-e5-h--hub-노드-장애-task-015-머지-뒤)) | 측정하지 않음 | — |
+| AC10 | 보너스 L3 동적 발견 · 10분 유휴 전환 | 트래픽 OFF 후 `task-014-check.sh v6 watch` 12분 감시 | 완료 (`AGREE`) | [20261129T030012Z](AC10/runs/20261129T030012Z/summary.md) |
 
 이전 번호: E2-a Pod 삭제, E2-b 지속 중단, E2-c 먹통(2026-11-28에 위 번호로 바뀜. 수동 기록기 `exp.sh`는 이전 번호를 그대로 쓴다).
 

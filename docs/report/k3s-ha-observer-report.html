@@ -23,7 +23,7 @@
     <p class="cover-sub">3노드 K3s HA 클러스터 위 11개 마이크로서비스를 제3자 관점으로 수집·판정하고, E0~E5 장애 실험으로 정량 검증한 독립 모니터링 프레임워크</p>
     <div class="cover-badge-row">
       <span class="cover-pill">최종 보고서 FINAL</span>
-      <span class="cover-pill-outline">기본 과제(125점) · E0~E5(각 3회) + E1-b + E2-b</span>
+      <span class="cover-pill-outline">기본 과제(125점) · E0(1) · E1~E5(각 3회) · E1-b · E2-b</span>
     </div>
   </div>
 
@@ -46,8 +46,8 @@
     </table>
     <div class="cover-kpi-box">
       <div class="k-label">전체 실험 검증 요약</div>
-      <div class="k-val">19회차 · 미탐 0</div>
-      <div class="k-sub">E0 오탐 0.00건/h · L1~L3 AGREE</div>
+      <div class="k-val">장애 주입 21회 · 미탐 0</div>
+      <div class="k-sub">총 25회 실측(E0·대조군·E1-b) · 오탐 0.00건/h</div>
     </div>
   </div>
 </section>
@@ -105,7 +105,7 @@
       </div>
       <div class="toc-group">
         <div class="toc-h1"><span>8. 한계와 개선</span><span>§8</span></div>
-        <div class="toc-item"><span>8.1 설계 한계 및 실측 한계 · 개선 방향</span><span class="t-sub">9개 항목</span></div>
+        <div class="toc-item"><span>8.1 설계 한계 및 실측 한계 · 개선 방향</span><span class="t-sub">10개 항목</span></div>
       </div>
       <div class="toc-group">
         <div class="toc-h1"><span>9. 개발 방식</span><span>§9</span></div>
@@ -143,9 +143,9 @@
       <div class="k-desc">Go 단일 바이너리(Agent · Hub) + 순수 HTML/CSS/SVG/JS UI</div>
     </div>
     <div class="kpi-card" style="padding: 8px 10px;">
-      <div class="k-num">0 / 19</div>
-      <div class="k-ttl">전 실험 미탐 0건</div>
-      <div class="k-desc">E0 0.00건/h, E1~E5 각 3회 + E1-b + E2-b + AC10 검증</div>
+      <div class="k-num">0 / 21</div>
+      <div class="k-ttl">장애 주입 미탐 0건</div>
+      <div class="k-desc">총 25회 실측(E1~E5 21 + E0 1 + E1-b 1 + E3 대조 2)</div>
     </div>
   </div>
 
@@ -283,8 +283,8 @@
         <rect x="268" y="154" width="224" height="252" rx="9" fill="#141419" stroke="#3f3f46" stroke-width="1.3"/>
         <path d="M 268 163 Q 268 154 277 154 L 483 154 Q 492 154 492 163 L 492 186 L 268 186 Z" fill="#1c1926"/>
         <text x="280" y="174" font-size="10.2" font-weight="800" fill="#ffffff">master-2</text>
-        <rect x="368" y="161" width="114" height="18" rx="9" fill="#1e1b4b" stroke="#6366f1" stroke-width="1"/>
-        <text x="425" y="173" text-anchor="middle" font-size="7.4" font-weight="700" fill="#c7d2fe">CoreDNS 단일 호스트</text>
+        <rect x="358" y="161" width="124" height="18" rx="9" fill="#1e1b4b" stroke="#6366f1" stroke-width="1"/>
+        <text x="420" y="173" text-anchor="middle" font-size="7.2" font-weight="700" fill="#c7d2fe">CoreDNS (관측 시점)</text>
 
         <rect x="278" y="194" width="204" height="62" rx="7" fill="#0c1914" stroke="#047857" stroke-width="1.1"/>
         <text x="288" y="210" font-size="8.6" font-weight="800" fill="#34d399">CoreDNS + online-boutique</text>
@@ -298,7 +298,7 @@
 
         <rect x="278" y="336" width="204" height="60" rx="7" fill="#1b160c" stroke="#a16207" stroke-width="1.1"/>
         <text x="288" y="352" font-size="8.6" font-weight="800" fill="#fde047">observer-collector (DS)</text>
-        <text x="288" y="367" font-size="7.6" fill="#e4e4e7">· hostNetwork · API 토큰 미마운트</text>
+        <text x="288" y="367" font-size="7.6" fill="#e4e4e7">· hostNetwork · UID 0 · NET_ADMIN</text>
         <text x="288" y="381" font-size="7.6" fill="#d4d4d8">· DNAT 전후 5-tuple 호출자 1회 집계</text>
 
         <!-- Node 3: master-3 -->
@@ -351,12 +351,12 @@
         <rect x="206" y="510" width="162" height="146" rx="8" fill="#191923" stroke="#3f3f46" stroke-width="1.2"/>
         <path d="M 206 518 Q 206 510 214 510 L 360 510 Q 368 510 368 518 L 368 534 L 206 534 Z" fill="#27272a"/>
         <text x="216" y="526" font-size="8.8" font-weight="800" fill="#ffffff">② 1차 메모리 저장소</text>
-        <text x="216" y="552" font-size="7.8" fill="#e4e4e7">· 최근 15분 링 (시계열 ≤2,000)</text>
-        <text x="216" y="569" font-size="7.8" fill="#e4e4e7">· 지점별 최신 Probe · Heartbeat</text>
-        <text x="216" y="586" font-size="7.8" fill="#e4e4e7">· Topology Edge 캐시 (≤1,000)</text>
-        <text x="216" y="603" font-size="7.8" fill="#e4e4e7">· 열린 Incident 맵 · 기준선</text>
-        <text x="216" y="620" font-size="7.8" fill="#c4b5fd">· 10초 비동기 Flusher 버퍼</text>
-        <text x="216" y="637" font-size="7.6" fill="#a1a1aa">  5s 폴링 시 DB 부하 0 유지</text>
+        <text x="216" y="552" font-size="7.8" fill="#e4e4e7">· K1·K2 메트릭·Probe 인메모리</text>
+        <text x="216" y="569" font-size="7.8" fill="#e4e4e7">· 최근 15분 링 (시계열 ≤2,000)</text>
+        <text x="216" y="586" font-size="7.8" fill="#e4e4e7">· 지점별 최신 Probe · Heartbeat</text>
+        <text x="216" y="603" font-size="7.8" fill="#e4e4e7">· Topology Edge 캐시 (≤1,000)</text>
+        <text x="216" y="620" font-size="7.8" fill="#c4b5fd">· 열린 Incident 맵 · 초기 기준선</text>
+        <text x="216" y="637" font-size="7.6" fill="#a1a1aa">  5s 폴링 시 DB 조회 0 유지</text>
 
         <!-- Stage 3 -->
         <rect x="388" y="510" width="162" height="146" rx="8" fill="#19152d" stroke="#8b5cf6" stroke-width="1.4"/>
@@ -367,7 +367,7 @@
         <text x="398" y="586" font-size="7.8" fill="#ede9fe">· P·K·B 교차 근거 원인 분류</text>
         <text x="398" y="603" font-size="7.8" fill="#ede9fe">· 개시·복구 근거 불변 분리</text>
         <text x="398" y="620" font-size="7.8" fill="#ddd6fe">· active / idle(10m) / fail 집계</text>
-        <text x="398" y="637" font-size="7.6" fill="#c4b5fd">· (대상, 종류) 키 중복 억제</text>
+        <text x="398" y="637" font-size="7.6" fill="#c4b5fd">· 유한 큐(≤1,000) 비동기 영속</text>
 
         <!-- Stage 4 -->
         <rect x="570" y="510" width="162" height="146" rx="8" fill="#191923" stroke="#10b981" stroke-width="1.2"/>
@@ -391,14 +391,10 @@
         <rect x="66" y="675" width="140" height="20" rx="10" fill="#0a0a0d" stroke="#52525b" stroke-width="1"/>
         <text x="136" y="688" text-anchor="middle" font-size="7.6" font-weight="700" fill="#e4e4e7">5s LIST · TokenReview</text>
 
-        <!-- Center wires: Stage 2 -> DB (x=316) & Stage 3 -> DB (x=444) -->
-        <line x1="316" y1="656" x2="316" y2="704" stroke="#8b5cf6" stroke-width="1.7" marker-end="url(#arrV)"/>
-        <rect x="268" y="675" width="96" height="20" rx="10" fill="#0a0a0d" stroke="#6d28d9" stroke-width="1"/>
-        <text x="316" y="688" text-anchor="middle" font-size="7.6" font-weight="700" fill="#ddd6fe">10s 비동기 (6h)</text>
-
-        <line x1="444" y1="656" x2="444" y2="704" stroke="#8b5cf6" stroke-width="1.7" marker-end="url(#arrV)"/>
-        <rect x="400" y="675" width="88" height="20" rx="10" fill="#0a0a0d" stroke="#6d28d9" stroke-width="1"/>
-        <text x="444" y="688" text-anchor="middle" font-size="7.6" font-weight="700" fill="#ddd6fe">전이 동기 TX</text>
+        <!-- Center wire: Stage 3 -> DB (x=420, clean vertical drop directly into PostgreSQL top at x=268..492) -->
+        <line x1="420" y1="656" x2="420" y2="704" stroke="#8b5cf6" stroke-width="1.8" marker-end="url(#arrV)"/>
+        <rect x="330" y="675" width="180" height="20" rx="10" fill="#0a0a0d" stroke="#6d28d9" stroke-width="1"/>
+        <text x="420" y="688" text-anchor="middle" font-size="7.6" font-weight="700" fill="#ddd6fe">비동기 큐 TX (K3·K4 · 재시도)</text>
 
         <!-- Right wire: Stage 4 <-> Browser (x=651) -->
         <line x1="651" y1="656" x2="651" y2="704" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrE)"/>
@@ -416,9 +412,9 @@
 
         <!-- Bottom Center: External PostgreSQL -->
         <rect x="268" y="708" width="224" height="94" rx="9" fill="#171226" stroke="#8b5cf6" stroke-width="1.3"/>
-        <text x="280" y="728" font-size="9.2" font-weight="800" fill="#ede9fe">외부 관리형 PostgreSQL</text>
-        <text x="280" y="746" font-size="7.8" fill="#e4e4e7">· 메트릭·Probe 원본 6시간 보존 (ON CONFLICT)</text>
-        <text x="280" y="762" font-size="7.8" fill="#e4e4e7">· Incident·전이·최근 1,000건 행 잠금 TX</text>
+        <text x="280" y="728" font-size="9.2" font-weight="800" fill="#ede9fe">외부 관리형 PostgreSQL (5테이블)</text>
+        <text x="280" y="746" font-size="7.8" fill="#e4e4e7">· Incident·전이(K3) · 이벤트(K4) · 대상 상태</text>
+        <text x="280" y="762" font-size="7.8" fill="#e4e4e7">· 최근 1,000건 기준 정리 (K1·K2 3단계)</text>
         <text x="280" y="778" font-size="7.8" fill="#d4d4d8">· Hub 재시작 시 기준선·열린 장애 복원</text>
         <text x="280" y="793" font-size="7.4" font-weight="700" fill="#34d399">TLS sslmode=verify-full (CA 인증서 고정)</text>
 
@@ -464,7 +460,7 @@
       <tr>
         <td><strong>conntrack 수집기</strong><br/><code>deploy/60-collector-daemonset.yaml</code></td>
         <td>노드당 1 Pod가 10초마다 커널 conntrack을 덤프해 서비스 간 실제 연결·실패 흐름 요약 전송</td>
-        <td>별도 <code>observer-net</code> Namespace에 격리, 최소 권한 <code>NET_ADMIN</code>만 부여. K8s API 토큰 미마운트(<code>automountServiceAccountToken: false</code>)</td>
+        <td>유일한 특권 격리 Namespace <code>observer-net</code>(PSA <code>enforce: privileged</code>)에 배치, <code>hostNetwork: true</code> · <code>runAsUser: 0</code> · <code>privileged: false</code> + <code>NET_ADMIN</code>만 부여, API 토큰 미마운트</td>
       </tr>
       <tr>
         <td><strong>중앙 Hub</strong><br/><code>deploy/40-hub-deployment.yaml</code></td>
@@ -472,8 +468,13 @@
         <td>수집 포트는 NetworkPolicy로 <code>observer-system</code>/<code>observer-net</code>만 허용하고 TokenReview(5분 캐시) 검증. CPU limit 미설정으로 스로틀링 지연 방지</td>
       </tr>
       <tr>
+        <td><strong>외부 PostgreSQL</strong><br/><code>internal/persist</code></td>
+        <td><code>hub_instances</code>, <code>targets_state</code>, <code>incidents</code>, <code>incident_transitions</code>, <code>observer_events</code> 5테이블 영속화</td>
+        <td>유한 큐(1,000건) 비동기 순차 TX 및 최근 1,000건 개수 기준 정리(<code>prune</code>), <code>sslmode=verify-full</code> 고정. 메트릭·Probe DB 저장은 ADR-007 3단계(미구현)</td>
+      </tr>
+      <tr>
         <td><strong>3노드 HA · etcd 쿼럼</strong><br/><code>master-1 · 2 · 3</code></td>
-        <td>3노드 모두 control-plane·etcd를 겸하며 <code>master-3</code>에 Hub 선호 배치(<code>weight 100</code>), <code>master-2</code>에 CoreDNS 배치</td>
+        <td>3노드 모두 control-plane·etcd를 겸하며 <code>master-3</code>에 Hub 선호 배치(<code>weight 100</code>), 관측 시점 기준 <code>master-2</code>에 CoreDNS 배치</td>
         <td>1노드 정지(E5)에도 etcd Raft 2/3 쿼럼과 생존 2지점 Agent 다수결이 유지되며, Hub 장애 시 30초 toleration 후 생존 노드로 재스케줄링 가능</td>
       </tr>
     </tbody>
@@ -481,8 +482,8 @@
 </section>
 
 <!-- ==================== 3. 수집 ==================== -->
-<section class="page-break">
-  <h1 class="sec-title">3. 수집 <span class="sec-en">(Collection &amp; Data Management)</span></h1>
+<section>
+  <h1 class="sec-title" style="margin-top: 16px;">3. 수집 <span class="sec-en">(Collection &amp; Data Management)</span></h1>
 
   <h2>3.1 3경로 독립 수집 메커니즘</h2>
   <p>대상 애플리케이션을 수정하지 않고 시스템·서비스·네트워크 품질을 입체적으로 관측하기 위해 세 가지 독립 경로로 데이터를 모은다.</p>
@@ -584,7 +585,7 @@
       </tr>
       <tr>
         <td><strong>지연 배치 배제</strong></td>
-        <td>Hub/네트워크 일시 단절 뒤 Agent Ring Buffer에서 재전송된 배치(<code>queue_wait_ms ≥ 5000</code>)와 <code>lastAppliedSeq</code>보다 앞선 배치는 이력 DB에만 적재하고 실시간 상태 전이 평가에서는 제외한다.</td>
+        <td>Hub/네트워크 일시 단절 뒤 Agent Ring Buffer에서 재전송된 배치(<code>queue_wait_ms ≥ 5000</code>)와 <code>lastAppliedSeq</code>보다 앞선 배치는 <strong>메모리 시계열 이력에는 남기되 실시간 상태 전이 평가에서만 제외</strong>한다(<code>LateQueueWait</code>).</td>
       </tr>
       <tr>
         <td><strong>정규화 &amp; 제한 보완</strong></td>
@@ -592,15 +593,15 @@
       </tr>
       <tr>
         <td><strong>2계층 보존 · 내보내기</strong></td>
-        <td>1차 메모리는 최근 15분 시계열(상한 2,000시계열, Edge 1,000개)을 유지해 5초 UI 폴링을 DB 부하 없이 처리하고, 2차 PostgreSQL은 원본 6시간·Incident 최근 1,000건을 보존한다. <code>/api/v1/export</code> API로 실험 구간 번들을 추출한다.</td>
+        <td><strong>1차 메모리</strong>는 메트릭·Probe(K1·K2) 최근 15분 시계열(상한 2,000시계열, Edge 1,000개)을 유지해 5초 UI 폴링을 DB 부하 없이 처리한다. <strong>2차 PostgreSQL</strong>(5개 테이블)에는 Incident·전이(K3), 관측자 이벤트(K4), 대상 상태만 유한 큐(1,000건) 비동기 트랜잭션으로 저장하며 최근 1,000건 개수 기준으로 정리한다(<code>prune</code>). 메트릭·Probe DB 저장은 ADR-007 3단계 계획(미구현)이며, <code>/api/v1/export</code> API로 실험 구간 번들을 추출한다.</td>
       </tr>
     </tbody>
   </table>
 </section>
 
 <!-- ==================== 4. 탐지 알고리즘 ==================== -->
-<section class="page-break">
-  <h1 class="sec-title">4. 탐지 알고리즘 <span class="sec-en">(Detection Engine)</span></h1>
+<section>
+  <h1 class="sec-title" style="margin-top: 18px;">4. 탐지 알고리즘 <span class="sec-en">(Detection Engine)</span></h1>
 
   <h2>4.1 지점별 연속 결과와 다수결 원칙</h2>
   <p>탐지 엔진은 <strong>1초 주기</strong>로 메모리 상태를 평가한다. 전송 주기(5초)와 같은 길이의 시간 창을 쓸 경우 창 경계 분할로 최악 17~22초가 걸리는 문제를 피하기 위해, <strong>Agent(지점)별 연속 결과 카운터</strong>와 <strong>3지점 중 2지점 이상 다수결</strong>을 결합해 E2·E3·E4 탐지 지연을 15초 이내로 억제했다(ADR-006 D1·D2).</p>
@@ -747,7 +748,7 @@
         <td><strong>통신 지연</strong><br/><span class="badge b-warn">WARN</span></td>
         <td>연결·헬스·업무 호출 중 하나라도 <strong>기준선 × 3 AND +50ms</strong> (2곳 × 연속 2회)</td>
         <td>2곳+ <code>기준선 × 2</code> 미만 OR <code>기준선 + 25ms</code> 미만</td>
-        <td>기준선은 열린 장애 없는 최근 10분 정상 중앙값(초기값: 연결·헬스 10ms→60ms, 업무 25ms→75ms) (ADR-006 D4)</td>
+        <td>현재 구현은 설정 초기 기준선(연결·헬스 10ms→열기 60ms, 업무 25ms→열기 75ms)을 사용하며, 10분 정상 중앙값 동적 학습은 3단계 계획 (ADR-006 D4 · TASK-009)</td>
       </tr>
       <tr>
         <td><strong>의존 구간 (E4)</strong><br/><span class="badge b-warn">WARN</span></td>
@@ -786,19 +787,20 @@
     </tbody>
   </table>
 
-  <figure>
-    <div class="shot-frame">
-      <img src="../experiments/E0/screens/E0-baseline-dashboard.png" alt="Baseline dashboard 1440x900" />
-    </div>
-    <figcaption>[그림 4] 정상 상태(E0 기준선)의 기본 원스크린 대시보드 (1440×900, 11/11 UP · 3/3 정상 · 무스크롤 레이아웃)</figcaption>
-  </figure>
-
-  <figure>
-    <div class="shot-frame">
-      <img src="../experiments/E0/screens/dashboard-stale-gap-clean.png" alt="Stale gap chart fix verified" />
-    </div>
-    <figcaption>[그림 5] E5 노드 복구 후 차트 — 다중 시계열(CPU·메모리·디스크) 간격을 병합해 <code>수집 중단</code> 영역·라벨이 겹침 없이 1회만 표출됨 (PR #112/#113 반영)</figcaption>
-  </figure>
+  <div class="shot-pair">
+    <figure>
+      <div class="shot-frame">
+        <img src="../experiments/E0/screens/E0-baseline-dashboard.png" alt="Baseline dashboard 1440x900" />
+      </div>
+      <figcaption>[그림 4] 정상 상태(E0) 기본 대시보드 (1440×900, 11/11 UP · 3/3 정상 · 무스크롤)</figcaption>
+    </figure>
+    <figure>
+      <div class="shot-frame">
+        <img src="../experiments/E0/screens/dashboard-stale-gap-clean.png" alt="Stale gap chart fix verified" />
+      </div>
+      <figcaption>[그림 5] E5 복구 후 차트 — 다중 시계열(CPU·메모리·디스크) 병합 <code>수집 중단</code> 단일 라벨 (PR #112/#113)</figcaption>
+    </figure>
+  </div>
 </section>
 
 <!-- ==================== 6. 장애 실험 E0 · E1~E5 ==================== -->
@@ -814,17 +816,18 @@
   </div>
 
   <h2>6.1 E1 — CPU 과부하 (<code>recommendationservice</code>)</h2>
-  <p><strong>목적 및 주입:</strong> 컨테이너 CPU 한계(<code>200m</code>) 포화 시 자원 과부하(<code>≥ 80%</code>, 연속 3샘플) 탐지 및 <code>PSI</code> 기록 검증.</p>
-  <pre class="cmd-block">$ kubectl --request-timeout=30s -n online-boutique exec &lt;recommendationservice-pod&gt; -- python3 -c '&lt;n_cpus busy loops&gt;' 180
-$ kubectl --request-timeout=30s -n online-boutique exec &lt;recommendationservice-pod&gt; -- python3 -c '&lt;kill EXP_CPU_LOAD&gt;'</pre>
+  <p><strong>목적 및 주입:</strong> 컨테이너 CPU 한계(<code>200m</code>) 포화 시 자원 과부하(<code>≥ 80%</code>, 연속 3샘플) 탐지 및 <code>PSI</code> 기록 검증. 아래 명령은 <code>commands.log</code>의 실제 Python 워커 기동·종료 절차 요약이며, 복구는 대상 PID를 조회해 <code>signal.SIGKILL</code>로 종료했다.</p>
+  <pre class="cmd-block"># commands.log 요약 (실측 Python 인라인 워커 실행 및 /proc 스캔 os.kill(pid, signal.SIGKILL) 정리)
+$ kubectl --request-timeout=30s -n online-boutique exec &lt;recommendationservice-pod&gt; -- python3 -c '&lt;n_cpus busy loops&gt;' 180
+$ kubectl --request-timeout=30s -n online-boutique exec &lt;recommendationservice-pod&gt; -- python3 -c '&lt;/proc scan -&gt; os.kill(pid, signal.SIGKILL)&gt;'</pre>
   <table class="data-tbl dense">
     <thead>
-      <tr><th>회차</th><th>주입 시각 (UTC)</th><th>탐지 시각</th><th class="num">탐지 지연</th><th>실측 근거 (3샘플 · PSI)</th><th>복구 조치</th><th>닫힘 시각</th><th class="num">복구 지연</th><th>오탐 / 미탐</th></tr>
+      <tr><th>회차</th><th>주입 시각 (UTC)</th><th>탐지 시각 (UTC)</th><th class="num">탐지 지연</th><th>실측 근거 (3샘플 · PSI)</th><th>복구 조치 (UTC)</th><th>닫힘 시각 (UTC)</th><th class="num">복구 지연</th><th>오탐 / 미탐</th></tr>
     </thead>
     <tbody>
-      <tr><td>1</td><td>11-28 03:32:11.389Z</td><td>03:33:06.929Z</td><td class="num"><strong>55.5s</strong></td><td>106.4% · PSI 91.72</td><td>03:35:12.272Z</td><td>03:35:41.927Z</td><td class="num">29.7s</td><td>0 / 아니오</td></tr>
-      <tr><td>2</td><td>11-28 03:41:30.382Z</td><td>03:42:31.926Z</td><td class="num"><strong>61.5s</strong></td><td>101.3% · PSI 92.58</td><td>03:44:31.275Z</td><td>03:45:11.928Z</td><td class="num">40.7s</td><td>0 / 아니오</td></tr>
-      <tr><td>3</td><td>11-28 03:47:20.078Z</td><td>03:48:16.928Z</td><td class="num"><strong>56.9s</strong></td><td>98.6% · PSI 91.41</td><td>03:50:20.611Z</td><td>03:50:56.928Z</td><td class="num">36.3s</td><td>0 / 아니오</td></tr>
+      <tr><td>1</td><td>11-28 <span class="ts">03:32:11.389Z</span></td><td><span class="ts">03:33:06.929Z</span></td><td class="num"><strong>55.5s</strong></td><td>106.4% · PSI 91.72</td><td><span class="ts">03:35:12.272Z</span></td><td><span class="ts">03:35:41.927Z</span></td><td class="num">29.7s</td><td>0 / 아니오</td></tr>
+      <tr><td>2</td><td>11-28 <span class="ts">03:41:30.382Z</span></td><td><span class="ts">03:42:31.926Z</span></td><td class="num"><strong>61.5s</strong></td><td>101.3% · PSI 92.58</td><td><span class="ts">03:44:31.275Z</span></td><td><span class="ts">03:45:11.928Z</span></td><td class="num">40.7s</td><td>0 / 아니오</td></tr>
+      <tr><td>3</td><td>11-28 <span class="ts">03:47:20.078Z</span></td><td><span class="ts">03:48:16.928Z</span></td><td class="num"><strong>56.9s</strong></td><td>98.6% · PSI 91.41</td><td><span class="ts">03:50:20.611Z</span></td><td><span class="ts">03:50:56.928Z</span></td><td class="num">36.3s</td><td>0 / 아니오</td></tr>
     </tbody>
   </table>
   <p class="foot-note"><strong>지연 분석:</strong> kubelet <code>/stats/summary</code>의 실제 갱신 주기(약 15~20초)마다 새 샘플을 인정하는 중복 제거(ADR-003 D3) × 연속 3샘플 조건으로 평균 58.0s가 소요되었다.</p>
@@ -843,33 +846,36 @@ $ kubectl --request-timeout=30s -n online-boutique exec &lt;recommendationservic
 
 <section class="page-break">
   <h2>6.1b E1-b — 요청 폭주 · 리소스 과다 · 지연 검증 (구두 요구)</h2>
-  <p><strong>목적 및 주입:</strong> 동시 요청 폭주로 인한 리소스 포화, 응답 지연, 오류·드롭 감지 능력을 검증한다.</p>
+  <p><strong>목적 및 주입:</strong> 동시 요청 폭주로 인한 리소스 포화, 응답 지연, 오류·드롭 감지 능력을 검증한다(원본 로그: <code>docs/experiments/E1-b/runs/20261129T034626Z/{burst.log,summary.md}</code>).</p>
   <pre class="cmd-block">$ OB_BASE=http://&lt;ip&gt;:30349 scripts/ob-traffic.sh burst 60 60
 burst start 2026-11-29T03:46:26Z -&gt; burst end 2026-11-29T03:47:27Z (60 workers, 60s)
 requests 1601 | 2xx 1601 | non-2xx 0 | no-answer 0 | time_total avg 2.249s | p50 2.172s | p95 3.367s | max 4.398s</pre>
   <p>HTTP 오류는 0%였으나 클라이언트 p95가 <code>3.367s</code>까지 상승했다. Observer는 폭주 시작 <strong>+15s</strong>(<code>12:46:41 KST</code>) 만에 <code>frontend</code> 지연 WARN(업무 호출 <code>1,865~3,098 ms</code>)과 <code>currencyservice</code> 지연 WARN(<code>p95 823 ms</code>, <code>CPU 85%</code>)을 탐지했고, <strong>+60s</strong>(<code>12:47:26 KST</code>)에 <code>frontend</code> <code>container_cpu</code> WARN(<code>91.2%</code>, <code>PSI 52.93</code>)을 포착했다.</p>
 
-  <figure>
-    <div class="shot-frame"><img src="../experiments/E1/screens/E1b-burst-detected.png" alt="E1-b burst detected" /></div>
+  <figure style="margin: 10px 0 8px 0;">
+    <div class="shot-frame" style="width: 80%; margin: 0 auto;"><img src="../experiments/E1/screens/E1b-burst-detected.png" alt="E1-b burst detected" /></div>
     <figcaption>[그림 7] E1-b 요청 폭주 중 대시보드 — <code>frontend</code> 컨테이너 CPU 91.2% WARN, <code>응답 시간</code> 250ms+ 스파이크, 노드 네트워크 1.6 MB/s</figcaption>
   </figure>
+</section>
 
+<section class="page-break">
   <h2>6.2 E2-a — 서비스 중지 (<code>currencyservice</code>: <code>scale=0</code> · <code>delete pod</code>)</h2>
   <pre class="cmd-block">$ kubectl --request-timeout=30s -n online-boutique scale deploy/currencyservice --replicas=0   # 120s 후 --replicas=1
 $ kubectl --request-timeout=30s -n online-boutique delete pod &lt;currencyservice-pod&gt; --wait=false</pre>
   <table class="data-tbl dense">
     <thead>
-      <tr><th>변형</th><th>회차</th><th>주입 시각 (UTC)</th><th>탐지 시각</th><th class="num">탐지 지연 (확정)</th><th>확정 분류</th><th>복구 조치</th><th>닫힘 시각</th><th class="num">복구 지연 (Ready 대비)</th><th>오탐 / 미탐</th></tr>
+      <tr><th>변형</th><th>회차</th><th>주입 시각 (UTC)</th><th>탐지 시각 (UTC)</th><th class="num">탐지 지연 (확정)</th><th>확정 분류 · 전이</th><th>복구 조치 (UTC)</th><th>닫힘 시각 (UTC)</th><th class="num">복구 지연 (Ready 대비*)</th><th>오탐 / 미탐</th></tr>
     </thead>
     <tbody>
-      <tr><td><code>scale</code></td><td>1</td><td>11-28 04:03:02.576Z</td><td>04:03:13.927Z</td><td class="num"><strong>11.4s</strong> (+14.3s)</td><td><code>down · short_restart</code></td><td>04:05:03.258Z</td><td>04:06:19.927Z</td><td class="num">76.7s (53.9s)</td><td>0 (+연관 1) / 아니오</td></tr>
-      <tr><td><code>scale</code></td><td>2</td><td>11-29 01:02:13.282Z</td><td>01:02:26.542Z</td><td class="num"><strong>13.3s</strong> (+14.3s)</td><td><code>down · short_restart</code></td><td>01:04:13.295Z</td><td>01:05:18.542Z</td><td class="num">65.2s (53.5s)</td><td>0 (+연관 1) / 아니오</td></tr>
-      <tr><td><code>scale</code></td><td>3</td><td>11-29 01:10:47.904Z</td><td>01:11:01.542Z</td><td class="num"><strong>13.6s</strong> (+14.6s)</td><td><code>down · short_restart</code></td><td>01:12:48.852Z</td><td>01:13:53.542Z</td><td class="num">64.7s (53.5s)</td><td>0 (+연관 1) / 아니오</td></tr>
-      <tr><td><code>delete</code></td><td>1</td><td>11-28 04:08:28.751Z</td><td>04:08:36.927Z</td><td class="num"><strong>8.2s</strong></td><td><code>down · short_restart</code></td><td>(자동 복구)</td><td>04:08:48.927Z</td><td class="num">20.2s (8.9s)</td><td>0 / 아니오</td></tr>
-      <tr><td><code>delete</code></td><td>2</td><td>11-29 01:07:28.597Z</td><td>01:07:36.542Z</td><td class="num"><strong>7.9s</strong></td><td><code>down · process_stopped</code></td><td>(자동 복구)</td><td>01:08:38.542Z</td><td class="num">69.9s (56.5s)</td><td>0 (+연관 1) / 아니오</td></tr>
-      <tr><td><code>delete</code></td><td>3</td><td>11-29 01:16:03.399Z</td><td>01:16:11.542Z</td><td class="num"><strong>8.1s</strong></td><td><code>down · short_restart</code></td><td>(자동 복구)</td><td>01:16:23.542Z</td><td class="num">20.1s (8.5s)</td><td>0 (+연관 2) / 아니오</td></tr>
+      <tr><td><code class="ts">scale</code></td><td>1</td><td>11-28<br/><span class="ts">04:03:02.576Z</span></td><td><span class="ts">04:03:13.927Z</span></td><td class="num"><strong>11.4s</strong> (+14.3s)</td><td><code>down · 연결 거부</code> → (복구 중) <code>short_restart</code></td><td><span class="ts">04:05:03.258Z</span></td><td><span class="ts">04:06:19.927Z</span></td><td class="num">76.7s (53.9s)</td><td>0 (+연관 1) / 아니오</td></tr>
+      <tr><td><code class="ts">scale</code></td><td>2</td><td>11-29<br/><span class="ts">01:02:13.282Z</span></td><td><span class="ts">01:02:26.542Z</span></td><td class="num"><strong>13.3s</strong> (+14.3s)</td><td><code>down · 연결 거부</code> → (복구 중) <code>short_restart</code></td><td><span class="ts">01:04:13.295Z</span></td><td><span class="ts">01:05:18.542Z</span></td><td class="num">65.2s (53.5s)</td><td>0 (+연관 1) / 아니오</td></tr>
+      <tr><td><code class="ts">scale</code></td><td>3</td><td>11-29<br/><span class="ts">01:10:47.904Z</span></td><td><span class="ts">01:11:01.542Z</span></td><td class="num"><strong>13.6s</strong> (+14.6s)</td><td><code>down · 연결 거부</code> → (복구 중) <code>short_restart</code></td><td><span class="ts">01:12:48.852Z</span></td><td><span class="ts">01:13:53.542Z</span></td><td class="num">64.7s (53.5s)</td><td>0 (+연관 1) / 아니오</td></tr>
+      <tr><td><code class="ts">delete</code></td><td>1</td><td>11-28<br/><span class="ts">04:08:28.751Z</span></td><td><span class="ts">04:08:36.927Z</span></td><td class="num"><strong>8.2s</strong></td><td><code>down · short_restart</code></td><td>(자동 복구)</td><td><span class="ts">04:08:48.927Z</span></td><td class="num">20.2s (8.9s)</td><td>0 / 아니오</td></tr>
+      <tr><td><code class="ts">delete</code></td><td>2</td><td>11-29<br/><span class="ts">01:07:28.597Z</span></td><td><span class="ts">01:07:36.542Z</span></td><td class="num"><strong>7.9s</strong></td><td><code>down · process_stopped</code></td><td>(자동 복구)</td><td><span class="ts">01:08:38.542Z</span></td><td class="num">69.9s (56.5s)</td><td>0 (+연관 1) / 아니오</td></tr>
+      <tr><td><code class="ts">delete</code></td><td>3</td><td>11-29<br/><span class="ts">01:16:03.399Z</span></td><td><span class="ts">01:16:11.542Z</span></td><td class="num"><strong>8.1s</strong></td><td><code>down · short_restart</code></td><td>(자동 복구)</td><td><span class="ts">01:16:23.542Z</span></td><td class="num">20.1s (8.5s)</td><td>0 (+연관 2) / 아니오</td></tr>
     </tbody>
   </table>
+  <p class="foot-note">* <code>Ready 대비</code> = 독립 복구 신호(K8s Pod <code>Ready</code> 전이 시각) 대비 복구 탐지 지연(<code>closed_at − Ready</code>).</p>
 
   <div class="shot-pair">
     <figure>
@@ -885,16 +891,16 @@ $ kubectl --request-timeout=30s -n online-boutique delete pod &lt;currencyservic
 
 <section class="page-break">
   <h2>6.3 E2-b — 프로세스 먹통 (<code>currencyservice</code> <code>SIGSTOP</code>, 구두 요구: 무한루프)</h2>
-  <p><strong>목적:</strong> 프로세스 PID는 살아 있지만 요청을 처리하지 못하는 행(hang) 상태에서 E2-a(<code>연결 거부</code>)와 구분하여 <code>응답 불능(unresponsive)</code>으로 분류하는지 검증한다.</p>
+  <p><strong>목적:</strong> 무수정 원칙상 애플리케이션 코드에 무한루프를 삽입하는 대신 커널 <code>SIGSTOP</code>으로 <strong>프로세스 PID는 살아 있으나 요청을 처리하지 못하는 행(hang)</strong> 상태를 재현해, E2-a(<code>연결 거부</code>)와 구분된 <code>응답 불능(unresponsive)</code> 분류를 검증한다.</p>
   <pre class="cmd-block">$ ssh &lt;target-node&gt; -- 'sudo -n kill -STOP &lt;main-pid&gt;'     # 120s 후 안전망: sudo -n kill -CONT &lt;main-pid&gt;</pre>
   <table class="data-tbl dense">
     <thead>
-      <tr><th>회차</th><th>주입 시각 (UTC)</th><th>탐지 시각</th><th class="num">탐지 지연 (확정)</th><th>초기 확정 분류</th><th>K8s 재시작 Ready</th><th>닫힘 시각</th><th class="num">Ready 대비 복구</th><th>오탐 / 미탐</th></tr>
+      <tr><th>회차</th><th>주입 시각 (UTC)</th><th>탐지 시각 (UTC)</th><th class="num">탐지 지연 (확정)</th><th>초기 확정 분류</th><th>K8s 재시작 Ready</th><th>닫힘 시각 (UTC)</th><th class="num">Ready 대비 복구</th><th>오탐 / 미탐</th></tr>
     </thead>
     <tbody>
-      <tr><td>1</td><td>11-28 04:34:58.656Z</td><td>04:35:08.927Z</td><td class="num"><strong>10.3s</strong> (+11.3s)</td><td><code>down · unresponsive (시간 초과)</code></td><td>04:35:37.000Z (~38s)</td><td>04:36:28.927Z</td><td class="num">51.9s</td><td>0 / 아니오</td></tr>
-      <tr><td>2</td><td>11-29 01:19:13.760Z</td><td>01:19:23.542Z</td><td class="num"><strong>9.8s</strong> (+10.8s)</td><td><code>down · unresponsive (시간 초과)</code></td><td>01:19:53.000Z (~39s)</td><td>01:20:48.542Z</td><td class="num">55.5s</td><td>0 (+연관 1) / 아니오</td></tr>
-      <tr><td>3</td><td>11-29 01:23:24.734Z</td><td>01:23:33.543Z</td><td class="num"><strong>8.8s</strong> (+9.8s)</td><td><code>down · unresponsive (시간 초과)</code></td><td>(자동 재시작 완료)</td><td>01:25:09.542Z</td><td class="num">57.5s</td><td>0 (+연관 2) / 아니오</td></tr>
+      <tr><td>1</td><td>11-28<br/><span class="ts">04:34:58.656Z</span></td><td><span class="ts">04:35:08.927Z</span></td><td class="num"><strong>10.3s</strong> (+11.3s)</td><td><code>down · unresponsive (시간 초과)</code></td><td><span class="ts">04:35:37.000Z</span> (~38s)</td><td><span class="ts">04:36:28.927Z</span></td><td class="num">51.9s</td><td>0 / 아니오</td></tr>
+      <tr><td>2</td><td>11-29<br/><span class="ts">01:19:13.760Z</span></td><td><span class="ts">01:19:23.542Z</span></td><td class="num"><strong>9.8s</strong> (+10.8s)</td><td><code>down · unresponsive (시간 초과)</code></td><td><span class="ts">01:19:53.000Z</span> (~39s)</td><td><span class="ts">01:20:48.542Z</span></td><td class="num">55.5s</td><td>0 (+연관 1) / 아니오</td></tr>
+      <tr><td>3</td><td>11-29<br/><span class="ts">01:23:24.734Z</span></td><td><span class="ts">01:23:33.543Z</span></td><td class="num"><strong>8.8s</strong> (+9.8s)</td><td><code>down · unresponsive (시간 초과)</code></td><td><span class="ts">01:24:12.000Z</span> (~47s)</td><td><span class="ts">01:25:09.542Z</span></td><td class="num">57.5s</td><td>0 (+연관 2) / 아니오</td></tr>
     </tbody>
   </table>
   <p class="foot-note"><strong>선제 탐지 분석:</strong> Observer는 <strong>평균 9.6s(확정 10.6s)</strong> 만에 <code>unresponsive</code>를 탐지해 Kubelet <code>livenessProbe</code> 재시작(~38s)보다 3.5배 이상 빠르게 포착했으며, 재시작 후에는 단일 Incident 안에서 상태 전이를 끝까지 추적했다.</p>
@@ -909,22 +915,24 @@ $ kubectl --request-timeout=30s -n online-boutique delete pod &lt;currencyservic
       <figcaption>[그림 9b] E2-b 드로어 — 3지점 <code>시간 초과</code> 개시 및 4단계 전이</figcaption>
     </figure>
   </div>
+</section>
 
+<section class="page-break">
   <h2>6.4 E3 — 통신 지연 (<code>currencyservice</code> <code>tc netem</code> 180ms · 대조군 20ms)</h2>
   <pre class="cmd-block">$ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc add dev eth0 root netem delay 180ms'  # 대조군: 20ms
 $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev eth0 root 2&gt;/dev/null; true'</pre>
   <table class="data-tbl dense">
     <thead>
-      <tr><th>변형</th><th>회차</th><th>주입 시각 (UTC)</th><th>탐지 시각</th><th class="num">탐지 지연</th><th>실측 지연</th><th>복구 조치</th><th>닫힘 시각</th><th class="num">복구 지연</th><th>오탐 / 미탐</th></tr>
+      <tr><th>변형</th><th>회차</th><th>주입 시각 (UTC)</th><th>탐지 시각 (UTC)</th><th class="num">탐지 지연</th><th>실측 지연</th><th>복구 조치 (UTC)</th><th>닫힘 시각 (UTC)</th><th class="num">복구 지연</th><th>오탐 / 미탐</th></tr>
     </thead>
     <tbody>
-      <tr><td><code>high 180ms</code></td><td>1</td><td>11-28 04:44:19.620Z</td><td>04:44:28.927Z</td><td class="num"><strong>9.3s</strong></td><td>181.3~184.2 ms</td><td>04:47:20.153Z</td><td>04:47:23.928Z</td><td class="num">3.8s</td><td>0 (+연관 1) / 아니오</td></tr>
-      <tr><td><code>high 180ms</code></td><td>2</td><td>11-29 01:27:36.928Z</td><td>01:27:47.543Z</td><td class="num"><strong>10.6s</strong></td><td>182.1~215.0 ms</td><td>01:30:37.449Z</td><td>01:30:43.542Z</td><td class="num">6.1s</td><td>0 (+연관 1) / 아니오</td></tr>
-      <tr><td><code>high 180ms</code></td><td>3</td><td>11-29 01:38:03.284Z</td><td>01:38:12.542Z</td><td class="num"><strong>9.3s</strong></td><td>3/3 slow</td><td>01:41:03.714Z</td><td>01:41:08.542Z</td><td class="num">4.8s</td><td>0 (+연관 1) / 아니오</td></tr>
-      <tr><td><code>control 20ms</code></td><td>1·2</td><td>04:49:32Z / 01:32:53Z</td><td>- (미탐지 PASS)</td><td class="num">-</td><td>currency 정상</td><td>04:52:32Z / 01:35:53Z</td><td>-</td><td class="num">-</td><td>0 (+연관 1) / 해당없음</td></tr>
+      <tr><td><code>high 180ms</code></td><td>1</td><td>11-28<br/><span class="ts">04:44:19.620Z</span></td><td><span class="ts">04:44:28.927Z</span></td><td class="num"><strong>9.3s</strong></td><td>181.3~184.2 ms</td><td><span class="ts">04:47:20.153Z</span></td><td><span class="ts">04:47:23.928Z</span></td><td class="num">3.8s</td><td>0 (+연관 1) / 아니오</td></tr>
+      <tr><td><code>high 180ms</code></td><td>2</td><td>11-29<br/><span class="ts">01:27:36.928Z</span></td><td><span class="ts">01:27:47.543Z</span></td><td class="num"><strong>10.6s</strong></td><td>182.1~215.0 ms</td><td><span class="ts">01:30:37.449Z</span></td><td><span class="ts">01:30:43.542Z</span></td><td class="num">6.1s</td><td>0 (+연관 1) / 아니오</td></tr>
+      <tr><td><code>high 180ms</code></td><td>3</td><td>11-29<br/><span class="ts">01:38:03.284Z</span></td><td><span class="ts">01:38:12.542Z</span></td><td class="num"><strong>9.3s</strong></td><td>3/3 slow</td><td><span class="ts">01:41:03.714Z</span></td><td><span class="ts">01:41:08.542Z</span></td><td class="num">4.8s</td><td>0 (+연관 1) / 아니오</td></tr>
+      <tr><td><code>control 20ms</code></td><td>1·2</td><td><span class="ts">04:49:32Z</span> / <span class="ts">01:32:53Z</span></td><td>- (미탐지 PASS)</td><td class="num">-</td><td>currency 정상</td><td><span class="ts">04:52:32Z</span> / <span class="ts">01:35:53Z</span></td><td>-</td><td class="num">-</td><td>0 (+연관 1) / 해당없음</td></tr>
     </tbody>
   </table>
-  <p class="foot-note"><strong>RPC 증폭 관측:</strong> <code>control 20ms</code>는 <code>currencyservice</code> 임계선(60ms) 아래라 대상 오탐이 0건이었다. 단 <code>frontend</code> 홈이 <code>Convert()</code>를 ~10회 순차 호출해 <code>20ms</code>가 <code>frontend</code> 업무 호출 <code>158~230ms</code>로 증폭되는 현상이 연관 기록되었다.</p>
+  <p class="foot-note"><strong>RPC 증폭 관측:</strong> <code>control 20ms</code>는 <code>currencyservice</code> 임계선(60ms) 아래라 대상 오탐이 0건이었다. 단 <code>frontend</code> 홈이 <code>currencyservice.Convert()</code>를 다수 순차 호출(추정)해 <code>20ms</code>가 <code>frontend</code> 업무 호출 <code>158~230ms</code>로 증폭되는 현상이 연관 기록되었다.</p>
 
   <div class="shot-pair">
     <figure>
@@ -944,14 +952,15 @@ $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev
 # 보너스 L2 교차 검증(호스트 conntrack SYN_SENT 관측): kubectl -n online-boutique apply -f deploy/experiments/e4-deny-productcatalog.yaml</pre>
   <table class="data-tbl dense">
     <thead>
-      <tr><th>회차</th><th>주입 시각 (UTC)</th><th>탐지 시각</th><th class="num">탐지 지연</th><th>대상 구분 (productcatalog / frontend)</th><th>복구 조치</th><th>닫힘 시각</th><th class="num">복구 지연 (200 대비)</th><th>오탐 / 미탐</th></tr>
+      <tr><th>회차</th><th>주입 시각 (UTC)</th><th>탐지 시각 (UTC)</th><th class="num">탐지 지연</th><th>대상 구분 (productcatalog / frontend)</th><th>복구 조치 (UTC)</th><th>닫힘 시각 (UTC)</th><th class="num">복구 지연 (200 대비*)</th><th>오탐 / 미탐</th></tr>
     </thead>
     <tbody>
-      <tr><td>1</td><td>11-28 05:09:36.234Z</td><td>05:09:48.927Z</td><td class="num"><strong>12.7s</strong></td><td><span class="badge b-up">UP</span> / <span class="badge b-warn">WARN dependency</span></td><td>05:12:36.799Z</td><td>05:12:44.926Z</td><td class="num">8.1s (7.4s)</td><td>0 / 아니오</td></tr>
-      <tr><td>2</td><td>11-29 01:43:20.182Z</td><td>01:43:32.542Z</td><td class="num"><strong>12.4s</strong></td><td><span class="badge b-up">UP</span> / <span class="badge b-warn">WARN dependency</span></td><td>01:46:20.223Z</td><td>01:46:27.542Z</td><td class="num">7.3s (6.2s)</td><td>0 / 아니오</td></tr>
-      <tr><td>3</td><td>11-29 01:48:37.961Z</td><td>01:48:52.542Z</td><td class="num"><strong>14.6s</strong></td><td><span class="badge b-up">UP</span> / <span class="badge b-warn">WARN dependency</span></td><td>01:51:38.735Z</td><td>01:51:43.542Z</td><td class="num">4.8s (3.8s)</td><td>0 / 아니오</td></tr>
+      <tr><td>1</td><td>11-28 <span class="ts">05:09:36.234Z</span></td><td><span class="ts">05:09:48.927Z</span></td><td class="num"><strong>12.7s</strong></td><td><span class="badge b-up">UP</span> / <span class="badge b-warn">WARN dependency</span></td><td><span class="ts">05:12:36.799Z</span></td><td><span class="ts">05:12:44.926Z</span></td><td class="num">8.1s (7.4s)</td><td>0 / 아니오</td></tr>
+      <tr><td>2</td><td>11-29 <span class="ts">01:43:20.182Z</span></td><td><span class="ts">01:43:32.542Z</span></td><td class="num"><strong>12.4s</strong></td><td><span class="badge b-up">UP</span> / <span class="badge b-warn">WARN dependency</span></td><td><span class="ts">01:46:20.223Z</span></td><td><span class="ts">01:46:27.542Z</span></td><td class="num">7.3s (6.2s)</td><td>0 / 아니오</td></tr>
+      <tr><td>3</td><td>11-29 <span class="ts">01:48:37.961Z</span></td><td><span class="ts">01:48:52.542Z</span></td><td class="num"><strong>14.6s</strong></td><td><span class="badge b-up">UP</span> / <span class="badge b-warn">WARN dependency</span></td><td><span class="ts">01:51:38.735Z</span></td><td><span class="ts">01:51:43.542Z</span></td><td class="num">4.8s (3.8s)</td><td>0 / 아니오</td></tr>
     </tbody>
   </table>
+  <p class="foot-note">* <code>200 대비</code> = 독립 복구 신호(<code>frontend GET /</code> HTTP 200 복구 시각) 대비 복구 탐지 지연. 교차 검증 스냅샷: <code>docs/experiments/E4/runs/20261129T035400Z-netpol/summary.md</code>.</p>
 
   <div class="shot-pair">
     <figure>
@@ -963,20 +972,22 @@ $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev
       <figcaption>[그림 11b] E4 Ingress 차단 토폴로지 — 해당 구간만 빨간 점선 <code>실패</code> 분리</figcaption>
     </figure>
   </div>
+</section>
 
+<section class="page-break">
   <h2>6.6 E5 — 노드 장애 (<code>master-1</code> VM 강제 종료 · etcd quorum 확인)</h2>
-  <pre class="cmd-block">$ /Users/leeon/Desktop/UTM.app/Contents/MacOS/utmctl stop --force Linux   # 180s 유지 후 start Linux</pre>
+  <pre class="cmd-block">$ &lt;UTM&gt;/utmctl stop --force Linux   # 180s 유지 후 &lt;UTM&gt;/utmctl start Linux</pre>
   <table class="data-tbl dense">
     <thead>
-      <tr><th>회차</th><th>주입 시각 (UTC)</th><th>탐지 시각</th><th class="num">탐지 지연</th><th>etcd (장애 중)</th><th>복구 조치</th><th>닫힘 시각</th><th class="num">복구 지연 (Ready 대비)</th><th>오탐 후보 / 미탐</th></tr>
+      <tr><th>회차</th><th>주입 시각 (UTC)</th><th>탐지 시각 (UTC)</th><th class="num">탐지 지연</th><th>etcd (장애 중)</th><th>복구 조치 (UTC)</th><th>닫힘 시각 (UTC)</th><th class="num">복구 지연 (Ready 대비*)</th><th>오탐 후보 · 사람 판정 / 미탐</th></tr>
     </thead>
     <tbody>
-      <tr><td>1</td><td>11-28 05:41:05.040Z</td><td>05:41:17.927Z</td><td class="num"><strong>12.9s</strong></td><td><span class="badge b-up">2/3 ok</span></td><td>05:44:06.037Z</td><td>05:44:49.926Z</td><td class="num">43.9s (12.9s)</td><td>0 (+연관 4) / 아니오</td></tr>
-      <tr><td>2</td><td>11-29 02:02:46.921Z</td><td>02:03:03.542Z</td><td class="num"><strong>16.6s</strong></td><td><span class="badge b-up">2/3 ok</span></td><td>02:05:47.010Z</td><td>02:06:33.543Z</td><td class="num">46.5s (23.5s)</td><td>1(과도기) + 연관 5 / 아니오</td></tr>
-      <tr><td>3</td><td>11-29 02:10:56.853Z</td><td>02:11:09.542Z</td><td class="num"><strong>12.7s</strong></td><td><span class="badge b-up">2/3 ok</span></td><td>02:13:57.360Z</td><td>02:14:41.542Z</td><td class="num">44.2s (13.5s)</td><td>1(과도기) + 연관 5 / 아니오</td></tr>
+      <tr><td>1</td><td>11-28<br/><span class="ts">05:41:05.040Z</span></td><td><span class="ts">05:41:17.927Z</span></td><td class="num"><strong>12.9s</strong></td><td><span class="badge b-up">2/3 ok</span></td><td><span class="ts">05:44:06.037Z</span></td><td><span class="ts">05:44:49.926Z</span></td><td class="num">43.9s (12.9s)</td><td>0 (+연관 4) / 아니오</td></tr>
+      <tr><td>2</td><td>11-29<br/><span class="ts">02:02:46.921Z</span></td><td><span class="ts">02:03:03.542Z</span></td><td class="num"><strong>16.6s</strong></td><td><span class="badge b-up">2/3 ok</span></td><td><span class="ts">02:05:47.010Z</span></td><td><span class="ts">02:06:33.543Z</span></td><td class="num">46.5s (23.5s)</td><td>1: 연관(과도기 추정) + 연관 5 / 아니오</td></tr>
+      <tr><td>3</td><td>11-29<br/><span class="ts">02:10:56.853Z</span></td><td><span class="ts">02:11:09.542Z</span></td><td class="num"><strong>12.7s</strong></td><td><span class="badge b-up">2/3 ok</span></td><td><span class="ts">02:13:57.360Z</span></td><td><span class="ts">02:14:41.542Z</span></td><td class="num">44.2s (13.5s)</td><td>1: 연관(과도기 추정 · 시계 +53.7s) + 연관 5 / 아니오</td></tr>
     </tbody>
   </table>
-  <p class="foot-note">3회 모두 20초 목표 이내(평균 14.1s, K8s <code>Ready=True</code> 상태)에서 선제 탐지했고, 장애 중에도 <code>etcd 2/3</code> quorum이 유지되었다. (<code>E5-H</code> Hub 노드 정지: <strong>측정하지 않음</strong>.)</p>
+  <p class="foot-note">3회 모두 20초 목표 이내(평균 14.1s, K8s <code>Ready=True</code> 상태)에서 선제 탐지했고 <code>etcd 2/3</code> quorum이 유지되었다. 2·3회차 복구 후 <code>frontend</code> 지연 후보 각 1건은 Pod 재수렴 과도기 또는 재기동 직후 <code>master-1</code> 시계 편차(3회차 <code>events.jsonl</code> 실측 <code>+53.7s FAIL</code>) 영향으로 사람 판정상 연관 항목으로 분류했다. (<code>E5-H</code> Hub 노드 정지: <strong>측정하지 않음</strong>.)</p>
 
   <div class="shot-pair">
     <figure>
@@ -1095,7 +1106,7 @@ $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev
     <tbody>
       <tr><td><strong>E0</strong></td><td>30분 기준선 (1)</td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td><strong>0.00건/h</strong> / -</td><td>정상 트래픽 중 오탐 0</td></tr>
       <tr><td><strong>E1</strong></td><td>CPU 포화 (3)</td><td class="num">55.5s</td><td class="num">58.0s</td><td class="num">61.5s</td><td class="num">35.6s</td><td>0 / 0</td><td>kubelet 갱신 × 3샘플 누적 지연</td></tr>
-      <tr><td><strong>E1-b</strong></td><td>요청 폭주 60×60s (1)</td><td class="num">-</td><td class="num">15s / 60s</td><td class="num">-</td><td class="num">-</td><td>0 / 0</td><td>지연(15s) + CPU 91.2%(60s) 동시 포착</td></tr>
+      <tr><td><strong>E1-b</strong></td><td>요청 폭주 60×60s (1)</td><td class="num">-</td><td class="num">15s / 60s</td><td class="num">-</td><td class="num">-</td><td>측정하지 않음 / 0</td><td>지연(15s) + CPU 91.2%(60s) 동시 포착</td></tr>
       <tr><td><strong>E2-a</strong></td><td><code>scale=0</code> (3)</td><td class="num">11.4s</td><td class="num">12.8s</td><td class="num">13.6s</td><td class="num">68.9s</td><td>0 / 0</td><td>확정 평균 14.4s, <code>연결 거부</code></td></tr>
       <tr><td><strong>E2-a</strong></td><td><code>delete pod</code> (3)</td><td class="num">7.9s</td><td class="num">8.1s</td><td class="num">8.2s</td><td class="num">36.7s</td><td>0 / 0</td><td>단기 재시작 규칙 결합</td></tr>
       <tr><td><strong>E2-b</strong></td><td><code>SIGSTOP</code> (3)</td><td class="num">8.8s</td><td class="num">9.6s</td><td class="num">10.3s</td><td class="num">(자동 55s)</td><td>0 / 0</td><td><code>시간 초과</code>, Kubelet보다 3.5배 선제</td></tr>
@@ -1110,16 +1121,17 @@ $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev
   <ul>
     <li><strong>Probe 계열(8.1~14.6s):</strong> 5초 고정 주기 + 2회 연속 실패 + 1초 평가 엔진 합산(이론 최악 13~14s)과 일치.</li>
     <li><strong>Heartbeat 계열(12.7~16.6s):</strong> 마지막 수신 최대 5초 + <code>Unreachable</code> 15s + 평가 1s 범위 내 일관 수렴.</li>
-    <li><strong>복구 확정 지연(E2/E5 약 45~69s):</strong> 첫 정상 시각(<code>recovered_at</code>)은 즉시 포착되나, 1분 오류율 창이 10% 미만으로 비워질 때까지 <code>WARN(오류율)</code>로 머물러 재발 진동을 막는다.</li>
+    <li><strong>E2 계열 복구 확정 지연(45~77s):</strong> 첫 정상 시각(<code>recovered_at</code>)은 즉시 포착되나, 1분 오류율 창이 10% 미만으로 비워질 때까지 <code>WARN(오류율)</code>로 머물러 재발 진동을 막는다.</li>
+    <li><strong>E5 노드 복구 지연(43.9~46.5s):</strong> OS 부팅 및 <code>observer-agent</code> 재기동 구간 후 10초 내 연속 2회 배치 수신까지 합산된 시간이며, K8s <code>Ready</code> 전이 대비 지연은 평균 <strong>16.6s</strong>다.</li>
   </ul>
 </section>
 
 <!-- ==================== 8. 한계와 개선 ==================== -->
 <section class="page-break">
   <h1 class="sec-title">8. 한계와 개선 <span class="sec-en">(Limitations &amp; Future Work)</span></h1>
-  <p>설계 문서(ADR Consequences)의 알려진 한계와 실클러스터 실험 과정에서 새롭게 확인한 한계 8건, 그리고 실험 중 즉시 수정 완료한 UI 결함 1건을 원인·개선 방향과 함께 정리했다.</p>
+  <p>설계 문서(ADR Consequences)의 알려진 한계와 실클러스터 실험 과정에서 새롭게 확인한 한계 9건, 그리고 실험 중 즉시 수정 완료한 UI 결함 1건을 원인·개선 방향과 함께 정리했다.</p>
 
-  <table class="data-tbl">
+  <table class="data-tbl dense">
     <thead>
       <tr>
         <th>구분</th>
@@ -1129,6 +1141,12 @@ $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev
       </tr>
     </thead>
     <tbody>
+      <tr>
+        <td><span class="badge b-mute">설계</span></td>
+        <td>메트릭·Probe DB 저장 및 동적 기준선 미구현</td>
+        <td>현재 PostgreSQL은 Incident·전이·이벤트(최근 1,000건)만 영속화, K1·K2 및 기준선 학습은 ADR-007 3단계 범위</td>
+        <td>ADR-007 3단계(시계열 적재) 및 정상 구간 p95 동적 기준선 학습 추가</td>
+      </tr>
       <tr>
         <td><span class="badge b-mute">설계</span></td>
         <td>단일 Hub SPOF (<code>E5-H</code> 미측정)</td>
@@ -1156,7 +1174,7 @@ $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev
       <tr>
         <td><span class="badge b-warn">실측</span></td>
         <td>E3 20ms 대조군 시 <code>frontend</code> 연쇄 지연</td>
-        <td>홈 요청 1건이 <code>currencyservice.Convert()</code>를 ~10회 순차 호출해 지연 증폭</td>
+        <td>홈 요청 1건이 <code>currencyservice.Convert()</code>를 다수 순차 호출(추정)해 지연 증폭</td>
         <td>초기값(25ms) 대신 정상 구간 p95 기반 동적 기준선 및 호출 깊이 반영</td>
       </tr>
       <tr>
@@ -1202,7 +1220,7 @@ $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev
       <ul>
         <li><strong>정적 경계 검사</strong>: 패키지 역방향 참조 금지(<code>archtest</code>), <code>app.js ≤ 96 KiB</code>, 외부 URL 금지</li>
         <li><strong>무결성 · 퍼징</strong>: <code>wire</code> 패키지 퍼징, <code>shellcheck</code>, <code>go vet</code>, GitHub Actions <code>CI/verify</code></li>
-        <li><strong>실증</strong>: <code>scripts/exp/*.sh</code>로 19회차 자동 스냅샷·타임라인·<code>summary.md</code> 생성</li>
+        <li><strong>실증</strong>: <code>scripts/exp/*.sh</code>로 총 25회 실측(장애 주입 21회 · 미탐 0) 스냅샷·타임라인·<code>summary.md</code> 생성</li>
       </ul>
     </div>
   </div>
