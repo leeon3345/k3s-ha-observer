@@ -1,0 +1,7 @@
+{"at": "2026-11-29T02:21:03.023Z", "experiment": "e0-baseline", "repeat": 3, "round": 0, "t": 1795918863023, "title": "E0 baseline: traffic only, no fault", "type": "run_start", "variant": ""}
+{"at": "2026-11-29T02:21:09.035Z", "ok": 1, "round": 0, "t": 1795918869035, "type": "preflight", "variant": ""}
+{"at": "2026-11-29T02:21:09.127Z", "expect": "none", "forbid": "", "hold_s": 1800, "hub_offset_ms": 9, "note": "no fault; every incident opened in the window is a false positive", "primary_kinds": "", "primary_targets": "", "related": "", "round": 1, "t": 1795918869127, "type": "round_start", "variant": "idle"}
+{"at": "2026-11-29T02:21:09.371Z", "label": "baseline", "round": 1, "t": 1795918869371, "type": "snapshot", "variant": "idle"}
+{"at": "2026-11-29T02:51:13.540Z", "label": "final", "round": 1, "t": 1795920673540, "type": "snapshot", "variant": "idle"}
+{"at": "2026-11-29T02:51:14.742Z", "round": 1, "t": 1795920674742, "transition_lines": 0, "type": "hub_log", "variant": "idle"}
+{"at": "2026-11-29T02:51:13.561Z", "round": 1, "t": 1795920673561, "type": "round_end", "variant": "idle"}

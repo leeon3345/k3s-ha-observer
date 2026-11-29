@@ -1,0 +1,2 @@
+{"at": "2026-11-28T05:18:20.880Z", "experiment": "e5-node", "repeat": 1, "round": 0, "t": 1795843100880, "title": "E5 node failure", "type": "run_start", "variant": ""}
+{"at": "2026-11-28T05:18:26.805Z", "fails": 1, "ok": 0, "round": 0, "t": 1795843106805, "type": "preflight", "variant": ""}

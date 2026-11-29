@@ -1,0 +1,42 @@
+{"at": "2026-11-28T03:41:24.933Z", "experiment": "e1-cpu", "repeat": 2, "round": 0, "t": 1795837284933, "title": "E1 CPU overload on recommendationservice", "type": "run_start", "variant": ""}
+{"at": "2026-11-28T03:41:29.427Z", "ok": 1, "round": 0, "t": 1795837289427, "type": "preflight", "variant": ""}
+{"at": "2026-11-28T03:41:29.525Z", "expect": "detect", "forbid": "", "hold_s": 180, "hub_offset_ms": -3, "note": "busy loops in the container of recommendationservice for 180s", "primary_kinds": "resource_cpu", "primary_targets": "recommendationservice", "related": "", "round": 1, "t": 1795837289525, "type": "round_start", "variant": "load"}
+{"at": "2026-11-28T03:41:29.788Z", "label": "baseline", "round": 1, "t": 1795837289788, "type": "snapshot", "variant": "load"}
+{"at": "2026-11-28T03:41:30.365Z", "msg": "target recommendationservice-59569bdbd5-wdw7w on master-1. CPU rule check ok: limit 200m, rule 80% = 160m, load = 3 loop(s) (up to 3000m, capped by the quota at the limit)", "round": 1, "t": 1795837290365, "type": "note", "variant": "load"}
+{"at": "2026-11-28T03:41:30.382Z", "round": 1, "t": 1795837290382, "type": "inject_before", "variant": "load"}
+{"at": "2026-11-28T03:41:30.694Z", "rc": 0, "round": 1, "t": 1795837290694, "type": "inject_after", "variant": "load"}
+{"at": "2026-11-28T03:42:32.712Z", "incident": "inc-d251222a-000003", "latency_ms": 62330, "round": 1, "severity": "warn", "t": 1795837352712, "type": "detect_found", "variant": "load"}
+{"at": "2026-11-28T03:42:33.071Z", "label": "detect", "round": 1, "t": 1795837353071, "type": "snapshot", "variant": "load"}
+{"at": "2026-11-28T03:42:33.189Z", "msg": "load processes started inside recommendationservice-59569bdbd5-wdw7w (PIDs in its namespace): 52 53 54", "round": 1, "t": 1795837353189, "type": "note", "variant": "load"}
+{"at": "2026-11-28T03:42:33.494Z", "msg": "kubectl top at 62s: recommendationservice-59569bdbd5-wdw7w   201m   40Mi   ", "round": 1, "t": 1795837353494, "type": "note", "variant": "load"}
+{"at": "2026-11-28T03:43:03.599Z", "msg": "kubectl top at 92s: recommendationservice-59569bdbd5-wdw7w   201m   40Mi   ", "round": 1, "t": 1795837383599, "type": "note", "variant": "load"}
+{"at": "2026-11-28T03:43:33.520Z", "msg": "kubectl top at 122s: recommendationservice-59569bdbd5-wdw7w   201m   41Mi   ", "round": 1, "t": 1795837413520, "type": "note", "variant": "load"}
+{"at": "2026-11-28T03:44:03.564Z", "msg": "kubectl top at 152s: recommendationservice-59569bdbd5-wdw7w   201m   40Mi   ", "round": 1, "t": 1795837443564, "type": "note", "variant": "load"}
+{"at": "2026-11-28T03:44:33.880Z", "msg": "load stopped: killed: 52 53 54", "round": 1, "t": 1795837473880, "type": "note", "variant": "load"}
+{"at": "2026-11-28T03:44:31.275Z", "round": 1, "t": 1795837471275, "type": "recover_before", "variant": "load"}
+{"at": "2026-11-28T03:44:33.901Z", "rc": 0, "round": 1, "t": 1795837473901, "type": "recover_after", "variant": "load"}
+{"at": "2026-11-28T03:45:13.287Z", "incident": "inc-d251222a-000003", "latency_ms": 42012, "round": 1, "t": 1795837513287, "type": "recover_found", "variant": "load"}
+{"at": "2026-11-28T03:45:13.617Z", "label": "recovered", "round": 1, "t": 1795837513617, "type": "snapshot", "variant": "load"}
+{"at": "2026-11-28T03:47:14.891Z", "round": 1, "t": 1795837634891, "transition_lines": 0, "type": "hub_log", "variant": "load"}
+{"at": "2026-11-28T03:47:13.843Z", "round": 1, "t": 1795837633843, "type": "round_end", "variant": "load"}
+{"at": "2026-11-28T03:47:19.212Z", "ok": 1, "round": 2, "t": 1795837639212, "type": "preflight", "variant": "load"}
+{"at": "2026-11-28T03:47:19.291Z", "expect": "detect", "forbid": "", "hold_s": 180, "hub_offset_ms": -6, "note": "busy loops in the container of recommendationservice for 180s", "primary_kinds": "resource_cpu", "primary_targets": "recommendationservice", "related": "", "round": 2, "t": 1795837639291, "type": "round_start", "variant": "load"}
+{"at": "2026-11-28T03:47:19.524Z", "label": "baseline", "round": 2, "t": 1795837639524, "type": "snapshot", "variant": "load"}
+{"at": "2026-11-28T03:47:20.060Z", "msg": "target recommendationservice-59569bdbd5-wdw7w on master-1. CPU rule check ok: limit 200m, rule 80% = 160m, load = 3 loop(s) (up to 3000m, capped by the quota at the limit)", "round": 2, "t": 1795837640060, "type": "note", "variant": "load"}
+{"at": "2026-11-28T03:47:20.078Z", "round": 2, "t": 1795837640078, "type": "inject_before", "variant": "load"}
+{"at": "2026-11-28T03:47:20.398Z", "rc": 0, "round": 2, "t": 1795837640398, "type": "inject_after", "variant": "load"}
+{"at": "2026-11-28T03:48:17.711Z", "incident": "inc-d251222a-000004", "latency_ms": 57633, "round": 2, "severity": "warn", "t": 1795837697711, "type": "detect_found", "variant": "load"}
+{"at": "2026-11-28T03:48:18.062Z", "label": "detect", "round": 2, "t": 1795837698062, "type": "snapshot", "variant": "load"}
+{"at": "2026-11-28T03:48:18.173Z", "msg": "load processes started inside recommendationservice-59569bdbd5-wdw7w (PIDs in its namespace): 73 74 75", "round": 2, "t": 1795837698173, "type": "note", "variant": "load"}
+{"at": "2026-11-28T03:48:18.438Z", "msg": "kubectl top at 58s: recommendationservice-59569bdbd5-wdw7w   201m   40Mi   ", "round": 2, "t": 1795837698438, "type": "note", "variant": "load"}
+{"at": "2026-11-28T03:48:48.465Z", "msg": "kubectl top at 88s: recommendationservice-59569bdbd5-wdw7w   201m   40Mi   ", "round": 2, "t": 1795837728465, "type": "note", "variant": "load"}
+{"at": "2026-11-28T03:49:18.526Z", "msg": "kubectl top at 118s: recommendationservice-59569bdbd5-wdw7w   200m   41Mi   ", "round": 2, "t": 1795837758526, "type": "note", "variant": "load"}
+{"at": "2026-11-28T03:49:48.541Z", "msg": "kubectl top at 148s: recommendationservice-59569bdbd5-wdw7w   201m   40Mi   ", "round": 2, "t": 1795837788541, "type": "note", "variant": "load"}
+{"at": "2026-11-28T03:50:18.532Z", "msg": "kubectl top at 178s: recommendationservice-59569bdbd5-wdw7w   201m   40Mi   ", "round": 2, "t": 1795837818532, "type": "note", "variant": "load"}
+{"at": "2026-11-28T03:50:23.071Z", "msg": "load stopped: killed: 73 74 75", "round": 2, "t": 1795837823071, "type": "note", "variant": "load"}
+{"at": "2026-11-28T03:50:20.611Z", "round": 2, "t": 1795837820611, "type": "recover_before", "variant": "load"}
+{"at": "2026-11-28T03:50:23.091Z", "rc": 0, "round": 2, "t": 1795837823091, "type": "recover_after", "variant": "load"}
+{"at": "2026-11-28T03:50:58.037Z", "incident": "inc-d251222a-000004", "latency_ms": 37426, "round": 2, "t": 1795837858037, "type": "recover_found", "variant": "load"}
+{"at": "2026-11-28T03:50:58.367Z", "label": "recovered", "round": 2, "t": 1795837858367, "type": "snapshot", "variant": "load"}
+{"at": "2026-11-28T03:52:59.738Z", "round": 2, "t": 1795837979738, "transition_lines": 0, "type": "hub_log", "variant": "load"}
+{"at": "2026-11-28T03:52:58.517Z", "round": 2, "t": 1795837978517, "type": "round_end", "variant": "load"}

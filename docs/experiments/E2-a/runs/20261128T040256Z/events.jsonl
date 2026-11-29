@@ -1,0 +1,30 @@
+{"at": "2026-11-28T04:02:56.847Z", "experiment": "e2-stop", "repeat": 1, "round": 0, "t": 1795838576847, "title": "E2-a service stop: currencyservice", "type": "run_start", "variant": ""}
+{"at": "2026-11-28T04:03:01.755Z", "ok": 1, "round": 0, "t": 1795838581755, "type": "preflight", "variant": ""}
+{"at": "2026-11-28T04:03:01.858Z", "expect": "detect", "forbid": "", "hold_s": 120, "hub_offset_ms": -7, "note": "replicas 1 -> 0 for 120s, then back", "primary_kinds": "availability", "primary_targets": "currencyservice", "related": "dependency@frontend,latency@frontend,availability@frontend", "round": 1, "t": 1795838581858, "type": "round_start", "variant": "scale"}
+{"at": "2026-11-28T04:03:02.137Z", "label": "baseline", "round": 1, "t": 1795838582137, "type": "snapshot", "variant": "scale"}
+{"at": "2026-11-28T04:03:02.555Z", "msg": "target currencyservice, pod currencyservice-8c86f946c-xhlb6 on master-3, original replicas 1", "round": 1, "t": 1795838582555, "type": "note", "variant": "scale"}
+{"at": "2026-11-28T04:03:02.576Z", "round": 1, "t": 1795838582576, "type": "inject_before", "variant": "scale"}
+{"at": "2026-11-28T04:03:02.748Z", "rc": 0, "round": 1, "t": 1795838582748, "type": "inject_after", "variant": "scale"}
+{"at": "2026-11-28T04:03:18.724Z", "incident": "inc-d251222a-000005", "latency_ms": 16148, "round": 1, "severity": "down", "t": 1795838598724, "type": "detect_found", "variant": "scale"}
+{"at": "2026-11-28T04:03:19.078Z", "label": "detect", "round": 1, "t": 1795838599078, "type": "snapshot", "variant": "scale"}
+{"at": "2026-11-28T04:05:03.258Z", "round": 1, "t": 1795838703258, "type": "recover_before", "variant": "scale"}
+{"at": "2026-11-28T04:05:03.490Z", "rc": 0, "round": 1, "t": 1795838703490, "type": "recover_after", "variant": "scale"}
+{"at": "2026-11-28T04:05:26.000Z", "round": 1, "t": 1795838726000, "type": "restored", "variant": "scale", "what": "new Pod Ready"}
+{"at": "2026-11-28T04:06:21.495Z", "incident": "inc-d251222a-000005", "latency_ms": 78237, "round": 1, "t": 1795838781495, "type": "recover_found", "variant": "scale"}
+{"at": "2026-11-28T04:06:21.802Z", "label": "recovered", "round": 1, "t": 1795838781802, "type": "snapshot", "variant": "scale"}
+{"at": "2026-11-28T04:08:23.188Z", "round": 1, "t": 1795838903188, "transition_lines": 4, "type": "hub_log", "variant": "scale"}
+{"at": "2026-11-28T04:08:22.049Z", "round": 1, "t": 1795838902049, "type": "round_end", "variant": "scale"}
+{"at": "2026-11-28T04:08:28.042Z", "ok": 1, "round": 2, "t": 1795838908042, "type": "preflight", "variant": "delete"}
+{"at": "2026-11-28T04:08:28.122Z", "expect": "detect", "forbid": "", "hold_s": 60, "hub_offset_ms": -8, "note": "kubectl delete pod; the Deployment recreates it (no recovery action)", "primary_kinds": "availability", "primary_targets": "currencyservice", "related": "dependency@frontend,latency@frontend,availability@frontend", "round": 2, "t": 1795838908122, "type": "round_start", "variant": "delete"}
+{"at": "2026-11-28T04:08:28.361Z", "label": "baseline", "round": 2, "t": 1795838908361, "type": "snapshot", "variant": "delete"}
+{"at": "2026-11-28T04:08:28.732Z", "msg": "target currencyservice, pod currencyservice-8c86f946c-qpzcv on master-2, original replicas 1", "round": 2, "t": 1795838908732, "type": "note", "variant": "delete"}
+{"at": "2026-11-28T04:08:28.751Z", "round": 2, "t": 1795838908751, "type": "inject_before", "variant": "delete"}
+{"at": "2026-11-28T04:08:28.889Z", "rc": 0, "round": 2, "t": 1795838908889, "type": "inject_after", "variant": "delete"}
+{"at": "2026-11-28T04:08:38.121Z", "incident": "inc-d251222a-000007", "latency_ms": 9370, "round": 2, "severity": "down", "t": 1795838918121, "type": "detect_found", "variant": "delete"}
+{"at": "2026-11-28T04:08:38.477Z", "label": "detect", "round": 2, "t": 1795838918477, "type": "snapshot", "variant": "delete"}
+{"at": "2026-11-28T04:09:29.791Z", "msg": "no recovery action; recovery time is counted from the injection", "round": 2, "t": 1795838969791, "type": "note", "variant": "delete"}
+{"at": "2026-11-28T04:08:40.000Z", "round": 2, "t": 1795838920000, "type": "restored", "variant": "delete", "what": "new Pod Ready"}
+{"at": "2026-11-28T04:09:30.580Z", "incident": "inc-d251222a-000007", "latency_ms": 61691, "round": 2, "t": 1795838970580, "type": "recover_found", "variant": "delete"}
+{"at": "2026-11-28T04:09:30.927Z", "label": "recovered", "round": 2, "t": 1795838970927, "type": "snapshot", "variant": "delete"}
+{"at": "2026-11-28T04:11:32.184Z", "round": 2, "t": 1795839092184, "transition_lines": 0, "type": "hub_log", "variant": "delete"}
+{"at": "2026-11-28T04:11:31.076Z", "round": 2, "t": 1795839091076, "type": "round_end", "variant": "delete"}

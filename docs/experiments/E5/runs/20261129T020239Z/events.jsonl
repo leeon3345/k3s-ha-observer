@@ -1,0 +1,21 @@
+{"at": "2026-11-29T02:02:39.333Z", "experiment": "e5-node", "repeat": 1, "round": 0, "t": 1795917759333, "title": "E5 node failure", "type": "run_start", "variant": ""}
+{"at": "2026-11-29T02:02:46.098Z", "msg": "etcd check preflight: nodes Ready=3/3, [+]etcd ok [+]etcd-readiness ok ", "round": 0, "t": 1795917766098, "type": "note", "variant": ""}
+{"at": "2026-11-29T02:02:46.204Z", "ok": 1, "round": 0, "t": 1795917766204, "type": "preflight", "variant": ""}
+{"at": "2026-11-29T02:02:46.313Z", "expect": "detect", "forbid": "", "hold_s": 180, "hub_offset_ms": 1, "note": "utmctl stop of the VM of master-1", "primary_kinds": "node", "primary_targets": "master-1", "related": "", "round": 1, "t": 1795917766313, "type": "round_start", "variant": "vmstop"}
+{"at": "2026-11-29T02:02:46.580Z", "label": "baseline", "round": 1, "t": 1795917766580, "type": "snapshot", "variant": "vmstop"}
+{"at": "2026-11-29T02:02:46.900Z", "msg": "Pods on master-1: kube-system/local-path-provisioner-77b9867795-2ld5b kube-system/svclb-traefik-2632f66f-n65qq observer-net/observer-collector-d57v8 observer-system/observer-agent-vdwxf online-boutique/checkoutservice-d5799b6c5-zkj2p online-boutique/currencyservice-8c86f946c-jx48v online-boutique/emailservice-55fffb58b5-5cd5h online-boutique/frontend-64779c878-6zgrw online-boutique/recommendationservice-59569bdbd5-wdw7w ", "round": 1, "t": 1795917766900, "type": "note", "variant": "vmstop"}
+{"at": "2026-11-29T02:02:46.921Z", "round": 1, "t": 1795917766921, "type": "inject_before", "variant": "vmstop"}
+{"at": "2026-11-29T02:02:47.335Z", "rc": 0, "round": 1, "t": 1795917767335, "type": "inject_after", "variant": "vmstop"}
+{"at": "2026-11-29T02:03:05.508Z", "incident": "inc-a78207df-000027", "latency_ms": 18587, "round": 1, "severity": "unreachable", "t": 1795917785508, "type": "detect_found", "variant": "vmstop"}
+{"at": "2026-11-29T02:03:05.865Z", "label": "detect", "round": 1, "t": 1795917785865, "type": "snapshot", "variant": "vmstop"}
+{"at": "2026-11-29T02:04:05.546Z", "msg": "etcd check during the fault (2 of 3 must stay): nodes Ready=2/3, [+]etcd ok [+]etcd-readiness ok ", "round": 1, "t": 1795917845546, "type": "note", "variant": "vmstop"}
+{"at": "2026-11-29T02:05:47.010Z", "round": 1, "t": 1795917947010, "type": "recover_before", "variant": "vmstop"}
+{"at": "2026-11-29T02:05:48.661Z", "rc": 0, "round": 1, "t": 1795917948661, "type": "recover_after", "variant": "vmstop"}
+{"at": "2026-11-29T02:06:10.000Z", "round": 1, "t": 1795917970000, "type": "restored", "variant": "vmstop", "what": "node Ready"}
+{"at": "2026-11-29T02:06:33.755Z", "detail": "healthy heartbeat=2026-11-29T02:06:33.503Z", "node": "master-1", "round": 1, "t": 1795917993755, "type": "agent_heartbeat_seen", "variant": "vmstop"}
+{"at": "2026-11-29T02:06:34.199Z", "msg": "etcd check after recovery: nodes Ready=3/3, [+]etcd ok [+]etcd-readiness ok ", "round": 1, "t": 1795917994199, "type": "note", "variant": "vmstop"}
+{"at": "2026-11-29T02:06:51.262Z", "msg": "clocks after recovery: FAIL spread 8.30s (limit 1s; offsets from the Mac: master-1 +8291ms, master-2 -8ms, master-3 +7ms)", "round": 1, "t": 1795918011262, "type": "note", "variant": "vmstop"}
+{"at": "2026-11-29T02:06:51.462Z", "incident": "inc-a78207df-000027", "latency_ms": 64452, "round": 1, "t": 1795918011462, "type": "recover_found", "variant": "vmstop"}
+{"at": "2026-11-29T02:06:51.801Z", "label": "recovered", "round": 1, "t": 1795918011801, "type": "snapshot", "variant": "vmstop"}
+{"at": "2026-11-29T02:08:53.161Z", "round": 1, "t": 1795918133161, "transition_lines": 18, "type": "hub_log", "variant": "vmstop"}
+{"at": "2026-11-29T02:08:52.068Z", "round": 1, "t": 1795918132068, "type": "round_end", "variant": "vmstop"}

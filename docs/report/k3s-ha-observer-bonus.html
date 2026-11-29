@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <title>k3s-ha-observer — 보너스 구현 증빙 (서비스 토폴로지 L1~L3)</title>
+  <link rel="stylesheet" href="report.css" />
+</head>
+<body>
+
+<!-- ==================== COVER ==================== -->
+<section class="cover">
+  <div class="cover-stripe"></div>
+  <div class="cover-stripe-thin"></div>
+
+  <div class="cover-top">
+    <span class="cover-logo-mark"></span>
+    <span class="cover-brand">K3S-HA-OBSERVER · BONUS</span>
+  </div>
+
+  <div class="cover-hero">
+    <div class="cover-eyebrow">상용 APM 스타일 서비스 토폴로지 · 정적 목록 없는 커널 기반 관측</div>
+    <h1 class="cover-title">보너스 구현 증빙<br/><span class="hi">Level 1 · 2 · 3</span><br/>전체 실측 보고</h1>
+    <p class="cover-sub">Netfilter conntrack 커널 연결 추적과 Agent 능동 Probe를 결합해 서비스 의존 그래프, Edge 품질·장애 분리, 10분 유휴 동적 전환까지 스크래치로 구현·검증했습니다.</p>
+    <div class="cover-badge-row">
+      <span class="cover-pill">보너스 증빙 (+75점)</span>
+      <span class="cover-pill-outline">L1 구현함 · L2 구현함 · L3 구현함 (AC10 AGREE)</span>
+    </div>
+  </div>
+
+  <div class="cover-mockups">
+    <div class="cover-shot cover-shot-back">
+      <img src="../experiments/AC10/screens/AC10-L2-rtt-all-on.png" alt="L2 RTT all on" />
+    </div>
+    <div class="cover-shot cover-shot-front">
+      <img src="../experiments/E4/screens/E4-bonus-l2-red-dashed.png" alt="L2 E4 red dashed" />
+    </div>
+  </div>
+
+  <div class="cover-meta-wrap">
+    <table class="cover-meta">
+      <tr><th>과목명</th><td>분산처리 (프로그래밍 과제 02 — 보너스)</td></tr>
+      <tr><th>소속 / 학번</th><td>컴퓨터공학과 · 32203345</td></tr>
+      <tr><th>작성자</th><td>이온</td></tr>
+      <tr><th>관련 설계</th><td>ADR-011 · ADR-009 D2/D6 · TASK-014</td></tr>
+      <tr><th>작성일</th><td>2026. 11. 29</td></tr>
+    </table>
+    <div class="cover-kpi-box">
+      <div class="k-label">보너스 판정 요약</div>
+      <div class="k-val">L1 · L2 · L3</div>
+      <div class="k-sub">전 단계 구현함 · AC10 AGREE</div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== SUMMARY & LEVEL 1 ==================== -->
+<section>
+  <div class="doc-title-meta" data-title="k3s-ha-observer | 보너스 구현 증빙 (L1~L3)"></div>
+  <h1 class="sec-title">보너스 구현 요약 <span class="sec-en">(Summary)</span></h1>
+  <table class="data-tbl">
+    <thead>
+      <tr>
+        <th>단계</th><th>보너스 요구사항 (배점)</th><th>구현 여부</th><th>검증 근거 및 실측 결과</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Level 1</strong></td>
+        <td>서비스 통신 토폴로지 그래프 (+20점)</td>
+        <td><span class="badge b-up">구현함</span></td>
+        <td>12개 노드(<code>external</code> + 11 서비스) · 16개 방향성 Edge 순수 SVG 배치 (겹침 0)</td>
+      </tr>
+      <tr>
+        <td><strong>Level 2</strong></td>
+        <td>RTT / Timeout / 장애 Edge 시각화 (+25점)</td>
+        <td><span class="badge b-up">구현함</span></td>
+        <td>연결 수 굵기, Probe RTT p95 라벨, E3 지연 경로, E4 빨간 점선(<code>failed_attempts_1m: 8</code>)</td>
+      </tr>
+      <tr>
+        <td><strong>Level 3</strong></td>
+        <td>실제 통신 기반 자동 발견 · 동적 갱신 (+30점)</td>
+        <td><span class="badge b-up">구현함</span></td>
+        <td>정적 목록 없이 conntrack 자동 발견 + <strong>AC10 <code>AGREE</code></strong>(예상 +10분 대비 <code>+23s</code> 전환)</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h1 class="sec-title" style="margin-top: 22px;">Level 1. 서비스 통신 토폴로지 그래프 <span class="sec-en">(+20점)</span></h1>
+  <div class="verdict-banner"><span class="dot">구현함</span> 서비스 노드와 방향성 Edge 순수 SVG 시각화</div>
+  <p><code>observer-collector</code>가 10초마다 덤프한 커널 연결로부터 호출 workload → 백엔드 workload Edge를 자동 생성하고, 대시보드 <code>토폴로지</code> 탭이 외부 라이브러리 없이 BFS 호출 깊이 기반 5열 계층 배치를 직접 SVG로 렌더링한다. 기본 뷰는 Online Boutique 12개 노드 · 16개 Edge만 표시하고 Observer(13개)·시스템(5개) Edge는 상단 체크박스로 분리해 혼잡을 막았다.</p>
+
+  <figure style="margin: 10px 0 12px 0;">
+    <div class="shot-frame" style="width: 78%; margin: 0 auto;"><img src="../experiments/AC10/screens/AC10-L1-active-topology.png" alt="Level 1 active topology" /></div>
+    <figcaption>[그림 1] Level 1 — 12개 서비스 노드와 16개 방향성 Edge (1440×900, 92% 전체 맞춤, 노드·라벨 겹침 0)</figcaption>
+  </figure>
+
+  <h3 style="margin: 8px 0 4px 0;"><code>/api/v1/topology</code> 응답 발췌 (IP 제거 · 실제 관측 스냅샷)</h3>
+  <pre class="cmd-block" style="font-size: 7.4pt; padding: 7px 10px; margin: 4px 0 8px 0;">{
+  "edges": [
+    { "from": "cartservice", "to": "redis-cart", "via_service": "redis-cart", "source": "observed", "state": "active",
+      "active_conns": 2, "new_conns_1m": 0, "failed_attempts_1m": 0, "rtt_ms": 3.786743, "last_activity_at": "2026-11-29T03:50:31.695536263Z" },
+    { "from": "checkoutservice", "to": "emailservice", "via_service": "emailservice", "source": "observed", "state": "active",
+      "active_conns": 1, "new_conns_1m": 1, "failed_attempts_1m": 0, "rtt_ms": 8.720148, "last_activity_at": "2026-11-29T03:50:30.54556143Z" }
+  ]
+}</pre>
+</section>
+
+<!-- ==================== LEVEL 2 ==================== -->
+<section class="page-break">
+  <h1 class="sec-title">Level 2. Edge 품질 · 장애 시각화 <span class="sec-en">(+25점)</span></h1>
+  <div class="verdict-banner"><span class="dot">구현함</span> conntrack 연결 실패 · 연결 수 굵기 · 대상 Probe RTT p95 구분</div>
+
+  <table class="data-tbl">
+    <thead>
+      <tr><th>시각 인코딩</th><th>실제 데이터 기준 (ADR-009 D6 · ADR-011 D3)</th><th>화면 표현</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Edge 색 · 점선</strong></td>
+        <td>커널 conntrack 무응답 시도(<code>failed_attempts_1m &gt; 0</code>) 및 대상 상태</td>
+        <td><span class="badge b-down">빨간 점선 · 실패</span> (SYN 무응답) / <span class="badge b-warn">노란 실선</span> (WARN·지연) / <span class="badge b-down">빨간 실선</span> (DOWN) / <span class="badge b-mute">회색 실선·점선</span> (정상·유휴)</td>
+      </tr>
+      <tr>
+        <td><strong>Edge 굵기</strong></td>
+        <td>conntrack 연결 수(<code>active_conns</code> · <code>new_conns_1m</code>)</td>
+        <td>얇음(유휴) · 보통(연결 1~2) · 굵음(연결 3+ 또는 새 연결 다수)</td>
+      </tr>
+      <tr>
+        <td><strong>Edge 라벨</strong></td>
+        <td><strong>대상 Service로의 Agent Probe TCP 연결 RTT p95</strong></td>
+        <td><code>p95 …ms·probe</code> 또는 <code>시간 초과</code>. <strong>같은 대상 Service를 향한 Edge들은 호출자 노드 Agent의 Probe 값을 공유</strong>한다(앱 실제 요청 1건 RTT와 구분)</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <figure>
+    <div class="shot-frame"><img src="../experiments/AC10/screens/AC10-L2-rtt-all-on.png" alt="Level 2 RTT all on" /></div>
+    <figcaption>[그림 2] <code>RTT 모두 표시</code> ON — 16개 활성 Edge의 연결 수 굵기와 14개 <code>p95 …ms·probe</code> 라벨이 겹침 없이 표시됨</figcaption>
+  </figure>
+
+  <div class="shot-pair">
+    <figure>
+      <div class="shot-frame"><img src="../experiments/E3/screens/E3-r1-topology.png" alt="Level 2 E3 latency edge" /></div>
+      <figcaption>[그림 3a] E3(<code>180ms</code> 지연) — <code>currencyservice</code> 경로 노란 실선 + <code>WARN / p95 191ms·probe</code></figcaption>
+    </figure>
+    <figure>
+      <div class="shot-frame"><img src="../experiments/E4/screens/E4-bonus-l2-red-dashed.png" alt="Level 2 E4 red dashed edge" /></div>
+      <figcaption>[그림 3b] E4(Ingress 차단) — <code>frontend → productcatalogservice</code>만 빨간 점선 <code>실패 / p95 5.7ms·probe</code></figcaption>
+    </figure>
+  </div>
+
+  <div class="callout-tint">
+    <strong>E4 Edge별 장애 구분 실측 증빙 ([그림 3b]):</strong> <code>deploy/experiments/e4-deny-productcatalog.yaml</code> 적용 시 <code>frontend → productcatalogservice</code>만 <code>failed_attempts_1m: 8</code>로 <strong>빨간 점선(<code>실패</code>)</strong>이 되며, 같은 대상을 호출하는 <code>checkoutservice → productcatalogservice</code>·<code>recommendationservice → productcatalogservice</code>는 정상 회색 실선(<code>failed_attempts_1m: 0</code>), 대상 서비스는 <code>✓ UP</code>을 유지했다. <em>(본 실험의 호출자 <code>OUTPUT DROP</code>은 호스트 netns 도달 전 차단이라 <code>gone</code> 점선으로 표시되며, 대상 Ingress 차단 시 커널 <code>SYN_SENT</code>가 기록된다.)</em>
+  </div>
+</section>
+
+<!-- ==================== LEVEL 3 ==================== -->
+<section class="page-break">
+  <h1 class="sec-title">Level 3. 자동 서비스 발견 및 동적 갱신 <span class="sec-en">(+30점)</span></h1>
+  <div class="verdict-banner"><span class="dot">구현함</span> 정적 호출 목록 없음 · AC10 <code>active → idle</code> 10분 전환 실측 <code>AGREE</code></div>
+
+  <h2>3.1 커널 conntrack 기반 자동 발견 &amp; 유휴 판정 원리</h2>
+  <ul>
+    <li><strong>정적 목록 배제:</strong> 서비스 간 호출 목록을 설정 파일이나 코드에 두지 않고, <code>observer-collector</code>의 10초 주기 <code>nf_conntrack_netlink</code> 덤프(orig <code>client→ServiceIP</code> + reply <code>backend→client</code>)로부터 Edge를 자동 생성·갱신한다.</li>
+    <li><strong>Keep-Alive 연결 하 유휴 감지:</strong> gRPC/HTTP2 연결(<code>active_conns=1</code>)은 트래픽이 끊겨도 <code>ESTABLISHED</code>로 남는다. 클러스터의 <code>nf_conntrack_tcp_timeout_established</code> 실측값(<code>86,400초</code>) 대비 잔여 timeout이 감소하기 시작한 시점을 <code>last_activity_at</code>으로 추적해, 무활동 10분이 지나면 자동으로 <code>active → idle</code> 상태로 전환한다(ADR-011 D2).</li>
+  </ul>
+
+  <h2>3.2 AC10 검증 명령 및 실측 결과 (<code>AGREE</code>)</h2>
+  <pre class="cmd-block">$ TOKEN="$HUB_TOKEN" HUB_QUERY_URL=http://&lt;ip&gt;:30080 scripts/task-014-check.sh v6 watch checkoutservice emailservice 30 12
+last_activity_at      2026-11-29T03:00:50.561805684Z   (open = 1, new1m = 0)
+expected idle at      2026-11-29T03:10:50Z             (last_activity_at + 10 min)
+idle first seen at    2026-11-29T03:11:14Z             (+23 s from expected; looks are 30 s apart)
+AGREE  idle appeared at last_activity_at + 10 min (within one look)</pre>
+
+  <table class="data-tbl">
+    <thead>
+      <tr><th>관측 시점</th><th><code>checkoutservice → emailservice</code> API 실측</th><th>전체 16개 서비스 Edge 상태 분포</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>트래픽 ON (활성)</strong></td><td><code>state: "active"</code>, <code>open: 1</code>, <code>last_activity: 02:57:50Z</code></td><td><span class="badge b-up">active 16</span> · idle 0 · gone 0</td></tr>
+      <tr><td><strong>트래픽 OFF +10분 (유휴)</strong></td><td><code>state: "idle"</code>, <code>open: 1</code>, <code>last_activity: 03:00:50Z</code>, <code>last_seen: 03:15:20Z</code></td><td>active 10 · <span class="badge b-warn">idle 4</span> · <span class="badge b-mute">gone 2</span></td></tr>
+    </tbody>
+  </table>
+
+  <div class="shot-pair">
+    <figure>
+      <div class="shot-frame"><img src="../experiments/AC10/screens/AC10-L1-active-topology.png" alt="AC10 active" /></div>
+      <figcaption>[그림 4a] 트래픽 ON — 16/16 Edge <code>active</code> 실선</figcaption>
+    </figure>
+    <figure>
+      <div class="shot-frame"><img src="../experiments/AC10/screens/AC10-L3-idle-topology.png" alt="AC10 idle" /></div>
+      <figcaption>[그림 4b] 트래픽 OFF 10분+ 경과 — 무활동 Edge 6개(<code>idle 4 · gone 2</code>) 점선 전환</figcaption>
+    </figure>
+  </div>
+</section>
+
+</body>
+</html>

@@ -1,0 +1,50 @@
+{"at": "2026-11-29T01:27:29.620Z", "experiment": "e3-delay", "repeat": 2, "round": 0, "t": 1795915649620, "title": "E3 network delay: currencyservice", "type": "run_start", "variant": ""}
+{"at": "2026-11-29T01:27:35.228Z", "ok": 1, "round": 0, "t": 1795915655228, "type": "preflight", "variant": ""}
+{"at": "2026-11-29T01:27:35.315Z", "expect": "detect", "forbid": "", "hold_s": 180, "hub_offset_ms": 31, "note": "netem delay = 3 x WARN line, must be detected", "primary_kinds": "latency", "primary_targets": "currencyservice", "related": "dependency@frontend,latency@frontend", "round": 1, "t": 1795915655315, "type": "round_start", "variant": "high"}
+{"at": "2026-11-29T01:27:35.556Z", "label": "baseline", "round": 1, "t": 1795915655556, "type": "snapshot", "variant": "high"}
+{"at": "2026-11-29T01:27:36.826Z", "msg": "WARN line 60 ms: high delay 180 ms (>= 3x), control delay 20 ms (~1/3)", "round": 1, "t": 1795915656826, "type": "note", "variant": "high"}
+{"at": "2026-11-29T01:27:36.910Z", "msg": "target currencyservice-8c86f946c-jx48v on master-1, container main PID 10225", "round": 1, "t": 1795915656910, "type": "note", "variant": "high"}
+{"at": "2026-11-29T01:27:36.928Z", "round": 1, "t": 1795915656928, "type": "inject_before", "variant": "high"}
+{"at": "2026-11-29T01:27:37.139Z", "rc": 0, "round": 1, "t": 1795915657139, "type": "inject_after", "variant": "high"}
+{"at": "2026-11-29T01:27:48.598Z", "incident": "inc-a78207df-000015", "latency_ms": 11670, "round": 1, "severity": "warn", "t": 1795915668598, "type": "detect_found", "variant": "high"}
+{"at": "2026-11-29T01:27:48.923Z", "label": "detect", "round": 1, "t": 1795915668923, "type": "snapshot", "variant": "high"}
+{"at": "2026-11-29T01:27:49.198Z", "msg": "qdisc during the fault: qdisc netem 8001: root refcnt 4 limit 1000 delay 180ms", "round": 1, "t": 1795915669198, "type": "note", "variant": "high"}
+{"at": "2026-11-29T01:30:37.449Z", "round": 1, "t": 1795915837449, "type": "recover_before", "variant": "high"}
+{"at": "2026-11-29T01:30:38.265Z", "rc": 0, "round": 1, "t": 1795915838265, "type": "recover_after", "variant": "high"}
+{"at": "2026-11-29T01:30:38.611Z", "msg": "qdisc after recovery: qdisc noqueue 0: root refcnt 2 ", "round": 1, "t": 1795915838611, "type": "note", "variant": "high"}
+{"at": "2026-11-29T01:30:44.399Z", "incident": "inc-a78207df-000015", "latency_ms": 6950, "round": 1, "t": 1795915844399, "type": "recover_found", "variant": "high"}
+{"at": "2026-11-29T01:30:44.723Z", "label": "recovered", "round": 1, "t": 1795915844723, "type": "snapshot", "variant": "high"}
+{"at": "2026-11-29T01:32:46.076Z", "round": 1, "t": 1795915966076, "transition_lines": 0, "type": "hub_log", "variant": "high"}
+{"at": "2026-11-29T01:32:44.996Z", "round": 1, "t": 1795915964996, "type": "round_end", "variant": "high"}
+{"at": "2026-11-29T01:32:52.066Z", "ok": 1, "round": 2, "t": 1795915972066, "type": "preflight", "variant": "control"}
+{"at": "2026-11-29T01:32:52.144Z", "expect": "none", "forbid": "", "hold_s": 180, "hub_offset_ms": 37, "note": "netem delay = WARN line / 3, must NOT be detected (a latency incident is a false positive)", "primary_kinds": "latency", "primary_targets": "currencyservice", "related": "dependency@frontend,latency@frontend", "round": 2, "t": 1795915972144, "type": "round_start", "variant": "control"}
+{"at": "2026-11-29T01:32:52.394Z", "label": "baseline", "round": 2, "t": 1795915972394, "type": "snapshot", "variant": "control"}
+{"at": "2026-11-29T01:32:53.344Z", "msg": "target currencyservice-8c86f946c-jx48v on master-1, container main PID 10225", "round": 2, "t": 1795915973344, "type": "note", "variant": "control"}
+{"at": "2026-11-29T01:32:53.362Z", "round": 2, "t": 1795915973362, "type": "inject_before", "variant": "control"}
+{"at": "2026-11-29T01:32:53.527Z", "rc": 0, "round": 2, "t": 1795915973527, "type": "inject_after", "variant": "control"}
+{"at": "2026-11-29T01:34:23.843Z", "round": 2, "status": "none", "t": 1795916063843, "type": "detect_timeout", "variant": "control"}
+{"at": "2026-11-29T01:34:24.164Z", "label": "detect", "round": 2, "t": 1795916064164, "type": "snapshot", "variant": "control"}
+{"at": "2026-11-29T01:34:24.353Z", "msg": "qdisc during the fault: qdisc netem 8002: root refcnt 4 limit 1000 delay 20ms", "round": 2, "t": 1795916064353, "type": "note", "variant": "control"}
+{"at": "2026-11-29T01:35:53.515Z", "round": 2, "t": 1795916153515, "type": "recover_before", "variant": "control"}
+{"at": "2026-11-29T01:35:54.228Z", "rc": 0, "round": 2, "t": 1795916154228, "type": "recover_after", "variant": "control"}
+{"at": "2026-11-29T01:35:54.562Z", "msg": "qdisc after recovery: qdisc noqueue 0: root refcnt 2 ", "round": 2, "t": 1795916154562, "type": "note", "variant": "control"}
+{"at": "2026-11-29T01:35:54.722Z", "reason": "no-incident", "round": 2, "t": 1795916154722, "type": "recover_skipped", "variant": "control"}
+{"at": "2026-11-29T01:35:54.960Z", "label": "recovered", "round": 2, "t": 1795916154960, "type": "snapshot", "variant": "control"}
+{"at": "2026-11-29T01:37:56.310Z", "round": 2, "t": 1795916276310, "transition_lines": 0, "type": "hub_log", "variant": "control"}
+{"at": "2026-11-29T01:37:55.223Z", "round": 2, "t": 1795916275223, "type": "round_end", "variant": "control"}
+{"at": "2026-11-29T01:38:02.132Z", "ok": 1, "round": 3, "t": 1795916282132, "type": "preflight", "variant": "high"}
+{"at": "2026-11-29T01:38:02.209Z", "expect": "detect", "forbid": "", "hold_s": 180, "hub_offset_ms": 45, "note": "netem delay = 3 x WARN line, must be detected", "primary_kinds": "latency", "primary_targets": "currencyservice", "related": "dependency@frontend,latency@frontend", "round": 3, "t": 1795916282209, "type": "round_start", "variant": "high"}
+{"at": "2026-11-29T01:38:02.446Z", "label": "baseline", "round": 3, "t": 1795916282446, "type": "snapshot", "variant": "high"}
+{"at": "2026-11-29T01:38:03.267Z", "msg": "target currencyservice-8c86f946c-jx48v on master-1, container main PID 10225", "round": 3, "t": 1795916283267, "type": "note", "variant": "high"}
+{"at": "2026-11-29T01:38:03.284Z", "round": 3, "t": 1795916283284, "type": "inject_before", "variant": "high"}
+{"at": "2026-11-29T01:38:03.403Z", "rc": 0, "round": 3, "t": 1795916283403, "type": "inject_after", "variant": "high"}
+{"at": "2026-11-29T01:38:13.708Z", "incident": "inc-a78207df-000018", "latency_ms": 10424, "round": 3, "severity": "warn", "t": 1795916293708, "type": "detect_found", "variant": "high"}
+{"at": "2026-11-29T01:38:14.048Z", "label": "detect", "round": 3, "t": 1795916294048, "type": "snapshot", "variant": "high"}
+{"at": "2026-11-29T01:38:14.299Z", "msg": "qdisc during the fault: qdisc netem 8003: root refcnt 4 limit 1000 delay 180ms", "round": 3, "t": 1795916294299, "type": "note", "variant": "high"}
+{"at": "2026-11-29T01:41:03.714Z", "round": 3, "t": 1795916463714, "type": "recover_before", "variant": "high"}
+{"at": "2026-11-29T01:41:04.343Z", "rc": 0, "round": 3, "t": 1795916464343, "type": "recover_after", "variant": "high"}
+{"at": "2026-11-29T01:41:04.740Z", "msg": "qdisc after recovery: qdisc noqueue 0: root refcnt 2 ", "round": 3, "t": 1795916464740, "type": "note", "variant": "high"}
+{"at": "2026-11-29T01:41:10.575Z", "incident": "inc-a78207df-000018", "latency_ms": 6861, "round": 3, "t": 1795916470575, "type": "recover_found", "variant": "high"}
+{"at": "2026-11-29T01:41:10.900Z", "label": "recovered", "round": 3, "t": 1795916470900, "type": "snapshot", "variant": "high"}
+{"at": "2026-11-29T01:43:12.265Z", "round": 3, "t": 1795916592265, "transition_lines": 0, "type": "hub_log", "variant": "high"}
+{"at": "2026-11-29T01:43:11.176Z", "round": 3, "t": 1795916591176, "type": "round_end", "variant": "high"}

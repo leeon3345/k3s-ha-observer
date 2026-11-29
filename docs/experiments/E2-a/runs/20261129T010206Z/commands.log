@@ -1,0 +1,112 @@
+2026-11-29T01:02:07.012Z $ kubectl --request-timeout=30s get ns online-boutique -o name
+2026-11-29T01:02:07.253Z $ GET /api/v1/summary and /api/v1/incidents on the Hub (python3 exp_tool.py hub-check)
+2026-11-29T01:02:07.428Z $ ssh master-1 -- 'date -u +%s.%N'
+2026-11-29T01:02:07.530Z $ ssh master-2 -- 'date -u +%s.%N'
+2026-11-29T01:02:07.619Z $ ssh master-3 -- 'date -u +%s.%N'
+2026-11-29T01:02:07.906Z $ curl -s -o /dev/null -m 6 -w '%{http_code}' http://<ip>:30349/
+2026-11-29T01:02:08.028Z $ ssh master-1 -- 'sudo -n true 2>/dev/null || { echo NO_SUDO; exit 0; }
+ps -eo stat=,pid=,comm= | awk '\''$1 ~ /^T/ { print "STOPPED:" $3 "[" $2 "]" }'\''
+for cid in $(sudo -n k3s crictl ps -q --label io.kubernetes.pod.namespace=online-boutique 2>/dev/null); do
+  pid=$(sudo -n k3s crictl inspect --output go-template --template '\''{{.info.pid}}'\'' "$cid" 2>/dev/null)
+  [ -n "$pid" ] || continue
+  name=$(sudo -n k3s crictl inspect --output go-template --template '\''{{index .status.labels "io.kubernetes.pod.name"}}'\'' "$cid" 2>/dev/null)
+  sudo -n nsenter -t "$pid" -n tc qdisc show dev eth0 2>/dev/null | grep -q netem && echo "NETEM:${name:-$cid}"
+  sudo -n nsenter -t "$pid" -n iptables-save 2>/dev/null | grep -q k3s-exp && echo "IPTABLES:${name:-$cid}"
+done
+sudo -n iptables-save 2>/dev/null | grep -q k3s-exp && echo "IPTABLES:node"
+echo DONE'
+2026-11-29T01:02:10.136Z $ ssh master-2 -- <the same residue check script as above>
+2026-11-29T01:02:10.973Z $ ssh master-3 -- <the same residue check script as above>
+2026-11-29T01:02:12.311Z $ kubectl --request-timeout=30s -n online-boutique get deploy -o 'jsonpath={range .items[*]}{.metadata.name}={.spec.replicas}{"\n"}{end}'
+2026-11-29T01:02:12.417Z $ kubectl --request-timeout=30s -n online-boutique get networkpolicy -o name
+2026-11-29T01:02:12.678Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r1-scale-baseline-*.json
+2026-11-29T01:02:12.921Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r1-scale-baseline-pods.txt
+2026-11-29T01:02:13.035Z $ kubectl --request-timeout=30s -n online-boutique get deploy currencyservice -o 'jsonpath={.spec.replicas}'
+2026-11-29T01:02:13.118Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice --field-selector=status.phase=Running -o 'jsonpath={.items[0].metadata.name} {.items[0].spec.nodeName}'
+2026-11-29T01:02:13.330Z $ kubectl --request-timeout=30s -n online-boutique scale deploy/currencyservice --replicas=0
+2026-11-29T01:02:29.422Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r1-scale-detect-*.json
+2026-11-29T01:04:13.363Z $ kubectl --request-timeout=30s -n online-boutique scale deploy/currencyservice --replicas=1
+2026-11-29T01:04:13.896Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice -o 'jsonpath={range .items[*]}{.metadata.name} {.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}'
+2026-11-29T01:04:16.026Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice -o 'jsonpath={range .items[*]}{.metadata.name} {.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}'
+2026-11-29T01:04:18.146Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice -o 'jsonpath={range .items[*]}{.metadata.name} {.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}'
+2026-11-29T01:04:20.265Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice -o 'jsonpath={range .items[*]}{.metadata.name} {.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}'
+2026-11-29T01:04:22.383Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice -o 'jsonpath={range .items[*]}{.metadata.name} {.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}'
+2026-11-29T01:04:24.504Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice -o 'jsonpath={range .items[*]}{.metadata.name} {.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}'
+2026-11-29T01:04:26.622Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice -o 'jsonpath={range .items[*]}{.metadata.name} {.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}'
+2026-11-29T01:04:26.720Z $ kubectl --request-timeout=30s -n online-boutique get pod currencyservice-8c86f946c-8xjv5 -o 'jsonpath={.status.conditions[?(@.type=="Ready")].lastTransitionTime}'
+2026-11-29T01:05:20.009Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r1-scale-recovered-*.json
+2026-11-29T01:05:20.262Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r1-scale-recovered-pods.txt
+2026-11-29T01:07:21.344Z $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub --since-time=2026-11-29T01:01:13.282Z | python3 exp_tool.py transitions --out snapshots/r1-scale-hub-transitions.jsonl
+2026-11-29T01:07:22.014Z $ kubectl --request-timeout=30s get ns online-boutique -o name
+2026-11-29T01:07:22.117Z $ GET /api/v1/summary and /api/v1/incidents on the Hub (python3 exp_tool.py hub-check)
+2026-11-29T01:07:22.307Z $ ssh master-1 -- 'date -u +%s.%N'
+2026-11-29T01:07:22.425Z $ ssh master-2 -- 'date -u +%s.%N'
+2026-11-29T01:07:22.548Z $ ssh master-3 -- 'date -u +%s.%N'
+2026-11-29T01:07:22.892Z $ curl -s -o /dev/null -m 6 -w '%{http_code}' http://<ip>:30349/
+2026-11-29T01:07:23.146Z $ ssh master-1 -- <the same residue check script as above>
+2026-11-29T01:07:25.259Z $ ssh master-2 -- <the same residue check script as above>
+2026-11-29T01:07:26.217Z $ ssh master-3 -- <the same residue check script as above>
+2026-11-29T01:07:27.541Z $ kubectl --request-timeout=30s -n online-boutique get deploy -o 'jsonpath={range .items[*]}{.metadata.name}={.spec.replicas}{"\n"}{end}'
+2026-11-29T01:07:27.696Z $ kubectl --request-timeout=30s -n online-boutique get networkpolicy -o name
+2026-11-29T01:07:27.981Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r2-delete-baseline-*.json
+2026-11-29T01:07:28.219Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r2-delete-baseline-pods.txt
+2026-11-29T01:07:28.324Z $ kubectl --request-timeout=30s -n online-boutique get deploy currencyservice -o 'jsonpath={.spec.replicas}'
+2026-11-29T01:07:28.413Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice --field-selector=status.phase=Running -o 'jsonpath={.items[0].metadata.name} {.items[0].spec.nodeName}'
+2026-11-29T01:07:28.647Z $ kubectl --request-timeout=30s -n online-boutique delete pod currencyservice-8c86f946c-8xjv5 --wait=false
+2026-11-29T01:07:38.089Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r2-delete-detect-*.json
+2026-11-29T01:08:28.798Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice -o 'jsonpath={range .items[*]}{.metadata.name} {.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}'
+2026-11-29T01:08:29.017Z $ kubectl --request-timeout=30s -n online-boutique get pod currencyservice-8c86f946c-dsvdf -o 'jsonpath={.status.conditions[?(@.type=="Ready")].lastTransitionTime}'
+2026-11-29T01:08:39.662Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r2-delete-recovered-*.json
+2026-11-29T01:08:39.941Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r2-delete-recovered-pods.txt
+2026-11-29T01:10:40.922Z $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub --since-time=2026-11-29T01:06:28.597Z | python3 exp_tool.py transitions --out snapshots/r2-delete-hub-transitions.jsonl
+2026-11-29T01:10:41.466Z $ kubectl --request-timeout=30s get ns online-boutique -o name
+2026-11-29T01:10:41.565Z $ GET /api/v1/summary and /api/v1/incidents on the Hub (python3 exp_tool.py hub-check)
+2026-11-29T01:10:41.730Z $ ssh master-1 -- 'date -u +%s.%N'
+2026-11-29T01:10:41.837Z $ ssh master-2 -- 'date -u +%s.%N'
+2026-11-29T01:10:41.929Z $ ssh master-3 -- 'date -u +%s.%N'
+2026-11-29T01:10:42.215Z $ curl -s -o /dev/null -m 6 -w '%{http_code}' http://<ip>:30349/
+2026-11-29T01:10:42.338Z $ ssh master-1 -- <the same residue check script as above>
+2026-11-29T01:10:44.991Z $ ssh master-2 -- <the same residue check script as above>
+2026-11-29T01:10:45.769Z $ ssh master-3 -- <the same residue check script as above>
+2026-11-29T01:10:46.957Z $ kubectl --request-timeout=30s -n online-boutique get deploy -o 'jsonpath={range .items[*]}{.metadata.name}={.spec.replicas}{"\n"}{end}'
+2026-11-29T01:10:47.068Z $ kubectl --request-timeout=30s -n online-boutique get networkpolicy -o name
+2026-11-29T01:10:47.318Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r3-scale-baseline-*.json
+2026-11-29T01:10:47.553Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r3-scale-baseline-pods.txt
+2026-11-29T01:10:47.657Z $ kubectl --request-timeout=30s -n online-boutique get deploy currencyservice -o 'jsonpath={.spec.replicas}'
+2026-11-29T01:10:47.741Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice --field-selector=status.phase=Running -o 'jsonpath={.items[0].metadata.name} {.items[0].spec.nodeName}'
+2026-11-29T01:10:47.953Z $ kubectl --request-timeout=30s -n online-boutique scale deploy/currencyservice --replicas=0
+2026-11-29T01:11:04.007Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r3-scale-detect-*.json
+2026-11-29T01:12:48.915Z $ kubectl --request-timeout=30s -n online-boutique scale deploy/currencyservice --replicas=1
+2026-11-29T01:12:49.406Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice -o 'jsonpath={range .items[*]}{.metadata.name} {.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}'
+2026-11-29T01:12:51.526Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice -o 'jsonpath={range .items[*]}{.metadata.name} {.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}'
+2026-11-29T01:12:53.649Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice -o 'jsonpath={range .items[*]}{.metadata.name} {.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}'
+2026-11-29T01:12:55.772Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice -o 'jsonpath={range .items[*]}{.metadata.name} {.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}'
+2026-11-29T01:12:57.883Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice -o 'jsonpath={range .items[*]}{.metadata.name} {.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}'
+2026-11-29T01:12:59.999Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice -o 'jsonpath={range .items[*]}{.metadata.name} {.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}'
+2026-11-29T01:13:02.113Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice -o 'jsonpath={range .items[*]}{.metadata.name} {.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}'
+2026-11-29T01:13:02.207Z $ kubectl --request-timeout=30s -n online-boutique get pod currencyservice-8c86f946c-f8gt7 -o 'jsonpath={.status.conditions[?(@.type=="Ready")].lastTransitionTime}'
+2026-11-29T01:13:55.081Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r3-scale-recovered-*.json
+2026-11-29T01:13:55.378Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r3-scale-recovered-pods.txt
+2026-11-29T01:15:56.466Z $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub --since-time=2026-11-29T01:09:47.904Z | python3 exp_tool.py transitions --out snapshots/r3-scale-hub-transitions.jsonl
+2026-11-29T01:15:57.116Z $ kubectl --request-timeout=30s get ns online-boutique -o name
+2026-11-29T01:15:57.204Z $ GET /api/v1/summary and /api/v1/incidents on the Hub (python3 exp_tool.py hub-check)
+2026-11-29T01:15:57.368Z $ ssh master-1 -- 'date -u +%s.%N'
+2026-11-29T01:15:57.465Z $ ssh master-2 -- 'date -u +%s.%N'
+2026-11-29T01:15:57.555Z $ ssh master-3 -- 'date -u +%s.%N'
+2026-11-29T01:15:57.823Z $ curl -s -o /dev/null -m 6 -w '%{http_code}' http://<ip>:30349/
+2026-11-29T01:15:57.946Z $ ssh master-1 -- <the same residue check script as above>
+2026-11-29T01:16:00.103Z $ ssh master-2 -- <the same residue check script as above>
+2026-11-29T01:16:01.205Z $ ssh master-3 -- <the same residue check script as above>
+2026-11-29T01:16:02.397Z $ kubectl --request-timeout=30s -n online-boutique get deploy -o 'jsonpath={range .items[*]}{.metadata.name}={.spec.replicas}{"\n"}{end}'
+2026-11-29T01:16:02.503Z $ kubectl --request-timeout=30s -n online-boutique get networkpolicy -o name
+2026-11-29T01:16:02.750Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r4-delete-baseline-*.json
+2026-11-29T01:16:02.988Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r4-delete-baseline-pods.txt
+2026-11-29T01:16:03.097Z $ kubectl --request-timeout=30s -n online-boutique get deploy currencyservice -o 'jsonpath={.spec.replicas}'
+2026-11-29T01:16:03.230Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice --field-selector=status.phase=Running -o 'jsonpath={.items[0].metadata.name} {.items[0].spec.nodeName}'
+2026-11-29T01:16:03.448Z $ kubectl --request-timeout=30s -n online-boutique delete pod currencyservice-8c86f946c-f8gt7 --wait=false
+2026-11-29T01:16:12.890Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r4-delete-detect-*.json
+2026-11-29T01:17:03.565Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice -o 'jsonpath={range .items[*]}{.metadata.name} {.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}'
+2026-11-29T01:17:03.826Z $ kubectl --request-timeout=30s -n online-boutique get pod currencyservice-8c86f946c-jx48v -o 'jsonpath={.status.conditions[?(@.type=="Ready")].lastTransitionTime}'
+2026-11-29T01:17:04.396Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r4-delete-recovered-*.json
+2026-11-29T01:17:04.633Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r4-delete-recovered-pods.txt
+2026-11-29T01:19:05.505Z $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub --since-time=2026-11-29T01:15:03.399Z | python3 exp_tool.py transitions --out snapshots/r4-delete-hub-transitions.jsonl
