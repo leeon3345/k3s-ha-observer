@@ -109,7 +109,7 @@
   <h1 class="sec-title">Level 2. Edge 품질 · 장애 시각화 <span class="sec-en">(+25점)</span></h1>
   <div class="verdict-banner"><span class="dot">구현함</span> conntrack 연결 실패 · 연결 수 굵기 · 대상 Probe RTT p95 구분</div>
 
-  <table class="data-tbl">
+  <table class="data-tbl dense">
     <thead>
       <tr><th>시각 인코딩</th><th>실제 데이터 기준 (ADR-009 D6 · ADR-011 D3)</th><th>화면 표현</th></tr>
     </thead>
@@ -127,17 +127,17 @@
       <tr>
         <td><strong>Edge 라벨</strong></td>
         <td><strong>대상 Service로의 Agent Probe TCP 연결 RTT p95</strong></td>
-        <td><code>p95 …ms·probe</code> 또는 <code>시간 초과</code>. <strong>같은 대상 Service를 향한 Edge들은 호출자 노드 Agent의 Probe 값을 공유</strong>한다(앱 실제 요청 1건 RTT와 구분)</td>
+        <td><code>p95 …ms·probe</code> 또는 <code>시간 초과</code>. <strong>같은 대상 Service를 향한 Edge들은 호출자 노드 Agent의 Probe 값을 공유</strong>한다(앱 실제 요청 1건 RTT와 구분). Probe 무응답 시 <code>시간 초과</code> 라벨을 표출하도록 구현(<code>app.js</code>)되어 있으며, 본 증빙은 E3(지연) 및 E4(실패) 실측 화면을 수록함</td>
       </tr>
     </tbody>
   </table>
 
-  <figure>
-    <div class="shot-frame"><img src="../experiments/AC10/screens/AC10-L2-rtt-all-on.png" alt="Level 2 RTT all on" /></div>
-    <figcaption>[그림 2] <code>RTT 모두 표시</code> ON — 16개 활성 Edge의 연결 수 굵기와 14개 <code>p95 …ms·probe</code> 라벨이 겹침 없이 표시됨</figcaption>
+  <figure style="margin: 6px 0 8px 0;">
+    <div class="shot-frame" style="width: 58%; margin: 0 auto;"><img src="../experiments/AC10/screens/AC10-L2-rtt-all-on.png" alt="Level 2 RTT all on" /></div>
+    <figcaption>[그림 2] <code>RTT 모두 표시</code> ON — 16개 활성 Edge의 연결 수 굵기와 대상 Service Probe TCP RTT p95 라벨 표출 (<code>checkoutservice</code> 부채꼴 밀집 구간의 인접 라벨은 호버·검색으로 개별 식별)</figcaption>
   </figure>
 
-  <div class="shot-pair">
+  <div class="shot-pair" style="margin: 6px 0 6px 0;">
     <figure>
       <div class="shot-frame"><img src="../experiments/E3/screens/E3-r1-topology.png" alt="Level 2 E3 latency edge" /></div>
       <figcaption>[그림 3a] E3(<code>180ms</code> 지연) — <code>currencyservice</code> 경로 노란 실선 + <code>WARN / p95 191ms·probe</code></figcaption>
@@ -148,8 +148,8 @@
     </figure>
   </div>
 
-  <div class="callout-tint">
-    <strong>E4 Edge별 장애 구분 실측 증빙 ([그림 3b]):</strong> <code>deploy/experiments/e4-deny-productcatalog.yaml</code> 적용 시 <code>frontend → productcatalogservice</code>만 <code>failed_attempts_1m: 8</code>로 <strong>빨간 점선(<code>실패</code>)</strong>이 되며, 같은 대상을 호출하는 <code>checkoutservice → productcatalogservice</code>·<code>recommendationservice → productcatalogservice</code>는 정상 회색 실선(<code>failed_attempts_1m: 0</code>), 대상 서비스는 <code>✓ UP</code>을 유지했다. <em>(본 실험의 호출자 <code>OUTPUT DROP</code>은 호스트 netns 도달 전 차단이라 <code>gone</code> 점선으로 표시되며, 대상 Ingress 차단 시 커널 <code>SYN_SENT</code>가 기록된다.)</em>
+  <div class="callout-tint" style="margin: 6px 0 0 0; padding: 6px 10px; font-size: 8pt;">
+    <strong>E4 Edge별 장애 구분 실측 증빙 (<code>docs/experiments/E4/runs/20261129T035400Z-netpol/summary.md</code> · [그림 3b]):</strong> <code>deploy/experiments/e4-deny-productcatalog.yaml</code> 적용 시 <code>frontend → productcatalogservice</code>만 <code>failed_attempts_1m: 8</code>(<code>active_conns: 8</code>, <code>rtt_ms: 5.735439</code>)로 <strong>빨간 점선(<code>실패</code>)</strong>이 되며, 같은 대상을 호출하는 <code>checkoutservice → productcatalogservice</code>·<code>recommendationservice → productcatalogservice</code>는 정상 회색 실선(<code>failed_attempts_1m: 0</code>, <code>rtt_ms: 7.72661</code>), 대상 서비스는 <code>✓ UP</code>을 유지했다. <em>(본 실험의 호출자 <code>OUTPUT DROP</code>은 호스트 netns 도달 전 차단이라 <code>gone</code> 점선으로 표시되며, 대상 Ingress 차단 시 커널 <code>SYN_SENT</code>가 기록된다.)</em>
   </div>
 </section>
 
@@ -161,10 +161,12 @@
   <h2>3.1 커널 conntrack 기반 자동 발견 &amp; 유휴 판정 원리</h2>
   <ul>
     <li><strong>정적 목록 배제:</strong> 서비스 간 호출 목록을 설정 파일이나 코드에 두지 않고, <code>observer-collector</code>의 10초 주기 <code>nf_conntrack_netlink</code> 덤프(orig <code>client→ServiceIP</code> + reply <code>backend→client</code>)로부터 Edge를 자동 생성·갱신한다.</li>
+    <li><strong>메타데이터 존재 관계 vs 실제 관측 구분 (과제 §9):</strong> Kubernetes API로 조회한 서비스·타깃 메타데이터는 존재하더라도 실제 통신이 관측되지 않은 노드는 화면 범례(<code>연한 점선 상자 = 관측된 연결 없음(메타데이터·Probe만)</code>)로 구분해 정적 토폴로지 오인을 방지한다.</li>
     <li><strong>Keep-Alive 연결 하 유휴 감지:</strong> gRPC/HTTP2 연결(<code>active_conns=1</code>)은 트래픽이 끊겨도 <code>ESTABLISHED</code>로 남는다. 클러스터의 <code>nf_conntrack_tcp_timeout_established</code> 실측값(<code>86,400초</code>) 대비 잔여 timeout이 감소하기 시작한 시점을 <code>last_activity_at</code>으로 추적해, 무활동 10분이 지나면 자동으로 <code>active → idle</code> 상태로 전환한다(ADR-011 D2).</li>
   </ul>
 
   <h2>3.2 AC10 검증 명령 및 실측 결과 (<code>AGREE</code>)</h2>
+  <p style="margin-bottom: 4px; font-size: 8.6pt;">원본 로그·스냅샷: <code>docs/experiments/AC10/runs/20261129T030012Z/{watch.log,summary.md}</code></p>
   <pre class="cmd-block">$ TOKEN="$HUB_TOKEN" HUB_QUERY_URL=http://&lt;ip&gt;:30080 scripts/task-014-check.sh v6 watch checkoutservice emailservice 30 12
 last_activity_at      2026-11-29T03:00:50.561805684Z   (open = 1, new1m = 0)
 expected idle at      2026-11-29T03:10:50Z             (last_activity_at + 10 min)

@@ -1,0 +1,36 @@
+$ TOKEN="$HUB_TOKEN" HUB_QUERY_URL=http://<ip>:30080 \
+  scripts/task-014-check.sh v6 watch checkoutservice emailservice 30 12
+
+== V6: watching checkoutservice -> emailservice every 30s for 12 min (2026-11-29T03:00:12Z)
+   Stop the traffic first (note the time), then this. Clocks of the Mac and the nodes must agree (scripts/clock-check.sh).
+
+  UTC      state    last_activity_at               new1m  open
+  03:00:12 active   2026-11-29T03:00:10.557782403Z 0         1
+  03:00:42 active   2026-11-29T03:00:40.560043672Z 0         1
+  03:01:12 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:01:42 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:02:12 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:02:42 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:03:12 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:03:43 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:04:13 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:04:43 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:05:13 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:05:43 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:06:13 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:06:43 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:07:13 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:07:43 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:08:13 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:08:43 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:09:13 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:09:43 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:10:13 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:10:44 active   2026-11-29T03:00:50.561805684Z 0         1
+  03:11:14 idle     2026-11-29T03:00:50.561805684Z 0         1
+
+  last_activity_at      2026-11-29T03:00:50.561805684Z
+  expected idle at      2026-11-29T03:10:50Z   (last_activity_at + 10 min)
+  idle first seen at    2026-11-29T03:11:14Z   (+23 s from expected; looks are 30 s apart)
+  AGREE  idle appeared at last_activity_at + 10 min (within one look)
+Appended to <HOME>/.task014/record.txt

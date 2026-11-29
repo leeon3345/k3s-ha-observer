@@ -1,0 +1,10 @@
+$ OB_BASE=http://<ip>:30349 scripts/ob-traffic.sh burst 60 60
+burst start 2026-11-29T03:46:26Z: 60 workers, 60 s, GET http://<ip>:30349/
+  -> on the node where exp.sh runs, write this down:
+     scripts/exp.sh mark <E#> note --at 2026-11-29T03:46:26Z "burst start c=60 s=60"
+  (for the injection time use: mark <E#> inject --at 2026-11-29T03:46:26Z)
+burst end   2026-11-29T03:47:27Z
+  -> on the node where exp.sh runs, write this down:
+     scripts/exp.sh mark <E#> note --at 2026-11-29T03:47:27Z "burst end"
+requests 1601  2xx 1601  non-2xx 0  no-answer 0  error-rate 0.0%
+time_total  avg 2.249s  p50 2.172s  p95 3.367s  max 4.398s
