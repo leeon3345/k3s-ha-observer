@@ -104,7 +104,7 @@
 
 ### 3.2 Collector 수신 · 정규화 · 저장 · 식별자
 - **전송·중복 제거·지연 배치 배제 (ADR-001·ADR-007)**:
-  - Agent는 Ring Buffer를 유지해 일시 전송 실패 시 재시도하며, 모든 배치에 `(agent_id, boot_id, seq)` 3종 키와 Agent 단조 시계 기준 대기 시간 `queue_wait_ms`를 싣는다.
+  - Agent는 Ring Buffer를 유지해 일시 전송 실패 시 재시도하며, 모든 배치에 `(agent_id, boot_id, seq)` 3종 키와 Agent 단조 시계 기준 대기 시간 `queue_wait_ms`를 싣는다. Hub 메모리 캐시(최대 5만 키)가 배치 중복을 차단하며, DB(`persist`)는 `hub_instance_id`, `(incident_id, transition_seq)`, `(hub_instance_id, event_seq)` 고유 키와 `INSERT ... ON CONFLICT DO NOTHING`으로 Incident·전이·관측자 이벤트 재시도 중복을 막는다.
   - Hub Collector는 Hub 전용 TokenReview 검증 후 메모리(`15분 캐시`)에 적재하고 즉시 `200 OK`를 반환한다. 단, `queue_wait_ms >= 5000ms`인 지연 재전송 배치나 `lastAppliedSeq` 역전 배치는 **메모리 시계열 이력에는 남기되 실시간 탐지 상태 전이 평가에서만 배제**(`LateQueueWait`)해 과거 장애가 현재를 덮어쓰는 것을 막는다.
 - **2계층 저장 및 타임스탬프 구분 (ADR-007)**:
   - **1차 (메모리)**: 메트릭·Probe(`K1·K2`) 최근 15분 시계열, 실시간 Agent Heartbeat 표, 열린 Incident, 최대 1,000개 Edge가 상주해 1초 평가와 5초 대시보드 폴링을 DB 조회 없이 처리한다.
@@ -197,7 +197,7 @@ OB_BASE=http://<ip>:30349 scripts/ob-traffic.sh burst 60 60
 # 결과(03:46:26Z~03:47:27Z): requests 1601 | 2xx 1601 | non-2xx 0 | error-rate 0.0%
 # time_total avg 2.249s | p50 2.172s | p95 3.367s | max 4.398s
 ```
-- **관측 결과**: HTTP 요청 자체는 100% 성공(`2xx`)했으나 클라이언트 기준 p95가 `3.367s`까지 치솟았다. Observer는 폭주 시작 후 **+15s** 시점(`12:46:41 KST`)에 `frontend` `latency WARN`(업무 호출 `1,865~3,098 ms`, 차트 p95 `246 ms`)과 `currencyservice` `latency WARN`(p95 `823 ms`, CPU `85%`)을 잇달아 탐지했고, **+60s**(`12:47:26 KST`)에 `frontend` `container_cpu WARN`(`91.2% over 3 consecutive samples`, `PSI 52.93`)을 탐지했다. *(별도 오탐 측정 창은 설정하지 않음.)*
+- **관측 결과**: HTTP 요청 자체는 100% 성공(`2xx`)했으나 클라이언트 기준 p95가 `3.367s`까지 치솟았다. Observer는 폭주 시작 후 **+15s**(`12:46:41 KST`) `frontend` `latency WARN` 최초 탐지(`inc-a78207df-000037`), **+40s**(`12:47:06 KST`) `frontend` `latency WARN` 재발(`inc-a78207df-000038`, 업무 호출 `1,865~3,098 ms`, 차트 p95 `246 ms`), **+45s**(`12:47:11 KST`) `currencyservice` `latency WARN`(`inc-a78207df-000039`, `p95 823 ms` 피크, CPU `85%`), **+60s**(`12:47:26 KST`) `frontend` `container_cpu WARN`(`inc-a78207df-000040`, `91.2% over 3 consecutive samples`, `PSI 52.93`) 순으로 단계적 포착에 성공했다. *(별도 오탐 측정 창은 설정하지 않음.)*
 
 ![E1-b 요청 폭주 대시보드](../experiments/E1/screens/E1b-burst-detected.png)
 *<small>[그림 7] E1-b 요청 폭주 중 대시보드 — `frontend` `컨테이너 CPU 높음 WARN` · 250ms+ 지연 스파이크 · 네트워크 I/O 급증</small>*
@@ -354,7 +354,7 @@ kubectl -n online-boutique apply -f deploy/experiments/e4-deny-productcatalog.ya
 2. **Heartbeat 기반 장애 (E5 → 평균 14.1s)**: 마지막 수신(최대 5초 전) 이후 `Unreachable 15s + 1초 평가` 합산 이론 범위(10~16초)와 실측이 정확히 일치했다.
 3. **리소스 기반 장애 (E1 → 평균 58.0s)**: kubelet `/stats/summary`의 실제 갱신 주기(약 15~20초)마다 새 샘플을 인정하는 중복 제거 규칙(ADR-003 D3)과 `연속 3샘플`이 곱해져 약 58초가 소요되었다.
 4. **E2 계열 복구 확정 지연(45~77s) vs E5 노드 복구 지연(43.9~46.5s)**: E2 계열은 첫 정상 시각(`recovered_at`) 이후에도 1분 오류율 창이 10% 미만으로 비워질 때까지 `WARN(오류율)`를 유지하고, E5는 OS 부팅·Agent 재기동 후 10초 내 연속 2회 수신까지 걸린 시간(K8s `Ready` 전이 대비 평균 **16.6s**)이다.
-5. **오탐/미탐 해석**: E0 30분 기준선 오탐 **0건**, E3 `20ms` 대조군 오탐 **0건**, 장애 주입 총 **21회**(총 실측 **25회**)에서 미탐 **0건**을 달성했다.
+5. **오탐/미탐 해석**: E0 30분 기준선 오탐 **0건**, E3 `20ms` 대조군 오탐 **0건**, E1~E5 장애 주입 **21회**(E1-b 1회 · E0 1회 · 대조 2회 포함 총 **25회** 실측)에서 미탐 **0건**을 달성했다.
 
 ---
 
@@ -376,7 +376,7 @@ kubectl -n online-boutique apply -f deploy/experiments/e4-deny-productcatalog.ya
 
 ## 9. 개발 방식
 
-본 프로젝트는 **인간 승인 게이트 기반 설계(ADR 001~011) → 명세 분할(TASK-001~019) → 자동 검증(CI/verify) → 실클러스터 실험(장애 주입 21회 · 총 25회 실측)** 흐름으로 수행했다.
+본 프로젝트는 **인간 승인 게이트 기반 설계(ADR 001~011) → 명세 분할(TASK-001~019) → 자동 검증(CI/verify) → 실클러스터 실험(E1~E5 21회 + E1-b 1회 + E0 1회 + E3 대조 2회 = 총 25회 실측)** 흐름으로 수행했다.
 
 - **아키텍처·품질 통제**: 모든 패키지 경계 규칙(`internal/archtest`)과 `wire` 퍼징, static 파일 용량·무외부참조 검증을 GitHub Actions `CI/verify` 게이트로 강제해 회귀를 차단했다.
 - **실행 권한 분리 (Playbook §7)**: 클러스터 변경·장애 주입·비밀값(`HUB_TOKEN`, DB DSN) 관리는 사람이 직접 수행하고, AI 세션은 설계·코드 작성·실험 관찰·문서화를 담당하여 실험 무결성과 보안을 동시에 확보했다.
