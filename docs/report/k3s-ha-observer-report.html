@@ -46,8 +46,8 @@
     </table>
     <div class="cover-kpi-box">
       <div class="k-label">전체 실험 검증 요약</div>
-      <div class="k-val">장애 주입 21회 · 미탐 0</div>
-      <div class="k-sub">총 25회 실측(E0·대조군·E1-b) · 오탐 0.00건/h</div>
+      <div class="k-val">E1~E5 21회 · 미탐 0</div>
+      <div class="k-sub">총 25회(E0 1·E1-b 1·대조 2) · 오탐 0.00건/h</div>
     </div>
   </div>
 </section>
@@ -144,8 +144,8 @@
     </div>
     <div class="kpi-card" style="padding: 8px 10px;">
       <div class="k-num">0 / 21</div>
-      <div class="k-ttl">장애 주입 미탐 0건</div>
-      <div class="k-desc">총 25회 실측(E1~E5 21 + E0 1 + E1-b 1 + E3 대조 2)</div>
+      <div class="k-ttl">E1~E5 21회 미탐 0</div>
+      <div class="k-desc">총 25회 실측(E1~E5 21 + E1-b 1 + E0 1 + 대조 2)</div>
     </div>
   </div>
 
@@ -342,7 +342,7 @@
         <text x="34" y="526" font-size="8.8" font-weight="800" fill="#ffffff">① Ingest &amp; Auth (:8080)</text>
         <text x="34" y="552" font-size="7.8" fill="#e4e4e7">· TokenReview 검증 (5분 캐시)</text>
         <text x="34" y="569" font-size="7.8" fill="#e4e4e7">· (agent_id, boot_id, seq)</text>
-        <text x="34" y="581" font-size="7.6" fill="#a1a1aa">  메모리 + DB 양쪽 중복 차단</text>
+        <text x="34" y="581" font-size="7.6" fill="#a1a1aa">  메모리 15분 캐시 중복 차단</text>
         <text x="34" y="598" font-size="7.8" fill="#e4e4e7">· 지연 배치(≥5s) 실시간 제외</text>
         <text x="34" y="615" font-size="7.8" fill="#e4e4e7">· 3종 UTC 타임스탬프 분리</text>
         <text x="34" y="632" font-size="7.8" fill="#c4b5fd">· Pod limit 결합·정규화</text>
@@ -577,7 +577,7 @@
     <tbody>
       <tr>
         <td><strong>식별자 &amp; 멱등성</strong></td>
-        <td>모든 배치는 <code>(agent_id, boot_id, seq)</code> 3종 키로 식별한다. 메모리 캐시와 DB <code>INSERT ... ON CONFLICT DO NOTHING</code> 양쪽에서 재전송 중복을 차단하며, Hub 재부팅·Pod 교체 시에는 <code>hub_instance_id</code>로 Incident ID 충돌을 막는다.</td>
+        <td>수집 배치는 <code>(agent_id, boot_id, seq)</code> 3종 키로 Hub 메모리 캐시(최대 5만 키)에서 재전송 중복을 차단한다. PostgreSQL 영속화 계층(<code>persist</code>)은 <code>hub_instance_id</code>, <code>(incident_id, transition_seq)</code>, <code>(hub_instance_id, event_seq)</code> 고유 키와 <code>INSERT ... ON CONFLICT DO NOTHING</code>으로 Incident·전이·관측자 이벤트 재시도 중복을 방지한다.</td>
       </tr>
       <tr>
         <td><strong>3종 UTC 타임스탬프</strong></td>
@@ -850,7 +850,7 @@ $ kubectl --request-timeout=30s -n online-boutique exec &lt;recommendationservic
   <pre class="cmd-block">$ OB_BASE=http://&lt;ip&gt;:30349 scripts/ob-traffic.sh burst 60 60
 burst start 2026-11-29T03:46:26Z -&gt; burst end 2026-11-29T03:47:27Z (60 workers, 60s)
 requests 1601 | 2xx 1601 | non-2xx 0 | no-answer 0 | time_total avg 2.249s | p50 2.172s | p95 3.367s | max 4.398s</pre>
-  <p>HTTP 오류는 0%였으나 클라이언트 p95가 <code>3.367s</code>까지 상승했다. Observer는 폭주 시작 <strong>+15s</strong>(<code>12:46:41 KST</code>) 만에 <code>frontend</code> 지연 WARN(업무 호출 <code>1,865~3,098 ms</code>)과 <code>currencyservice</code> 지연 WARN(<code>p95 823 ms</code>, <code>CPU 85%</code>)을 탐지했고, <strong>+60s</strong>(<code>12:47:26 KST</code>)에 <code>frontend</code> <code>container_cpu</code> WARN(<code>91.2%</code>, <code>PSI 52.93</code>)을 포착했다.</p>
+  <p>HTTP 오류는 0%였으나 클라이언트 p95가 <code>3.367s</code>까지 상승했다. Observer는 폭주 시작 후 <strong>+15s</strong>(<code>12:46:41 KST</code>) <code>frontend</code> 지연 WARN 최초 탐지(<code>inc-000037</code>), <strong>+40s</strong>(<code>12:47:06 KST</code>) <code>frontend</code> 지연 재발(<code>inc-000038</code>, 업무 호출 <code>1,865~3,098 ms</code>), <strong>+45s</strong>(<code>12:47:11 KST</code>) <code>currencyservice</code> 지연 WARN(<code>inc-000039</code>, <code>p95 823 ms</code> 피크, <code>CPU 85%</code>), <strong>+60s</strong>(<code>12:47:26 KST</code>) <code>frontend</code> <code>container_cpu</code> WARN(<code>inc-000040</code>, <code>91.2%</code>, <code>PSI 52.93</code>) 순으로 단계적 포착에 성공했다.</p>
 
   <figure style="margin: 10px 0 8px 0;">
     <div class="shot-frame" style="width: 80%; margin: 0 auto;"><img src="../experiments/E1/screens/E1b-burst-detected.png" alt="E1-b burst detected" /></div>
@@ -1220,7 +1220,7 @@ $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev
       <ul>
         <li><strong>정적 경계 검사</strong>: 패키지 역방향 참조 금지(<code>archtest</code>), <code>app.js ≤ 96 KiB</code>, 외부 URL 금지</li>
         <li><strong>무결성 · 퍼징</strong>: <code>wire</code> 패키지 퍼징, <code>shellcheck</code>, <code>go vet</code>, GitHub Actions <code>CI/verify</code></li>
-        <li><strong>실증</strong>: <code>scripts/exp/*.sh</code>로 총 25회 실측(장애 주입 21회 · 미탐 0) 스냅샷·타임라인·<code>summary.md</code> 생성</li>
+        <li><strong>실증</strong>: <code>scripts/exp/*.sh</code>로 총 25회 실측(E1~E5 21회 + E1-b 1회 + E0 1회 + 대조 2회 · 미탐 0) 스냅샷·<code>summary.md</code> 생성</li>
       </ul>
     </div>
   </div>
