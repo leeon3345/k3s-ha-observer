@@ -1,0 +1,135 @@
+2026-11-28T03:41:25.013Z $ kubectl --request-timeout=30s get ns online-boutique -o name
+2026-11-28T03:41:25.196Z $ GET /api/v1/summary and /api/v1/incidents on the Hub (python3 exp_tool.py hub-check)
+2026-11-28T03:41:25.365Z $ ssh master-1 -- 'date -u +%s.%N'
+2026-11-28T03:41:25.448Z $ ssh master-2 -- 'date -u +%s.%N'
+2026-11-28T03:41:25.532Z $ ssh master-3 -- 'date -u +%s.%N'
+2026-11-28T03:41:25.799Z $ curl -s -o /dev/null -m 6 -w '%{http_code}' http://<ip>:30349/
+2026-11-28T03:41:25.913Z $ ssh master-1 -- 'sudo -n true 2>/dev/null || { echo NO_SUDO; exit 0; }
+ps -eo stat=,pid=,comm= | awk '\''$1 ~ /^T/ { print "STOPPED:" $3 "[" $2 "]" }'\''
+for cid in $(sudo -n k3s crictl ps -q --label io.kubernetes.pod.namespace=online-boutique 2>/dev/null); do
+  pid=$(sudo -n k3s crictl inspect --output go-template --template '\''{{.info.pid}}'\'' "$cid" 2>/dev/null)
+  [ -n "$pid" ] || continue
+  name=$(sudo -n k3s crictl inspect --output go-template --template '\''{{index .status.labels "io.kubernetes.pod.name"}}'\'' "$cid" 2>/dev/null)
+  sudo -n nsenter -t "$pid" -n tc qdisc show dev eth0 2>/dev/null | grep -q netem && echo "NETEM:${name:-$cid}"
+  sudo -n nsenter -t "$pid" -n iptables-save 2>/dev/null | grep -q k3s-exp && echo "IPTABLES:${name:-$cid}"
+done
+sudo -n iptables-save 2>/dev/null | grep -q k3s-exp && echo "IPTABLES:node"
+echo DONE'
+2026-11-28T03:41:27.068Z $ ssh master-2 -- <the same residue check script as above>
+2026-11-28T03:41:27.744Z $ ssh master-3 -- <the same residue check script as above>
+2026-11-28T03:41:29.172Z $ kubectl --request-timeout=30s -n online-boutique get deploy -o 'jsonpath={range .items[*]}{.metadata.name}={.spec.replicas}{"\n"}{end}'
+2026-11-28T03:41:29.278Z $ kubectl --request-timeout=30s -n online-boutique get networkpolicy -o name
+2026-11-28T03:41:29.554Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r1-load-baseline-*.json
+2026-11-28T03:41:29.817Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r1-load-baseline-pods.txt
+2026-11-28T03:41:29.935Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=recommendationservice --field-selector=status.phase=Running -o 'jsonpath={.items[0].metadata.name} {.items[0].spec.nodeName}'
+2026-11-28T03:41:30.033Z $ kubectl --request-timeout=30s -n online-boutique get deploy recommendationservice -o 'jsonpath={.spec.template.spec.containers[0].resources.limits.cpu}'
+2026-11-28T03:41:30.122Z $ kubectl --request-timeout=30s -n online-boutique exec recommendationservice-59569bdbd5-wdw7w -- python3 -c 'import os; print(os.cpu_count())'
+2026-11-28T03:41:30.432Z $ kubectl --request-timeout=30s -n online-boutique exec recommendationservice-59569bdbd5-wdw7w -- python3 -c '
+import os, sys, time
+EXP_CPU_LOAD = 1
+n = os.cpu_count() or 1
+dur = int(sys.argv[1])
+pids = []
+for _ in range(n):
+    pid = os.fork()
+    if pid == 0:
+        fd = os.open(os.devnull, os.O_RDWR)
+        for k in (0, 1, 2):
+            os.dup2(fd, k)
+        end = time.time() + dur + 60
+        while time.time() < end:
+            pass
+        os._exit(0)
+    pids.append(pid)
+print(" ".join(str(p) for p in pids))
+' 180
+2026-11-28T03:42:32.831Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r1-load-detect-*.json
+2026-11-28T03:42:33.222Z $ kubectl --request-timeout=30s -n online-boutique top pod recommendationservice-59569bdbd5-wdw7w --no-headers
+2026-11-28T03:43:03.238Z $ kubectl --request-timeout=30s -n online-boutique top pod recommendationservice-59569bdbd5-wdw7w --no-headers
+2026-11-28T03:43:33.360Z $ kubectl --request-timeout=30s -n online-boutique top pod recommendationservice-59569bdbd5-wdw7w --no-headers
+2026-11-28T03:44:03.297Z $ kubectl --request-timeout=30s -n online-boutique top pod recommendationservice-59569bdbd5-wdw7w --no-headers
+2026-11-28T03:44:31.336Z $ kubectl --request-timeout=30s -n online-boutique exec recommendationservice-59569bdbd5-wdw7w -- python3 -c '
+import os, signal
+me = os.getpid()
+killed = []
+for d in os.listdir("/proc"):
+    if not d.isdigit() or int(d) == me:
+        continue
+    try:
+        cmd = open("/proc/%s/cmdline" % d, "rb").read()
+    except OSError:
+        continue
+    if b"EXP_CPU_" + b"LOAD" in cmd:
+        try:
+            os.kill(int(d), signal.SIGKILL)
+            killed.append(d)
+        except OSError:
+            pass
+print("killed:", " ".join(killed) or "none")
+'
+2026-11-28T03:45:13.394Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r1-load-recovered-*.json
+2026-11-28T03:45:13.642Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r1-load-recovered-pods.txt
+2026-11-28T03:47:14.637Z $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub --since-time=2026-11-28T03:40:30.382Z | python3 exp_tool.py transitions --out snapshots/r1-load-hub-transitions.jsonl
+2026-11-28T03:47:15.115Z $ kubectl --request-timeout=30s get ns online-boutique -o name
+2026-11-28T03:47:15.203Z $ GET /api/v1/summary and /api/v1/incidents on the Hub (python3 exp_tool.py hub-check)
+2026-11-28T03:47:15.363Z $ ssh master-1 -- 'date -u +%s.%N'
+2026-11-28T03:47:15.445Z $ ssh master-2 -- 'date -u +%s.%N'
+2026-11-28T03:47:15.526Z $ ssh master-3 -- 'date -u +%s.%N'
+2026-11-28T03:47:15.791Z $ curl -s -o /dev/null -m 6 -w '%{http_code}' http://<ip>:30349/
+2026-11-28T03:47:15.908Z $ ssh master-1 -- <the same residue check script as above>
+2026-11-28T03:47:17.000Z $ ssh master-2 -- <the same residue check script as above>
+2026-11-28T03:47:17.657Z $ ssh master-3 -- <the same residue check script as above>
+2026-11-28T03:47:18.953Z $ kubectl --request-timeout=30s -n online-boutique get deploy -o 'jsonpath={range .items[*]}{.metadata.name}={.spec.replicas}{"\n"}{end}'
+2026-11-28T03:47:19.062Z $ kubectl --request-timeout=30s -n online-boutique get networkpolicy -o name
+2026-11-28T03:47:19.316Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r2-load-baseline-*.json
+2026-11-28T03:47:19.548Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r2-load-baseline-pods.txt
+2026-11-28T03:47:19.642Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=recommendationservice --field-selector=status.phase=Running -o 'jsonpath={.items[0].metadata.name} {.items[0].spec.nodeName}'
+2026-11-28T03:47:19.728Z $ kubectl --request-timeout=30s -n online-boutique get deploy recommendationservice -o 'jsonpath={.spec.template.spec.containers[0].resources.limits.cpu}'
+2026-11-28T03:47:19.812Z $ kubectl --request-timeout=30s -n online-boutique exec recommendationservice-59569bdbd5-wdw7w -- python3 -c 'import os; print(os.cpu_count())'
+2026-11-28T03:47:20.126Z $ kubectl --request-timeout=30s -n online-boutique exec recommendationservice-59569bdbd5-wdw7w -- python3 -c '
+import os, sys, time
+EXP_CPU_LOAD = 1
+n = os.cpu_count() or 1
+dur = int(sys.argv[1])
+pids = []
+for _ in range(n):
+    pid = os.fork()
+    if pid == 0:
+        fd = os.open(os.devnull, os.O_RDWR)
+        for k in (0, 1, 2):
+            os.dup2(fd, k)
+        end = time.time() + dur + 60
+        while time.time() < end:
+            pass
+        os._exit(0)
+    pids.append(pid)
+print(" ".join(str(p) for p in pids))
+' 180
+2026-11-28T03:48:17.822Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r2-load-detect-*.json
+2026-11-28T03:48:18.197Z $ kubectl --request-timeout=30s -n online-boutique top pod recommendationservice-59569bdbd5-wdw7w --no-headers
+2026-11-28T03:48:48.299Z $ kubectl --request-timeout=30s -n online-boutique top pod recommendationservice-59569bdbd5-wdw7w --no-headers
+2026-11-28T03:49:18.258Z $ kubectl --request-timeout=30s -n online-boutique top pod recommendationservice-59569bdbd5-wdw7w --no-headers
+2026-11-28T03:49:48.384Z $ kubectl --request-timeout=30s -n online-boutique top pod recommendationservice-59569bdbd5-wdw7w --no-headers
+2026-11-28T03:50:18.370Z $ kubectl --request-timeout=30s -n online-boutique top pod recommendationservice-59569bdbd5-wdw7w --no-headers
+2026-11-28T03:50:20.665Z $ kubectl --request-timeout=30s -n online-boutique exec recommendationservice-59569bdbd5-wdw7w -- python3 -c '
+import os, signal
+me = os.getpid()
+killed = []
+for d in os.listdir("/proc"):
+    if not d.isdigit() or int(d) == me:
+        continue
+    try:
+        cmd = open("/proc/%s/cmdline" % d, "rb").read()
+    except OSError:
+        continue
+    if b"EXP_CPU_" + b"LOAD" in cmd:
+        try:
+            os.kill(int(d), signal.SIGKILL)
+            killed.append(d)
+        except OSError:
+            pass
+print("killed:", " ".join(killed) or "none")
+'
+2026-11-28T03:50:58.147Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r2-load-recovered-*.json
+2026-11-28T03:50:58.391Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r2-load-recovered-pods.txt
+2026-11-28T03:52:59.413Z $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub --since-time=2026-11-28T03:46:20.078Z | python3 exp_tool.py transitions --out snapshots/r2-load-hub-transitions.jsonl

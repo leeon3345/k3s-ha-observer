@@ -1,0 +1,70 @@
+2026-11-29T01:19:06.390Z $ kubectl --request-timeout=30s get ns online-boutique -o name
+2026-11-29T01:19:06.488Z $ GET /api/v1/summary and /api/v1/incidents on the Hub (python3 exp_tool.py hub-check)
+2026-11-29T01:19:06.653Z $ ssh master-1 -- 'date -u +%s.%N'
+2026-11-29T01:19:06.750Z $ ssh master-2 -- 'date -u +%s.%N'
+2026-11-29T01:19:06.833Z $ ssh master-3 -- 'date -u +%s.%N'
+2026-11-29T01:19:07.138Z $ curl -s -o /dev/null -m 6 -w '%{http_code}' http://<ip>:30349/
+2026-11-29T01:19:07.678Z $ ssh master-1 -- 'sudo -n true 2>/dev/null || { echo NO_SUDO; exit 0; }
+ps -eo stat=,pid=,comm= | awk '\''$1 ~ /^T/ { print "STOPPED:" $3 "[" $2 "]" }'\''
+for cid in $(sudo -n k3s crictl ps -q --label io.kubernetes.pod.namespace=online-boutique 2>/dev/null); do
+  pid=$(sudo -n k3s crictl inspect --output go-template --template '\''{{.info.pid}}'\'' "$cid" 2>/dev/null)
+  [ -n "$pid" ] || continue
+  name=$(sudo -n k3s crictl inspect --output go-template --template '\''{{index .status.labels "io.kubernetes.pod.name"}}'\'' "$cid" 2>/dev/null)
+  sudo -n nsenter -t "$pid" -n tc qdisc show dev eth0 2>/dev/null | grep -q netem && echo "NETEM:${name:-$cid}"
+  sudo -n nsenter -t "$pid" -n iptables-save 2>/dev/null | grep -q k3s-exp && echo "IPTABLES:${name:-$cid}"
+done
+sudo -n iptables-save 2>/dev/null | grep -q k3s-exp && echo "IPTABLES:node"
+echo DONE'
+2026-11-29T01:19:10.182Z $ ssh master-2 -- <the same residue check script as above>
+2026-11-29T01:19:10.962Z $ ssh master-3 -- <the same residue check script as above>
+2026-11-29T01:19:12.166Z $ kubectl --request-timeout=30s -n online-boutique get deploy -o 'jsonpath={range .items[*]}{.metadata.name}={.spec.replicas}{"\n"}{end}'
+2026-11-29T01:19:12.272Z $ kubectl --request-timeout=30s -n online-boutique get networkpolicy -o name
+2026-11-29T01:19:12.542Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r1-hang-baseline-*.json
+2026-11-29T01:19:12.774Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r1-hang-baseline-pods.txt
+2026-11-29T01:19:12.880Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice --field-selector=status.phase=Running -o 'jsonpath={.items[0].metadata.name} {.items[0].spec.nodeName}'
+2026-11-29T01:19:12.968Z $ ssh master-1 -- 'cid=$(sudo -n k3s crictl ps -q --state running --label io.kubernetes.pod.name=currencyservice-8c86f946c-jx48v --label io.kubernetes.pod.namespace=online-boutique | head -n 1); [ -n "$cid" ] && sudo -n k3s crictl inspect --output go-template --template '\''{{.info.pid}}'\'' "$cid"'
+2026-11-29T01:19:13.593Z $ kubectl --request-timeout=30s -n online-boutique get pod currencyservice-8c86f946c-jx48v -o 'jsonpath={.status.phase} ready={.status.containerStatuses[0].ready} restarts={.status.containerStatuses[0].restartCount}'
+2026-11-29T01:19:13.812Z $ ssh master-1 -- 'sudo -n kill -STOP 9193'
+2026-11-29T01:19:25.509Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r1-hang-detect-*.json
+2026-11-29T01:19:25.821Z $ kubectl --request-timeout=30s -n online-boutique get pod currencyservice-8c86f946c-jx48v -o 'jsonpath={.status.phase} ready={.status.containerStatuses[0].ready} restarts={.status.containerStatuses[0].restartCount}'
+2026-11-29T01:19:55.867Z $ kubectl --request-timeout=30s -n online-boutique get pod currencyservice-8c86f946c-jx48v -o 'jsonpath={.status.phase} ready={.status.containerStatuses[0].ready} restarts={.status.containerStatuses[0].restartCount}'
+2026-11-29T01:20:26.008Z $ kubectl --request-timeout=30s -n online-boutique get pod currencyservice-8c86f946c-jx48v -o 'jsonpath={.status.phase} ready={.status.containerStatuses[0].ready} restarts={.status.containerStatuses[0].restartCount}'
+2026-11-29T01:20:56.135Z $ kubectl --request-timeout=30s -n online-boutique get pod currencyservice-8c86f946c-jx48v -o 'jsonpath={.status.phase} ready={.status.containerStatuses[0].ready} restarts={.status.containerStatuses[0].restartCount}'
+2026-11-29T01:21:14.142Z $ ssh master-1 -- 'sudo -n kill -CONT 9193 2>/dev/null; true'
+2026-11-29T01:21:14.253Z $ ssh master-1 -- 'cid=$(sudo -n k3s crictl ps -q --state running --label io.kubernetes.pod.name=currencyservice-8c86f946c-jx48v --label io.kubernetes.pod.namespace=online-boutique | head -n 1); [ -n "$cid" ] && sudo -n k3s crictl inspect --output go-template --template '\''{{.info.pid}}'\'' "$cid"'
+2026-11-29T01:21:14.817Z $ ssh master-1 -- 'sudo -n kill -CONT 9751 2>/dev/null; true'
+2026-11-29T01:21:15.098Z $ kubectl --request-timeout=30s -n online-boutique get pod currencyservice-8c86f946c-jx48v -o 'jsonpath={.status.phase} ready={.status.containerStatuses[0].ready} restarts={.status.containerStatuses[0].restartCount}'
+2026-11-29T01:21:15.522Z $ kubectl --request-timeout=30s -n online-boutique get pod currencyservice-8c86f946c-jx48v -o 'jsonpath={.status.conditions[?(@.type=="Ready")].lastTransitionTime}'
+2026-11-29T01:21:16.054Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r1-hang-recovered-*.json
+2026-11-29T01:21:16.297Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r1-hang-recovered-pods.txt
+2026-11-29T01:23:17.227Z $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub --since-time=2026-11-29T01:18:13.760Z | python3 exp_tool.py transitions --out snapshots/r1-hang-hub-transitions.jsonl
+2026-11-29T01:23:17.811Z $ kubectl --request-timeout=30s get ns online-boutique -o name
+2026-11-29T01:23:17.902Z $ GET /api/v1/summary and /api/v1/incidents on the Hub (python3 exp_tool.py hub-check)
+2026-11-29T01:23:18.070Z $ ssh master-1 -- 'date -u +%s.%N'
+2026-11-29T01:23:18.170Z $ ssh master-2 -- 'date -u +%s.%N'
+2026-11-29T01:23:18.260Z $ ssh master-3 -- 'date -u +%s.%N'
+2026-11-29T01:23:18.536Z $ curl -s -o /dev/null -m 6 -w '%{http_code}' http://<ip>:30349/
+2026-11-29T01:23:18.662Z $ ssh master-1 -- <the same residue check script as above>
+2026-11-29T01:23:21.194Z $ ssh master-2 -- <the same residue check script as above>
+2026-11-29T01:23:21.918Z $ ssh master-3 -- <the same residue check script as above>
+2026-11-29T01:23:23.067Z $ kubectl --request-timeout=30s -n online-boutique get deploy -o 'jsonpath={range .items[*]}{.metadata.name}={.spec.replicas}{"\n"}{end}'
+2026-11-29T01:23:23.181Z $ kubectl --request-timeout=30s -n online-boutique get networkpolicy -o name
+2026-11-29T01:23:23.470Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r2-hang-baseline-*.json
+2026-11-29T01:23:23.722Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r2-hang-baseline-pods.txt
+2026-11-29T01:23:23.822Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=currencyservice --field-selector=status.phase=Running -o 'jsonpath={.items[0].metadata.name} {.items[0].spec.nodeName}'
+2026-11-29T01:23:23.907Z $ ssh master-1 -- 'cid=$(sudo -n k3s crictl ps -q --state running --label io.kubernetes.pod.name=currencyservice-8c86f946c-jx48v --label io.kubernetes.pod.namespace=online-boutique | head -n 1); [ -n "$cid" ] && sudo -n k3s crictl inspect --output go-template --template '\''{{.info.pid}}'\'' "$cid"'
+2026-11-29T01:23:24.554Z $ kubectl --request-timeout=30s -n online-boutique get pod currencyservice-8c86f946c-jx48v -o 'jsonpath={.status.phase} ready={.status.containerStatuses[0].ready} restarts={.status.containerStatuses[0].restartCount}'
+2026-11-29T01:23:24.783Z $ ssh master-1 -- 'sudo -n kill -STOP 9751'
+2026-11-29T01:23:35.249Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r2-hang-detect-*.json
+2026-11-29T01:23:35.555Z $ kubectl --request-timeout=30s -n online-boutique get pod currencyservice-8c86f946c-jx48v -o 'jsonpath={.status.phase} ready={.status.containerStatuses[0].ready} restarts={.status.containerStatuses[0].restartCount}'
+2026-11-29T01:24:05.626Z $ kubectl --request-timeout=30s -n online-boutique get pod currencyservice-8c86f946c-jx48v -o 'jsonpath={.status.phase} ready={.status.containerStatuses[0].ready} restarts={.status.containerStatuses[0].restartCount}'
+2026-11-29T01:24:34.774Z $ kubectl --request-timeout=30s -n online-boutique get pod currencyservice-8c86f946c-jx48v -o 'jsonpath={.status.phase} ready={.status.containerStatuses[0].ready} restarts={.status.containerStatuses[0].restartCount}'
+2026-11-29T01:25:04.860Z $ kubectl --request-timeout=30s -n online-boutique get pod currencyservice-8c86f946c-jx48v -o 'jsonpath={.status.phase} ready={.status.containerStatuses[0].ready} restarts={.status.containerStatuses[0].restartCount}'
+2026-11-29T01:25:25.784Z $ ssh master-1 -- 'sudo -n kill -CONT 9751 2>/dev/null; true'
+2026-11-29T01:25:25.871Z $ ssh master-1 -- 'cid=$(sudo -n k3s crictl ps -q --state running --label io.kubernetes.pod.name=currencyservice-8c86f946c-jx48v --label io.kubernetes.pod.namespace=online-boutique | head -n 1); [ -n "$cid" ] && sudo -n k3s crictl inspect --output go-template --template '\''{{.info.pid}}'\'' "$cid"'
+2026-11-29T01:25:26.395Z $ ssh master-1 -- 'sudo -n kill -CONT 10225 2>/dev/null; true'
+2026-11-29T01:25:26.730Z $ kubectl --request-timeout=30s -n online-boutique get pod currencyservice-8c86f946c-jx48v -o 'jsonpath={.status.phase} ready={.status.containerStatuses[0].ready} restarts={.status.containerStatuses[0].restartCount}'
+2026-11-29T01:25:27.177Z $ kubectl --request-timeout=30s -n online-boutique get pod currencyservice-8c86f946c-jx48v -o 'jsonpath={.status.conditions[?(@.type=="Ready")].lastTransitionTime}'
+2026-11-29T01:25:27.700Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r2-hang-recovered-*.json
+2026-11-29T01:25:27.935Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r2-hang-recovered-pods.txt
+2026-11-29T01:27:28.823Z $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub --since-time=2026-11-29T01:22:24.734Z | python3 exp_tool.py transitions --out snapshots/r2-hang-hub-transitions.jsonl

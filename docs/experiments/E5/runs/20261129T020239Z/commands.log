@@ -1,0 +1,50 @@
+2026-11-29T02:02:39.375Z $ kubectl --request-timeout=30s -n observer-system get pods -l app.kubernetes.io/component=hub -o 'jsonpath={.items[*].spec.nodeName}'
+2026-11-29T02:02:39.584Z $ kubectl --request-timeout=30s -n kube-system get pods -l k8s-app=kube-dns -o 'jsonpath={.items[*].spec.nodeName}'
+2026-11-29T02:02:39.691Z $ kubectl --request-timeout=30s config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+2026-11-29T02:02:39.822Z $ kubectl --request-timeout=30s get ns online-boutique -o name
+2026-11-29T02:02:39.915Z $ GET /api/v1/summary and /api/v1/incidents on the Hub (python3 exp_tool.py hub-check)
+2026-11-29T02:02:40.087Z $ ssh master-1 -- 'date -u +%s.%N'
+2026-11-29T02:02:40.182Z $ ssh master-2 -- 'date -u +%s.%N'
+2026-11-29T02:02:40.268Z $ ssh master-3 -- 'date -u +%s.%N'
+2026-11-29T02:02:40.549Z $ curl -s -o /dev/null -m 6 -w '%{http_code}' http://<ip>:30349/
+2026-11-29T02:02:40.671Z $ ssh master-1 -- 'sudo -n true 2>/dev/null || { echo NO_SUDO; exit 0; }
+ps -eo stat=,pid=,comm= | awk '\''$1 ~ /^T/ { print "STOPPED:" $3 "[" $2 "]" }'\''
+for cid in $(sudo -n k3s crictl ps -q --label io.kubernetes.pod.namespace=online-boutique 2>/dev/null); do
+  pid=$(sudo -n k3s crictl inspect --output go-template --template '\''{{.info.pid}}'\'' "$cid" 2>/dev/null)
+  [ -n "$pid" ] || continue
+  name=$(sudo -n k3s crictl inspect --output go-template --template '\''{{index .status.labels "io.kubernetes.pod.name"}}'\'' "$cid" 2>/dev/null)
+  sudo -n nsenter -t "$pid" -n tc qdisc show dev eth0 2>/dev/null | grep -q netem && echo "NETEM:${name:-$cid}"
+  sudo -n nsenter -t "$pid" -n iptables-save 2>/dev/null | grep -q k3s-exp && echo "IPTABLES:${name:-$cid}"
+done
+sudo -n iptables-save 2>/dev/null | grep -q k3s-exp && echo "IPTABLES:node"
+echo DONE'
+2026-11-29T02:02:43.358Z $ ssh master-2 -- <the same residue check script as above>
+2026-11-29T02:02:44.037Z $ ssh master-3 -- <the same residue check script as above>
+2026-11-29T02:02:45.352Z $ kubectl --request-timeout=30s -n online-boutique get deploy -o 'jsonpath={range .items[*]}{.metadata.name}={.spec.replicas}{"\n"}{end}'
+2026-11-29T02:02:45.473Z $ kubectl --request-timeout=30s -n online-boutique get networkpolicy -o name
+2026-11-29T02:02:45.566Z $ /Users/leeon/Desktop/UTM.app/Contents/MacOS/utmctl status Linux
+2026-11-29T02:02:45.772Z $ kubectl --request-timeout=30s get nodes --no-headers
+2026-11-29T02:02:45.893Z $ kubectl --request-timeout=30s get --raw '/readyz?verbose'
+2026-11-29T02:02:46.340Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r1-vmstop-baseline-*.json
+2026-11-29T02:02:46.607Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r1-vmstop-baseline-pods.txt
+2026-11-29T02:02:46.719Z $ kubectl --request-timeout=30s get pods -A --field-selector spec.nodeName=master-1 -o 'custom-columns=NS:.metadata.namespace,NAME:.metadata.name,READY:.status.containerStatuses[0].ready' --no-headers
+2026-11-29T02:02:46.983Z $ /Users/leeon/Desktop/UTM.app/Contents/MacOS/utmctl stop --force Linux
+2026-11-29T02:03:05.622Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r1-vmstop-detect-*.json
+2026-11-29T02:04:05.289Z $ kubectl --request-timeout=30s get nodes --no-headers
+2026-11-29T02:04:05.382Z $ kubectl --request-timeout=30s get --raw '/readyz?verbose'
+2026-11-29T02:05:47.064Z $ /Users/leeon/Desktop/UTM.app/Contents/MacOS/utmctl status Linux
+2026-11-29T02:05:47.243Z $ /Users/leeon/Desktop/UTM.app/Contents/MacOS/utmctl start Linux
+2026-11-29T02:05:48.906Z $ kubectl --request-timeout=30s get node master-1 -o 'jsonpath={.status.conditions[?(@.type=="Ready")].status} {.status.conditions[?(@.type=="Ready")].lastTransitionTime}'
+2026-11-29T02:05:54.019Z $ kubectl --request-timeout=30s get node master-1 -o 'jsonpath={.status.conditions[?(@.type=="Ready")].status} {.status.conditions[?(@.type=="Ready")].lastTransitionTime}'
+2026-11-29T02:05:59.123Z $ kubectl --request-timeout=30s get node master-1 -o 'jsonpath={.status.conditions[?(@.type=="Ready")].status} {.status.conditions[?(@.type=="Ready")].lastTransitionTime}'
+2026-11-29T02:06:04.252Z $ kubectl --request-timeout=30s get node master-1 -o 'jsonpath={.status.conditions[?(@.type=="Ready")].status} {.status.conditions[?(@.type=="Ready")].lastTransitionTime}'
+2026-11-29T02:06:09.355Z $ kubectl --request-timeout=30s get node master-1 -o 'jsonpath={.status.conditions[?(@.type=="Ready")].status} {.status.conditions[?(@.type=="Ready")].lastTransitionTime}'
+2026-11-29T02:06:14.478Z $ kubectl --request-timeout=30s get node master-1 -o 'jsonpath={.status.conditions[?(@.type=="Ready")].status} {.status.conditions[?(@.type=="Ready")].lastTransitionTime}'
+2026-11-29T02:06:33.789Z $ kubectl --request-timeout=30s get nodes --no-headers
+2026-11-29T02:06:34.033Z $ kubectl --request-timeout=30s get --raw '/readyz?verbose'
+2026-11-29T02:06:50.880Z $ ssh master-1 -- date -u +%s.%N
+2026-11-29T02:06:50.971Z $ ssh master-2 -- date -u +%s.%N
+2026-11-29T02:06:51.053Z $ ssh master-3 -- date -u +%s.%N
+2026-11-29T02:06:51.563Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r1-vmstop-recovered-*.json
+2026-11-29T02:06:51.827Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r1-vmstop-recovered-pods.txt
+2026-11-29T02:08:52.879Z $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub --since-time=2026-11-29T02:01:46.921Z | python3 exp_tool.py transitions --out snapshots/r1-vmstop-hub-transitions.jsonl

@@ -1,0 +1,2 @@
+{"at": "2026-11-28T03:27:02.908Z", "experiment": "e1-cpu", "repeat": 1, "round": 0, "t": 1795836422908, "title": "E1 CPU overload on recommendationservice", "type": "run_start", "variant": ""}
+{"at": "2026-11-28T03:27:04.509Z", "fails": 4, "ok": 0, "round": 0, "t": 1795836424509, "type": "preflight", "variant": ""}

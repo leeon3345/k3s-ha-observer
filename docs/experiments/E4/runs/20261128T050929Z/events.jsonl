@@ -1,0 +1,21 @@
+{"at": "2026-11-28T05:09:29.517Z", "experiment": "e4-block", "repeat": 1, "round": 0, "t": 1795842569517, "title": "E4 network block: frontend -> productcatalogservice:3550", "type": "run_start", "variant": ""}
+{"at": "2026-11-28T05:09:34.894Z", "ok": 1, "round": 0, "t": 1795842574894, "type": "preflight", "variant": ""}
+{"at": "2026-11-28T05:09:35.010Z", "expect": "detect", "forbid": "availability@productcatalogservice", "hold_s": 180, "hub_offset_ms": 10, "note": "iptables DROP in the frontend Pod namespace to productcatalogservice:3550; productcatalogservice must stay UP", "primary_kinds": "dependency", "primary_targets": "frontend", "related": "dependency@,latency@frontend,availability@frontend", "round": 1, "t": 1795842575010, "type": "round_start", "variant": "block"}
+{"at": "2026-11-28T05:09:35.302Z", "label": "baseline", "round": 1, "t": 1795842575302, "type": "snapshot", "variant": "block"}
+{"at": "2026-11-28T05:09:36.211Z", "msg": "caller frontend-64779c878-6zgrw on master-1 (PID 8074); blocking 2 address(es) of productcatalogservice on port 3550", "round": 1, "t": 1795842576211, "type": "note", "variant": "block"}
+{"at": "2026-11-28T05:09:36.234Z", "round": 1, "t": 1795842576234, "type": "inject_before", "variant": "block"}
+{"at": "2026-11-28T05:09:36.359Z", "rc": 0, "round": 1, "t": 1795842576359, "type": "inject_after", "variant": "block"}
+{"at": "2026-11-28T05:09:50.160Z", "incident": "inc-d251222a-000012", "latency_ms": 13926, "round": 1, "severity": "warn", "t": 1795842590160, "type": "detect_found", "variant": "block"}
+{"at": "2026-11-28T05:09:50.608Z", "label": "detect", "round": 1, "t": 1795842590608, "type": "snapshot", "variant": "block"}
+{"at": "2026-11-28T05:09:58.898Z", "msg": "at 14s: 2 k3s-exp-e4 rule(s) in the frontend namespace; frontend GET / answers 000", "round": 1, "t": 1795842598898, "type": "note", "variant": "block"}
+{"at": "2026-11-28T05:10:51.456Z", "msg": "at 74s: 2 k3s-exp-e4 rule(s) in the frontend namespace; frontend GET / answers 500", "round": 1, "t": 1795842651456, "type": "note", "variant": "block"}
+{"at": "2026-11-28T05:11:21.441Z", "msg": "at 104s: 2 k3s-exp-e4 rule(s) in the frontend namespace; frontend GET / answers 500", "round": 1, "t": 1795842681441, "type": "note", "variant": "block"}
+{"at": "2026-11-28T05:11:51.400Z", "msg": "at 134s: 2 k3s-exp-e4 rule(s) in the frontend namespace; frontend GET / answers 500", "round": 1, "t": 1795842711400, "type": "note", "variant": "block"}
+{"at": "2026-11-28T05:12:21.429Z", "msg": "at 164s: 2 k3s-exp-e4 rule(s) in the frontend namespace; frontend GET / answers 500", "round": 1, "t": 1795842741429, "type": "note", "variant": "block"}
+{"at": "2026-11-28T05:12:36.799Z", "round": 1, "t": 1795842756799, "type": "recover_before", "variant": "block"}
+{"at": "2026-11-28T05:12:37.302Z", "rc": 0, "round": 1, "t": 1795842757302, "type": "recover_after", "variant": "block"}
+{"at": "2026-11-28T05:12:37.550Z", "round": 1, "t": 1795842757550, "type": "restored", "variant": "block", "what": "frontend GET / answers 200"}
+{"at": "2026-11-28T05:12:46.732Z", "incident": "inc-d251222a-000012", "latency_ms": 9933, "round": 1, "t": 1795842766732, "type": "recover_found", "variant": "block"}
+{"at": "2026-11-28T05:12:47.079Z", "label": "recovered", "round": 1, "t": 1795842767079, "type": "snapshot", "variant": "block"}
+{"at": "2026-11-28T05:14:48.431Z", "round": 1, "t": 1795842888431, "transition_lines": 0, "type": "hub_log", "variant": "block"}
+{"at": "2026-11-28T05:14:47.329Z", "round": 1, "t": 1795842887329, "type": "round_end", "variant": "block"}

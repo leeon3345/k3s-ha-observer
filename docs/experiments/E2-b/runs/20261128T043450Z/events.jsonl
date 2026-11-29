@@ -1,0 +1,22 @@
+{"at": "2026-11-28T04:34:50.904Z", "experiment": "e2-hang", "repeat": 1, "round": 0, "t": 1795840490904, "title": "E2-b no answer (SIGSTOP): currencyservice", "type": "run_start", "variant": ""}
+{"at": "2026-11-28T04:34:57.215Z", "ok": 1, "round": 0, "t": 1795840497215, "type": "preflight", "variant": ""}
+{"at": "2026-11-28T04:34:57.319Z", "expect": "detect", "forbid": "", "hold_s": 120, "hub_offset_ms": -3, "note": "kill -STOP on the main process of currencyservice for 120s", "primary_kinds": "availability", "primary_targets": "currencyservice", "related": "dependency@frontend,latency@frontend,availability@frontend", "round": 1, "t": 1795840497319, "type": "round_start", "variant": "hang"}
+{"at": "2026-11-28T04:34:57.614Z", "label": "baseline", "round": 1, "t": 1795840497614, "type": "snapshot", "variant": "hang"}
+{"at": "2026-11-28T04:34:58.360Z", "msg": "target currencyservice-8c86f946c-cnmp2 on master-3, container main PID 297742", "round": 1, "t": 1795840498360, "type": "note", "variant": "hang"}
+{"at": "2026-11-28T04:34:58.605Z", "msg": "pod currencyservice-8c86f946c-cnmp2 before: Running ready=true restarts=0", "round": 1, "t": 1795840498605, "type": "note", "variant": "hang"}
+{"at": "2026-11-28T04:34:58.656Z", "round": 1, "t": 1795840498656, "type": "inject_before", "variant": "hang"}
+{"at": "2026-11-28T04:34:58.801Z", "rc": 0, "round": 1, "t": 1795840498801, "type": "inject_after", "variant": "hang"}
+{"at": "2026-11-28T04:35:11.805Z", "incident": "inc-d251222a-000008", "latency_ms": 13149, "round": 1, "severity": "down", "t": 1795840511805, "type": "detect_found", "variant": "hang"}
+{"at": "2026-11-28T04:35:12.306Z", "label": "detect", "round": 1, "t": 1795840512306, "type": "snapshot", "variant": "hang"}
+{"at": "2026-11-28T04:35:12.720Z", "msg": "pod currencyservice-8c86f946c-cnmp2 at 13s: Running ready=true restarts=0", "round": 1, "t": 1795840512720, "type": "note", "variant": "hang"}
+{"at": "2026-11-28T04:35:42.784Z", "msg": "pod currencyservice-8c86f946c-cnmp2 at 43s: Running ready=true restarts=1", "round": 1, "t": 1795840542784, "type": "note", "variant": "hang"}
+{"at": "2026-11-28T04:36:13.045Z", "msg": "pod currencyservice-8c86f946c-cnmp2 at 73s: Running ready=true restarts=1", "round": 1, "t": 1795840573045, "type": "note", "variant": "hang"}
+{"at": "2026-11-28T04:36:42.126Z", "msg": "pod currencyservice-8c86f946c-cnmp2 at 103s: Running ready=true restarts=1", "round": 1, "t": 1795840602126, "type": "note", "variant": "hang"}
+{"at": "2026-11-28T04:36:59.572Z", "round": 1, "t": 1795840619572, "type": "recover_before", "variant": "hang"}
+{"at": "2026-11-28T04:37:00.148Z", "rc": 0, "round": 1, "t": 1795840620148, "type": "recover_after", "variant": "hang"}
+{"at": "2026-11-28T04:37:00.602Z", "msg": "pod currencyservice-8c86f946c-cnmp2 after recovery: Running ready=true restarts=1", "round": 1, "t": 1795840620602, "type": "note", "variant": "hang"}
+{"at": "2026-11-28T04:35:37.000Z", "round": 1, "t": 1795840537000, "type": "restored", "variant": "hang", "what": "Pod Ready transition"}
+{"at": "2026-11-28T04:37:01.107Z", "incident": "inc-d251222a-000008", "latency_ms": 1535, "round": 1, "t": 1795840621107, "type": "recover_found", "variant": "hang"}
+{"at": "2026-11-28T04:37:01.430Z", "label": "recovered", "round": 1, "t": 1795840621430, "type": "snapshot", "variant": "hang"}
+{"at": "2026-11-28T04:39:02.694Z", "round": 1, "t": 1795840742694, "transition_lines": 4, "type": "hub_log", "variant": "hang"}
+{"at": "2026-11-28T04:39:01.572Z", "round": 1, "t": 1795840741572, "type": "round_end", "variant": "hang"}

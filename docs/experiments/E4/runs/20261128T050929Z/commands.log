@@ -1,0 +1,45 @@
+2026-11-28T05:09:29.613Z $ kubectl --request-timeout=30s get ns online-boutique -o name
+2026-11-28T05:09:29.866Z $ GET /api/v1/summary and /api/v1/incidents on the Hub (python3 exp_tool.py hub-check)
+2026-11-28T05:09:30.045Z $ ssh master-1 -- 'date -u +%s.%N'
+2026-11-28T05:09:30.147Z $ ssh master-2 -- 'date -u +%s.%N'
+2026-11-28T05:09:30.240Z $ ssh master-3 -- 'date -u +%s.%N'
+2026-11-28T05:09:30.553Z $ curl -s -o /dev/null -m 6 -w '%{http_code}' http://<ip>:30349/
+2026-11-28T05:09:30.716Z $ ssh master-1 -- 'sudo -n true 2>/dev/null || { echo NO_SUDO; exit 0; }
+ps -eo stat=,pid=,comm= | awk '\''$1 ~ /^T/ { print "STOPPED:" $3 "[" $2 "]" }'\''
+for cid in $(sudo -n k3s crictl ps -q --label io.kubernetes.pod.namespace=online-boutique 2>/dev/null); do
+  pid=$(sudo -n k3s crictl inspect --output go-template --template '\''{{.info.pid}}'\'' "$cid" 2>/dev/null)
+  [ -n "$pid" ] || continue
+  name=$(sudo -n k3s crictl inspect --output go-template --template '\''{{index .status.labels "io.kubernetes.pod.name"}}'\'' "$cid" 2>/dev/null)
+  sudo -n nsenter -t "$pid" -n tc qdisc show dev eth0 2>/dev/null | grep -q netem && echo "NETEM:${name:-$cid}"
+  sudo -n nsenter -t "$pid" -n iptables-save 2>/dev/null | grep -q k3s-exp && echo "IPTABLES:${name:-$cid}"
+done
+sudo -n iptables-save 2>/dev/null | grep -q k3s-exp && echo "IPTABLES:node"
+echo DONE'
+2026-11-28T05:09:32.210Z $ ssh master-2 -- <the same residue check script as above>
+2026-11-28T05:09:33.018Z $ ssh master-3 -- <the same residue check script as above>
+2026-11-28T05:09:34.604Z $ kubectl --request-timeout=30s -n online-boutique get deploy -o 'jsonpath={range .items[*]}{.metadata.name}={.spec.replicas}{"\n"}{end}'
+2026-11-28T05:09:34.722Z $ kubectl --request-timeout=30s -n online-boutique get networkpolicy -o name
+2026-11-28T05:09:35.040Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r1-block-baseline-*.json
+2026-11-28T05:09:35.331Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r1-block-baseline-pods.txt
+2026-11-28T05:09:35.449Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=frontend --field-selector=status.phase=Running -o 'jsonpath={.items[0].metadata.name} {.items[0].spec.nodeName}'
+2026-11-28T05:09:35.561Z $ ssh master-1 -- 'cid=$(sudo -n k3s crictl ps -q --state running --label io.kubernetes.pod.name=frontend-64779c878-6zgrw --label io.kubernetes.pod.namespace=online-boutique | head -n 1); [ -n "$cid" ] && sudo -n k3s crictl inspect --output go-template --template '\''{{.info.pid}}'\'' "$cid"'
+2026-11-28T05:09:35.858Z $ kubectl --request-timeout=30s -n online-boutique get svc productcatalogservice -o 'jsonpath={.spec.clusterIP}'
+2026-11-28T05:09:35.963Z $ kubectl --request-timeout=30s -n online-boutique get pods -l app=productcatalogservice -o 'jsonpath={.items[*].status.podIP}'
+2026-11-28T05:09:36.066Z $ ssh master-1 -- 'sudo -n nsenter -t 8074 -n iptables -S OUTPUT >/dev/null && echo iptables-ok'
+2026-11-28T05:09:36.291Z $ ssh master-1 -- 'for ip in <ip> <ip>; do sudo -n nsenter -t 8074 -n iptables -I OUTPUT 1 -d $ip -p tcp --dport 3550 -m comment --comment k3s-exp-e4 -j DROP || exit 1; done'
+2026-11-28T05:09:50.292Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r1-block-detect-*.json
+2026-11-28T05:09:50.665Z $ ssh master-1 -- 'sudo -n nsenter -t 8074 -n iptables -S OUTPUT | grep -c k3s-exp-e4'
+2026-11-28T05:09:50.751Z $ curl -s -o /dev/null -m 8 -w '%{http_code}' http://<ip>:30349/
+2026-11-28T05:10:51.179Z $ ssh master-1 -- 'sudo -n nsenter -t 8074 -n iptables -S OUTPUT | grep -c k3s-exp-e4'
+2026-11-28T05:10:51.290Z $ curl -s -o /dev/null -m 8 -w '%{http_code}' http://<ip>:30349/
+2026-11-28T05:11:21.184Z $ ssh master-1 -- 'sudo -n nsenter -t 8074 -n iptables -S OUTPUT | grep -c k3s-exp-e4'
+2026-11-28T05:11:21.280Z $ curl -s -o /dev/null -m 8 -w '%{http_code}' http://<ip>:30349/
+2026-11-28T05:11:51.168Z $ ssh master-1 -- 'sudo -n nsenter -t 8074 -n iptables -S OUTPUT | grep -c k3s-exp-e4'
+2026-11-28T05:11:51.256Z $ curl -s -o /dev/null -m 8 -w '%{http_code}' http://<ip>:30349/
+2026-11-28T05:12:21.156Z $ ssh master-1 -- 'sudo -n nsenter -t 8074 -n iptables -S OUTPUT | grep -c k3s-exp-e4'
+2026-11-28T05:12:21.245Z $ curl -s -o /dev/null -m 8 -w '%{http_code}' http://<ip>:30349/
+2026-11-28T05:12:36.864Z $ ssh master-1 -- 'sudo -n nsenter -t 8074 -n iptables -S OUTPUT </dev/null | grep -- '\''k3s-exp-e4'\'' | sed '\''s/^-A /-D /'\'' | while read -r r; do sudo -n nsenter -t 8074 -n iptables $r </dev/null; done; true'
+2026-11-28T05:12:36.975Z $ ssh master-1 -- 'cid=$(sudo -n k3s crictl ps -q --state running --label io.kubernetes.pod.name=frontend-64779c878-6zgrw --label io.kubernetes.pod.namespace=online-boutique | head -n 1); [ -n "$cid" ] && sudo -n k3s crictl inspect --output go-template --template '\''{{.info.pid}}'\'' "$cid"'
+2026-11-28T05:12:46.841Z $ GET /api/v1/{summary,services,nodes,incidents,topology} -> snapshots/r1-block-recovered-*.json
+2026-11-28T05:12:47.106Z $ kubectl -n online-boutique get pods -o custom-columns=NAME,PHASE,READY,RESTARTS,NODE   # -> snapshots/r1-block-recovered-pods.txt
+2026-11-28T05:14:48.138Z $ kubectl --request-timeout=60s -n observer-system logs deploy/observer-hub --since-time=2026-11-28T05:08:36.234Z | python3 exp_tool.py transitions --out snapshots/r1-block-hub-transitions.jsonl
