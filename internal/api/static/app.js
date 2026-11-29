@@ -959,22 +959,29 @@
         svg.append(sv('text', { class: 'thr-label ' + lv, x: m.l + 5, y: Y(th.value) - 4 }, th.label));
       });
     });
-    // Shade gaps with no samples.
-    var staleDrawn = {};
+    // Shade gaps with no samples, merging overlapping spans across series.
+    var rawSpans = [];
     series.forEach(function (s) {
       var rs = runs(s.points);
-      var spans = [];
-      for (var k = 1; k < rs.length; k++) spans.push([rs[k - 1][rs[k - 1].length - 1][0], rs[k][0][0]]);
+      for (var k = 1; k < rs.length; k++) rawSpans.push([rs[k - 1][rs[k - 1].length - 1][0], rs[k][0][0]]);
       var lastT = rs[rs.length - 1][rs[rs.length - 1].length - 1][0];
-      if (x1 - lastT > STALE_MS) spans.push([lastT, x1]);
-      spans.forEach(function (sp) {
-        var key = sp[0] + ':' + sp[1];
-        if (staleDrawn[key]) return;
-        staleDrawn[key] = true;
-        var xa = X(Math.max(sp[0], x0)), xb = X(sp[1]);
-        svg.append(sv('rect', { class: 'stale', x: xa, y: m.t, width: Math.max(0, xb - xa), height: ih }));
-        if (xb - xa > 70) svg.append(sv('text', { class: 'stale-label', x: (xa + xb) / 2, y: m.t + 16, 'text-anchor': 'middle' }, '수집 중단'));
-      });
+      if (x1 - lastT > STALE_MS) rawSpans.push([lastT, x1]);
+    });
+    rawSpans.sort(function (a, b) { return a[0] - b[0]; });
+    var merged = [];
+    rawSpans.forEach(function (sp) {
+      var a = Math.max(sp[0], x0), b = Math.min(sp[1], x1);
+      if (b <= a) return;
+      if (merged.length && a <= merged[merged.length - 1][1]) {
+        merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], b);
+      } else {
+        merged.push([a, b]);
+      }
+    });
+    merged.forEach(function (sp) {
+      var xa = X(sp[0]), xb = X(sp[1]);
+      svg.append(sv('rect', { class: 'stale', x: xa, y: m.t, width: Math.max(0, xb - xa), height: ih }));
+      if (xb - xa > 70) svg.append(sv('text', { class: 'stale-label', x: (xa + xb) / 2, y: m.t + ih * 0.625 + 4, 'text-anchor': 'middle' }, '수집 중단'));
     });
     series.forEach(function (s, idx) {
       var meta = SERIES_META[s.name] || { cls: 's-cpu' };
