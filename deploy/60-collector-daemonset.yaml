@@ -66,7 +66,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: collector
-          image: docker.io/leeon3345/k3s-ha-observer@sha256:4f3c839177b3961335ebde05afedf6e76c30e27490c7c96209a15cfdb44b9477
+          image: docker.io/leeon3345/k3s-ha-observer@sha256:bfddf565a8f8976a6661d57d670678f1110c077dbc52b46328b24aea319dc6ed
           imagePullPolicy: IfNotPresent
           command: ["agent"]
           args: ["--mode=conntrack"]
