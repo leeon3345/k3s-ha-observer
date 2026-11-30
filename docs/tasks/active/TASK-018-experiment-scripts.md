@@ -1,21 +1,21 @@
-# TASK-018: 장애 실험 스크립트 (E0~E5)
+# TASK-018: 장애 실험 스크립트 (E0\~E5)
 
 - Status: APPROVED (2026-11-28, Human. 사후 승인: 구현(dc6122e)이 Design 지시문으로 먼저 이뤄졌고, 검토 뒤 Task로 등록하며 승인함)
 - Related ADR: [ADR-002](../../decisions/ADR-002-probe-strategy.md) D6(E4), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md)(E5), [ADR-006](../../decisions/ADR-006-detection-engine.md), [ADR-007](../../decisions/ADR-007-storage-durability.md)
 - Date: 2026-11-28
 - Branch: `claude/chaos-experiment-scripts-2b28a6` (사람 결정: 이 이름 유지)
-- 명세: 2026-11-28 Design 지시문 "장애 실험 스크립트 (E0~E5) 작성"과 병렬 작업 주의(recovery_evidence 두 형식)
+- 명세: 2026-11-28 Design 지시문 "장애 실험 스크립트 (E0\~E5) 작성"과 병렬 작업 주의(recovery_evidence 두 형식)
 - 선행: TASK-013(절차서)·015(Incident 저장) 완료. **실행은 TASK-017 이미지가 적용된 뒤 E0부터 사람이 한다.** 머지는 그 전이어도 된다
 
 ## Objective
 
-과제 §10 필수 실험(E1~E5)과 기준선(E0)을 사람이 명령 한 줄로 실행하고, 주입·탐지·복구 시각, 판정 근거, 오탐/미탐을 자동으로 기록하는 스크립트를 둔다. 스크립트는 클러스터를 바꾸므로 **사람이 실행한다**(Playbook §7.4·§7.5). Development는 작성만 한다.
+과제 §10 필수 실험(E1\~E5)과 기준선(E0)을 사람이 명령 한 줄로 실행하고, 주입·탐지·복구 시각, 판정 근거, 오탐/미탐을 자동으로 기록하는 스크립트를 둔다. 스크립트는 클러스터를 바꾸므로 **사람이 실행한다**(Playbook §7.4·§7.5). Development는 작성만 한다.
 
 ## Scope / Out of Scope
 
 ### Scope
 
-- `scripts/exp/`: `lib.sh`(preflight, 시각·스냅샷 기록, 탐지·복구 대기, 오탐 판정, trap 복구, `--dry-run`·`--repeat`·`--shots`), `exp_tool.py`(Hub 조회, 장애 매칭, `summary.md`·`results.json`), `config.env`, `e0-baseline.sh`~`e5-node.sh`, `run-all.sh`, `shot.py`, `README.md`
+- `scripts/exp/`: `lib.sh`(preflight, 시각·스냅샷 기록, 탐지·복구 대기, 오탐 판정, trap 복구, `--dry-run`·`--repeat`·`--shots`), `exp_tool.py`(Hub 조회, 장애 매칭, `summary.md`·`results.json`), `config.env`, `e0-baseline.sh`\~`e5-node.sh`, `run-all.sh`, `shot.py`, `README.md`
 - 결과 기본 위치: `docs/experiments/<E#>/runs/<UTC시각>/` (2026-11-28 결정, 이 Task의 변경)
 - `docs/experiments/PROCEDURES.md`: 8절 E4를 iptables 방식으로, E1·E2·E3 기본 대상을 currencyservice(E1은 recommendationservice)로, 기록 폴더 경로를 위 위치로 고친다
 - 로컬 검증: `test-report.sh`(저장 JSON 샘플), `test-e2e.sh`(가짜 Hub·kubectl·ssh)
@@ -46,7 +46,7 @@
 
 ## Test Plan
 
-- 로컬: AC1~7(`shellcheck -x scripts/exp/*.sh`, `scripts/exp/test-report.sh`, `scripts/exp/test-e2e.sh`, 각 `--dry-run`).
+- 로컬: AC1\~7(`shellcheck -x scripts/exp/*.sh`, `scripts/exp/test-report.sh`, `scripts/exp/test-e2e.sh`, 각 `--dry-run`).
 - 사람: AC8. 클러스터를 건드리는 명령(`crictl`·`nsenter`·`iptables`·`tc`·`utmctl`)은 이 환경에서 검증하지 못했다.
 
 ## Expected Evidence

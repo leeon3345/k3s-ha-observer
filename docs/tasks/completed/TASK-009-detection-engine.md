@@ -1,7 +1,7 @@
 # TASK-009: 탐지 엔진 — Heartbeat·노드 판정, 서비스·자원 판정, Incident
 
 - Status: DONE (2026-11-22, Human)
-- Related ADR: [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1~D6 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1~D8 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D5 (Accepted)
+- Related ADR: [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1\~D6 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1\~D8 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D5 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/009-detection-engine`
 - 선행: TASK-004 머지, ADR-005·006 Accepted(2026-11-20 승인됨)
@@ -23,7 +23,7 @@ ADR-005·006의 규칙을 **순수 함수**로 구현한다: `Step(현재 상태
    - 1초 평가, 10초 Suspected·15초 Unreachable. 연속 2회 수신으로 복구, 복구 시각은 첫 수신.
    - 유예: Hub 가동 15초 + TokenReview 첫 성공 뒤 15초. 인증 검증 불가 가드(마지막 503 뒤 15초까지 새 판정 보류, 관측자 문제 표시).
    - 교차 근거 분류(노드 장애 의심 / Agent 이상 / 원인 미상 / Agent 재시작), 새 `boot_id`면 Incident 없이 이벤트.
-3. **서비스 판정** (ADR-006 D1~D4-1)
+3. **서비스 판정** (ADR-006 D1\~D4-1)
    - 지점별 연속 결과, 1초 평가, 신선도 만료 15초. DOWN = 2곳 이상이 각각 연속 2회 실패. Suspected 규칙, Agent 2곳 이상 Unreachable이면 Suspected까지만.
    - 단기 재시작 보조 규칙(앞뒤 10초 K8s 근거), 실패 없는 재시작은 이벤트.
    - 원인 분류표(연결 거부·연결 timeout·헬스 timeout·`NOT_SERVING`·업무 호출 실패 → 의존 구간 의심).
@@ -59,7 +59,7 @@ ADR-005·006의 규칙을 **순수 함수**로 구현한다: `Step(현재 상태
 ## Test Plan
 
 - AI: 표·속성·시나리오 테스트, CI.
-- 사람: E1~E5 실험(TASK-013 절차)에서 실제 탐지 지연·오탐 확인.
+- 사람: E1\~E5 실험(TASK-013 절차)에서 실제 탐지 지연·오탐 확인.
 
 ## Expected Evidence
 
@@ -83,5 +83,5 @@ ADR-005·006의 규칙을 **순수 함수**로 구현한다: `Step(현재 상태
 ### 남는 일 (2026-11-22, Human)
 
 - 기준선은 설정 초기값(연결·헬스 10ms, 업무 호출 25ms)만 쓴다. 학습·DB 저장은 3단계다.
-- 업무 호출 지연 판정선 75ms가 ADR-002 V2 실측 p95 66ms에 가깝다([adr-006-review-log.md](../../architecture/adr-006-review-log.md) DR-13). E1~E5 실험(TASK-013)에서 정상 상태 지연 WARN이 뜨면 `BaselineBusiness`부터 조정한다.
-- 실제 탐지 지연·오탐은 Test Plan의 사람 검증(E1~E5)으로 확인한다.
+- 업무 호출 지연 판정선 75ms가 ADR-002 V2 실측 p95 66ms에 가깝다([adr-006-review-log.md](../../architecture/adr-006-review-log.md) DR-13). E1\~E5 실험(TASK-013)에서 정상 상태 지연 WARN이 뜨면 `BaselineBusiness`부터 조정한다.
+- 실제 탐지 지연·오탐은 Test Plan의 사람 검증(E1\~E5)으로 확인한다.

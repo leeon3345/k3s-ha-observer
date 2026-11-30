@@ -1,6 +1,6 @@
 # Experiments Index
 
-과제 필수 실험 E1~E5의 기록 목록이다. 기록 항목과 지표 정의는 [Playbook §9](../../ENGINEERING_PLAYBOOK.md#9-검증과-증거)를 따른다.
+과제 필수 실험 E1\~E5의 기록 목록이다. 기록 항목과 지표 정의는 [Playbook §9](../../ENGINEERING_PLAYBOOK.md#9-검증과-증거)를 따른다.
 장애 주입과 복구 조치는 사람이 실행한다(Playbook §7 Level 3).
 
 | ID | 실험 | 장애 주입 방법 | 상태 | 기록 |

@@ -5,14 +5,14 @@
 - Date: 2026-11-20
 - Branch: `task/004-wire-v1-contract`
 - 선행: TASK-003 머지(경계 위반 수정으로 `Path`·`Result`가 `wire`로 옮겨진 뒤)
-- 후행: 묶음 2 전체(TASK-002·005~010)가 이 계약을 쓴다
+- 후행: 묶음 2 전체(TASK-002·005\~010)가 이 계약을 쓴다
 
 > `APPROVED` 전에는 구현하지 않는다(Playbook §4).
 
 ## Background
 
 - 지금 `wire.Batch`는 Heartbeat 필드만 있다(TASK-001). 메트릭(ADR-003)·Probe 결과(ADR-002)·늦은 배치 표시(ADR-006 D1)·대상 목록 전달(ADR-002 D5)이 들어갈 자리가 없다.
-- 묶음 2에서 Agent 쪽(002·005·006)과 Hub 쪽(007~010)을 **동시에** 만들려면 둘이 주고받는 형식을 먼저 고정해야 한다. 이 Task는 그 형식만 만든다.
+- 묶음 2에서 Agent 쪽(002·005·006)과 Hub 쪽(007\~010)을 **동시에** 만들려면 둘이 주고받는 형식을 먼저 고정해야 한다. 이 Task는 그 형식만 만든다.
 - 200 응답의 결과값이 TASK-001(`applied`/`stale_seq`/`stale_boot`)과 ADR-007 D3-1(`AcceptedVolatile`/`Duplicate`)에서 다르다(검토 [27]).
 - 입력 검증이 `agent_time`을 Hub 시각 + 30초까지만 받고, `boot_started_at > agent_time`이면 400으로 거부한다. 거부된 배치는 Heartbeat가 아니어서 시계 문제만으로 살아 있는 노드가 Unreachable이 된다(ADR-005 D5, 검토 [24]).
 
@@ -129,7 +129,7 @@
 - `target_id`, `kind`(`connect`·`health`·`business`), `observed_at`, `connect_ms`, `response_ms`, `outcome`, `http_status`.
 - 한 연결의 결과는 `connect`와 `health` 두 항목으로 나눈다(2026-11-20 확정). `connect_ms`는 `connect`에만, `response_ms`는 `health`·`business`에만 싣는다. 다른 쪽이 0이 아니면 `invalid_probe_timing`이다. 둘은 유한하고 0 ≤ ms ≤ 600,000이다.
 - `outcome` 허용값은 `kind`마다 다르다(ADR-006 D3의 분류와 같은 구분). `connect`: `ok`·`refused`·`timeout`·`reset`·`error`. `health`: `ok`·`timeout`·`reset`·`not_serving`·`http_status`·`error`. `business`: `ok`·`timeout`·`reset`·`http_status`·`error`. 위반은 `invalid_probe_outcome`이다.
-- `http_status`는 0(없음) 또는 100~599다. `connect`에는 붙지 않고, `outcome`이 `http_status`면 0이 아니어야 한다(`invalid_probe_http_status`).
+- `http_status`는 0(없음) 또는 100\~599다. `connect`에는 붙지 않고, `outcome`이 `http_status`면 0이 아니어야 한다(`invalid_probe_http_status`).
 - 사유: `invalid_probe_target_id`, `invalid_probe_kind`, `missing_probe_observed_at`, `probe_observed_at_in_future`.
 
 ### 200 응답 (`internal/wire/response.go`)

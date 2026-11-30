@@ -1,10 +1,10 @@
 # deploy/ — observer-system 배포 매니페스트
 
-TASK-011 산출물이다. 근거는 [ADR-008](../docs/decisions/ADR-008-permissions-isolation.md) D1~D6·D9,
+TASK-011 산출물이다. 근거는 [ADR-008](../docs/decisions/ADR-008-permissions-isolation.md) D1\~D6·D9,
 [ADR-001](../docs/decisions/ADR-001-observer-architecture.md) D2·D4,
 [ADR-005](../docs/decisions/ADR-005-heartbeat-node-failure.md) D1,
 [ADR-009](../docs/decisions/ADR-009-dashboard.md) D5,
-[ADR-010](../docs/decisions/ADR-010-go-build-image.md) D3~D5,
+[ADR-010](../docs/decisions/ADR-010-go-build-image.md) D3\~D5,
 [ADR-007](../docs/decisions/ADR-007-storage-durability.md) Security.
 
 **적용은 사람이 한다**(ADR-008 D9, Playbook §7.4·§7.5). AI 세션은 클러스터에 접근하지 않는다.

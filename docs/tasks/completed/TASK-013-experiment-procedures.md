@@ -1,7 +1,7 @@
-# TASK-013: E1~E5·E5-H 실험 절차서와 기록 스크립트
+# TASK-013: E1\~E5·E5-H 실험 절차서와 기록 스크립트
 
 - Status: DONE (2026-11-23, Human)
-- Related ADR: [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D3·V1~V8 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1~D6·V1~V11 (Accepted), [ADR-003](../../decisions/ADR-003-metrics-collection-path.md) V6 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D5 증거 절차 (Accepted), [ADR-011](../../decisions/ADR-011-observed-communication.md) D6 트래픽 스크립트 (Accepted), [experiments/INDEX.md](../../experiments/INDEX.md) "절차서에 넣을 조건"(사람 결정 2026-11-20), [adr-review-2026-11-20.md](../../architecture/adr-review-2026-11-20.md) [6]·[7]·[8]
+- Related ADR: [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D3·V1\~V8 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1\~D6·V1\~V11 (Accepted), [ADR-003](../../decisions/ADR-003-metrics-collection-path.md) V6 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D5 증거 절차 (Accepted), [ADR-011](../../decisions/ADR-011-observed-communication.md) D6 트래픽 스크립트 (Accepted), [experiments/INDEX.md](../../experiments/INDEX.md) "절차서에 넣을 조건"(사람 결정 2026-11-20), [adr-review-2026-11-20.md](../../architecture/adr-review-2026-11-20.md) [6]·[7]·[8]
 - Date: 2026-11-22
 - Branch: `docs/task-013-experiment-procedures`
 - 선행: 없음(문서·스크립트 Task라 TASK-012·015와 동시에 쓸 수 있다). **실행**은 TASK-012 머지 뒤, E5-H 실행은 TASK-015 머지 뒤
@@ -12,7 +12,7 @@
 
 ## Objective
 
-과제 문서 §10의 E1~E5와 E5-H를 사람이 같은 절차로 반복할 수 있게 하고, 각 실험에서 주입·탐지·복구 시각과 오탐·미탐을 기록해 보고서의 "기능 검증 및 결과 분석"(25점)에 바로 쓸 수 있는 자료를 남긴다. 과제 문서가 "AI 검증 스크립트의 PASS만으로는 불충분"하다고 했으므로, 기록은 명령·원본 출력·화면을 근거로 한다.
+과제 문서 §10의 E1\~E5와 E5-H를 사람이 같은 절차로 반복할 수 있게 하고, 각 실험에서 주입·탐지·복구 시각과 오탐·미탐을 기록해 보고서의 "기능 검증 및 결과 분석"(25점)에 바로 쓸 수 있는 자료를 남긴다. 과제 문서가 "AI 검증 스크립트의 PASS만으로는 불충분"하다고 했으므로, 기록은 명령·원본 출력·화면을 근거로 한다.
 
 ## Scope / Out of Scope
 
@@ -45,7 +45,7 @@
    - 대시보드 토큰은 실행할 때 묻고 파일에 쓰지 않는다. 번들은 조회 포트(NodePort 30080)의 `/api/v1/export`로 받는다.
 4. **요약 스크립트** `scripts/exp-summary.py` (Mac, 표준 라이브러리만): 기록 폴더의 `timeline`과 번들을 읽어 실험별 탐지 지연·첫 신호 지연·복구 감지 지연·Incident 수·분류를 표로 만든다. 이 표가 보고서 결과 절의 원자료다.
 5. **트래픽 스크립트** `scripts/ob-traffic.sh`: ADR-011 D6의 홈·상품 화면 `curl` 루프(`run`)와 E1-b용 동시 요청(`burst <동시 수> <초>`). 켠 시각·끈 시각을 `exp.sh mark`로 남기라고 출력한다.
-6. **INDEX 갱신**: `docs/experiments/INDEX.md`의 표에 E1-b·E2-a~c·E5-H 행을 더하고 절차서 링크를 단다. 상태는 "미실행" 그대로.
+6. **INDEX 갱신**: `docs/experiments/INDEX.md`의 표에 E1-b·E2-a\~c·E5-H 행을 더하고 절차서 링크를 단다. 상태는 "미실행" 그대로.
 
 ### Out of Scope
 
@@ -54,13 +54,13 @@
 | 실험 실행, 장애 주입, 결과 판정 | 사람 |
 | 탐지 규칙·임계값 조정 | 실험 뒤 사람 결정(ADR-006 D8 "실험 뒤 조정") |
 | 보고서 본문 | 별도(제출물) |
-| 토폴로지 증빙(L1~L3) | TASK-014 |
+| 토폴로지 증빙(L1\~L3) | TASK-014 |
 
 ## Acceptance Criteria
 
 | ID | 기준 | 판정 |
 |---|---|---|
-| AC1 | E1~E5·E1-b·E2-a~c·E5-H 각 절에 목적·사전 확인·주입·기대 판정·복구·기록·롤백이 있다. INDEX "절차서에 넣을 조건"을 모두 반영했다 | 문서 검토(사람) |
+| AC1 | E1\~E5·E1-b·E2-a\~c·E5-H 각 절에 목적·사전 확인·주입·기대 판정·복구·기록·롤백이 있다. INDEX "절차서에 넣을 조건"을 모두 반영했다 | 문서 검토(사람) |
 | AC2 | `exp.sh`·`ob-traffic.sh`는 `bash -n`·`shellcheck` 통과, 클러스터를 바꾸는 명령(`delete`·`scale`·`apply`·`kill`·`tc`)을 실행하지 않는다(grep 검사) | CI 또는 실행 로그 |
 | AC3 | `exp-summary.py`가 합성 기록 폴더(테스트 fixture)에서 기대한 지연 표를 낸다 | 테스트 로그 |
 | AC4 | (사람) TASK-012 배포 뒤 E2-a 한 번을 절차서대로 돌려 기록 폴더·요약 표가 만들어진다(드라이런) | 실행 출력 |
@@ -108,7 +108,7 @@ Status는 `APPROVED`(2026-11-23, Human) 그대로다. DONE은 사람이 정한�
 
 | ID | 판정 | 근거 |
 |---|---|---|
-| AC1 | 구현 완료, **사람 검토 대기** | `PROCEDURES.md` 2~10절이 E1·E1-b·E2-a·E2-b·E2-c·E3·E4·E5·E5-H 각각 목적·사전 확인·주입·기대 판정·복구·기록·롤백을 갖는다. 13절의 표가 INDEX "절차서에 넣을 조건"과 Q1~Q5를 절 번호에 대응시킨다. 검토는 사람이 한다 |
+| AC1 | 구현 완료, **사람 검토 대기** | `PROCEDURES.md` 2\~10절이 E1·E1-b·E2-a·E2-b·E2-c·E3·E4·E5·E5-H 각각 목적·사전 확인·주입·기대 판정·복구·기록·롤백을 갖는다. 13절의 표가 INDEX "절차서에 넣을 조건"과 Q1\~Q5를 절 번호에 대응시킨다. 검토는 사람이 한다 |
 | AC2 | 충족 (로컬 실행 로그) | 위 `bash -n`·`shellcheck`·금지 명령 검사. **CI(`ci.yml`)에는 shell 검사 단계가 없어 CI 판정은 없다** (`ci.yml`은 이 Task의 파일이 아니다) |
 | AC3 | 충족 | `exp-summary.py --self-test`: 합성 기록 폴더(E2-a·E5·E1·E2-c·NORMAL·E5-H)에서 탐지 지연 10.0초(Suspected 7초가 아니라 DOWN 10초), 첫 신호 5.0초, 복구 시간 30.0초, 복구 감지 15.0초, Hub 시계 오프셋 보정(E5 17초→15초, 보정 끔이면 "초과"), 노드 Incident 아래 묶인 서비스, 미탐·초과·정상 1시간 오탐, E5-H 열린 Incident 이어짐·`hub_instance_id`·`PERSIST_GAP` 이벤트를 표 행 문자열까지 검사 |
 | AC4 | 충족 (사람 실행 2026-11-23) | master-1에서 E2-a 1회를 절차서대로 실행. 기록 폴더와 요약 표가 만들어졌고, 요약 스크립트가 실제 `/api/v1/export` 번들을 오류 없이 읽었다. 아래 "AC4 드라이런 결과" |
@@ -163,6 +163,6 @@ Status는 `APPROVED`(2026-11-23, Human) 그대로다. DONE은 사람이 정한�
 - AC2·AC3: 로컬 실행 로그와 `--self-test`. AC4: master-1 드라이런([#70](https://github.com/leeon3345/k3s-ha-observer/pull/70), 머지 `15e8f5b`, CI `verify` success).
 - 1.4절에 기록 폴더를 노드에서 Mac으로 가져오는 단계를 더했다(이 DONE 커밋과 같은 PR).
 - 이 Task 밖으로 넘긴 것:
-  - 드라이런 기록 폴더 `docs/experiments/E2-a/2026-11-23-r1/`의 저장소 반영(사람, 1.4절 5~7번).
+  - 드라이런 기록 폴더 `docs/experiments/E2-a/2026-11-23-r1/`의 저장소 반영(사람, 1.4절 5\~7번).
   - Hub 번들의 `recovered_at`이 `closed_at`으로 대신 채워지는 문제(`internal/hub/incidents.go` `closedFromState`). 주석의 "두 번 수신 이상 늦지 않다" 전제가 오류율 창(ADR-006 D4-1·D6) 때문에 깨진다. → 2026-11-23 수정(`fix/hub-recovered-at`): 엔진 닫힘 이벤트에 `RecoveredAt` 필드를 싣고 Hub가 그 값을 쓴다. 클러스터 반영은 이미지 재빌드·배포 뒤.
   - ADR-006 D2("UP이 되면 바로 닫힌다")와 D6(구현)의 어긋남. → 2026-11-23 사람 결정: D6를 따른다. ADR-006 D2 문구와 변경 이력 수정.

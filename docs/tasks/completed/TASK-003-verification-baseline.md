@@ -100,7 +100,7 @@ AI의 자체 보고와 무관하게 기계가 판정하는 검사를 저장소�
 |---|---|
 | Ring Buffer 속성 테스트 | TASK-002 (아래 "후속 Task에 넣을 테스트") |
 | 탐지 엔진 속성 테스트 | ADR-006 승인 후 엔진 Task |
-| 실험 증거 자동 기록·스크린샷 | E1~E5 실험 Task |
+| 실험 증거 자동 기록·스크린샷 | E1\~E5 실험 Task |
 | Playbook §12 Hook(PostToolUse gofmt 등)·`.claude/` 설정 | 별도 정책 변경. 이 Task에서 `.claude/`를 만들지 않는다 |
 | GitHub Branch protection(CI 통과 필수) 설정 | 비공개 저장소·Free 플랜이라 지금은 쓸 수 없다(Q4). 머지 절차로 대체 |
 | golangci-lint, TLA+, Lean, UI 퍼징, 자동 수정 PR | 도입하지 않음 (아래 "도입 검토 결과") |
@@ -238,7 +238,7 @@ PR 브랜치(`task/003-verification-baseline`) ref로 `workflow_dispatch`를 시
   - 연속 2회 정상 수신 전에는 복구 이벤트를 내지 않는다(ADR-005).
   - 같은 장애에 대해 중복 이벤트를 내지 않는다(중복 억제).
 
-### E1~E5 실험 Task
+### E1\~E5 실험 Task
 
 - 실험 스크립트(사람이 실행)가 장애 주입 시각과 Hub API 응답을 자동으로 기록해, Playbook §9의 시각·지표를 증거 파일로 남긴다.
 - Dashboard 스크린샷은 사람의 Mac 브라우저(UTM 네트워크 접근 가능)에서 찍는다. 클라우드 브라우저는 NodePort에 닿지 않는다.
@@ -246,7 +246,7 @@ PR 브랜치(`task/003-verification-baseline`) ref로 `workflow_dispatch`를 시
 
 ### 선행 확인 (Task 아님)
 
-- TASK-001의 H1~H5(Docker Hub Push → 클러스터 실행)가 미실행이다. 빌드·이미지·실행 경로가 실제로 통과하는지 먼저 확인한다.
+- TASK-001의 H1\~H5(Docker Hub Push → 클러스터 실행)가 미실행이다. 빌드·이미지·실행 경로가 실제로 통과하는지 먼저 확인한다.
 
 ## 도입 검토 결과 (2026-11-20)
 

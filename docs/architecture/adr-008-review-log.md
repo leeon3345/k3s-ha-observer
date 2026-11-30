@@ -1,7 +1,7 @@
 # ADR-008 설계 검토 기록
 
 - 기간: 2026-11-17
-- 대상: [ADR-008](../decisions/ADR-008-permissions-isolation.md) D1~D9
+- 대상: [ADR-008](../decisions/ADR-008-permissions-isolation.md) D1\~D9
 - 범위: Namespace, PSA, 워크로드 RBAC, Hub 인증, NetworkPolicy, AI 계정, Online Boutique 이전
 - 목적: 선택지 검토에서 바뀐 권고와 사람 결정의 근거를 남긴다.
 - 표기: 이 파일은 검토 경과만 기록하며, ADR 결정이나 승인 상태를 변경하지 않는다.
@@ -57,5 +57,5 @@
 - hostNetwork 수집기의 출발 주소(V5).
 - TokenReview 응답에 노드 이름이 실리는지, Hub 전용 audience 토큰을 kubelet·API 서버가 거부하는지(V3).
 - Hub 재배치 직후 재검증 지연(V7).
-- ~~Online Boutique가 Namespace 이전 뒤 정상 동작하는지(V9)~~ → 이전 성공(2026-11-17). 장시간 동작과 E1~E5는 실험에서 확인.
+- ~~Online Boutique가 Namespace 이전 뒤 정상 동작하는지(V9)~~ → 이전 성공(2026-11-17). 장시간 동작과 E1\~E5는 실험에서 확인.
 - conntrack 수집기 추가 통제(보류), 실행 UID(ADR-011 V14).

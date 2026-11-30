@@ -6,7 +6,7 @@
 - Branch: `task/001-go-skeleton`
 
 > `APPROVED` 전에는 Go 코드, `go.mod`, 패키지 구조를 만들지 않는다(Playbook §4). 이 문서는 설계 초안이다.
-> 아래 **"승인 전 확인할 질문"**(Q1~Q6)은 2026-11-11에 모두 결정됐다(사람). `APPROVED`는 사람이 따로 결정한다. **선행 조건(충족)**: Q4에 따른 ADR-010·CLAUDE.md 개정이 PR #16(머지 커밋 `a078d7b`)으로 머지되었고, 이 문서의 Go 버전 표기를 `go1.27.4`로 맞췄다. 외부 리뷰 반영 내역은 맨 끝 "검토 반영 기록"에 있다.
+> 아래 **"승인 전 확인할 질문"**(Q1\~Q6)은 2026-11-11에 모두 결정됐다(사람). `APPROVED`는 사람이 따로 결정한다. **선행 조건(충족)**: Q4에 따른 ADR-010·CLAUDE.md 개정이 PR #16(머지 커밋 `a078d7b`)으로 머지되었고, 이 문서의 Go 버전 표기를 `go1.27.4`로 맞췄다. 외부 리뷰 반영 내역은 맨 끝 "검토 반영 기록"에 있다.
 
 ## Objective
 
@@ -149,12 +149,12 @@ internal/collector/      Hub 수신 핸들러(POST /v1/batches), Agent별 마지
 | 필드 | 근거 | 규칙 |
 |---|---|---|
 | `schema_version` | ADR-001 D3 "스키마" | `1`만 받는다. 다르면 400(미지원 버전) |
-| `agent_id` | ADR-001 D3 | 노드 이름 규칙(소문자·숫자·`-`·`.`, 1~253자). 위반 400 |
+| `agent_id` | ADR-001 D3 | 노드 이름 규칙(소문자·숫자·`-`·`.`, 1\~253자). 위반 400 |
 | `boot_id` | ADR-001 D3 | 프로세스 시작마다 `crypto/rand` 16바이트 → 32자 소문자 hex. 위반 400 |
 | `seq` | ADR-001 D3 | boot 안에서 1부터 증가. 0이면 400 |
 | `boot_started_at` | ADR-001 D3 "현재 상태는 가장 최근 boot 기준" | 이 boot의 시작 시각(RFC 3339, Agent 시계). 빈 값, `agent_time`보다 늦음, Hub `recv_time` + `max-clock-skew`(30초)보다 늦음 → 400. 아래 "현재 boot 판정"에 쓴다 |
 | `agent_time` | ADR-001 D3 | RFC 3339. 빈 값, Hub `recv_time` + `max-clock-skew`보다 늦음 → 400. **진단용이다.** Heartbeat 신선도는 Hub `recv_time`으로 판정한다(ADR-001 D3) |
-| `agent_version` | ADR-001 D2 트레이드오프(롤링 중 버전 공존) | 선택 필드. 0~64자, `[A-Za-z0-9._+-]`만. 위반 400. Hub `/diag`에 그대로 노출되므로 제한한다 |
+| `agent_version` | ADR-001 D2 트레이드오프(롤링 중 버전 공존) | 선택 필드. 0\~64자, `[A-Za-z0-9._+-]`만. 위반 400. Hub `/diag`에 그대로 노출되므로 제한한다 |
 
 - **별도 Heartbeat 경로를 만들지 않고 배치 경로를 그대로 쓴다.** ADR-001 D3이 "전송 자체가 Heartbeat"로 정했으므로, 샘플 없는 배치가 곧 Heartbeat다. 경로를 둘로 만들면 나중에 Heartbeat 판정 기준이 둘이 된다.
 - **샘플 없는 배치에는 `samples` 키를 넣지 않는다.** TASK-002는 같은 경로·같은 `schema_version: 1`에 `samples` 필드를 **추가**한다(같은 버전 안 필드 추가 허용, ADR-001 D3). 호환 규칙: `samples`가 없거나 `[]`이면 샘플 0개로 읽는다. 그래서 TASK-002 Hub는 TASK-001 Agent의 배치를 그대로 받고, TASK-001 Hub는 모르는 필드인 `samples`를 무시한다(배포 순서 Hub → Agent는 ADR-001 D3).
@@ -189,7 +189,7 @@ internal/collector/      Hub 수신 핸들러(POST /v1/batches), Agent별 마지
 - `boot_started_at`끼리의 비교는 같은 노드의 시계끼리라 노드 간 시계 차이의 영향을 받지 않는다. 미래 시각 제한만 Hub 시계와 비교하므로, Agent 노드 시계가 Hub보다 30초 넘게 빠르면 정상 Agent도 400을 받는다. 이 경우 Agent `/diag`가 `rejected`로 보여 드러난다. 노드 시계가 뒤로 크게 바뀌어 새 boot가 이전 boot보다 이른 시각을 가지면, 이전 boot(이미 종료)가 15초 동안 `applied`를 받지 못한 뒤 교체 규칙으로 새 boot가 넘겨받는다. 그 사이는 Agent `not_applied`와 Hub `stale_boot` 카운터로 드러난다.
 - **남는 위험 (수용 여부는 Q6)**: 인증이 없으므로 클러스터 안의 Pod는 누구든 (1) 살아 있는 노드의 현재 boot를 계속 차지해 정상 Agent를 `stale_boot`으로 만들 수 있고, (2) 죽은 노드 이름으로 Heartbeat를 보내 장애를 가릴 수 있으며, (3) 가짜 `agent_id`로 표 16자리를 채워 새 Agent에 503을 줄 수 있다. 이 위험은 **일시적이지 않다.** 공격이 계속되는 동안 지속되며, 이 Task의 규칙은 공격이 멈춘 뒤 회복만 보장한다. 송신자 확인(인증·NetworkPolicy)은 ADR-008·Playbook §8 이후 Task에서 다룬다.
 - `observer-dev`는 Namespace일 뿐 네트워크 격리가 아니다. NetworkPolicy가 없으므로 다른 Namespace의 Pod도 테스트 Pod에 접근할 수 있다. 따라서 수용 조건은 "사람 한 명이 쓰는 신뢰된 클러스터"이며, Namespace 이름은 실행 위치를 정할 뿐이다.
-- 그래서 이 Task의 결과물은 **`observer-dev`의 테스트 Pod(H6)로만 실행**하고, `observer-system` 운영 배포와 E1~E5 실험에는 송신자 확인 Task가 끝난 뒤 쓴다(Q6 권장안).
+- 그래서 이 Task의 결과물은 **`observer-dev`의 테스트 Pod(H6)로만 실행**하고, `observer-system` 운영 배포와 E1\~E5 실험에는 송신자 확인 Task가 끝난 뒤 쓴다(Q6 권장안).
 - 중복 판정·이력 저장은 하지 않는다(TASK-002/ADR-007).
 
 Agent 전송 순서
@@ -298,10 +298,10 @@ Linux 전용 코드가 없으므로 arm64에서 따로 테스트하지 않는다
 | 단계 | 시점 | 이미지 | 외부 게시 |
 |---|---|---|---|
 | H0 | 구현 전 | 베이스 이미지 digest 확인만 | 없음 |
-| P1~P3 | 구현 PR 생성 후, **머지 전** | PR head 커밋으로 Mac에서 `--load` 빌드(로컬에만) | 없음 |
-| H1~H6 | 머지 후 | `main` 머지 커밋으로 빌드해 Docker Hub에 Push | **있음**(공개 저장소) |
+| P1\~P3 | 구현 PR 생성 후, **머지 전** | PR head 커밋으로 Mac에서 `--load` 빌드(로컬에만) | 없음 |
+| H1\~H6 | 머지 후 | `main` 머지 커밋으로 빌드해 Docker Hub에 Push | **있음**(공개 저장소) |
 
-- 구현 단계의 Git Push 승인은 **Push·PR 생성까지만** 받는다. P1~P3 결과를 받은 뒤 머지 승인을 따로 받는다. 이 Task만 승인을 둘로 나누는 것이며 Playbook §5를 바꾸지 않는다(승인 범위를 좁혀 받는 것).
+- 구현 단계의 Git Push 승인은 **Push·PR 생성까지만** 받는다. P1\~P3 결과를 받은 뒤 머지 승인을 따로 받는다. 이 Task만 승인을 둘로 나누는 것이며 Playbook §5를 바꾸지 않는다(승인 범위를 좁혀 받는 것).
 - Docker Hub Push(H2)는 저장소 Git Push와 별개인 공개 게시다. 사람의 Mac 자격 증명으로 사람이 직접 실행하며, 실행 여부는 사람이 정한다. Claude는 Docker Hub에 Push하지 않는다.
 - 머지 커밋과 PR head 커밋의 SHA가 다르므로, P 단계 이미지와 H 단계 이미지는 다른 이미지다. P는 Dockerfile과 이미지 구성을 머지 전에 확인하는 단계이고, 최종 판정은 H 단계 digest로 한다.
 
@@ -373,7 +373,7 @@ grep -E 'go version go' /tmp/t001-p-build.log
 
 **P3 · Mac 터미널 — 로컬 이미지 검사**: `REF=k3s-ha-observer:pr-$TAG` 로 블록 C 실행. 끝나면 `git checkout main`.
 
-→ P1~P3 결과를 받으면 Claude가 PR에 기록하고 **머지 승인**을 요청한다.
+→ P1\~P3 결과를 받으면 Claude가 PR에 기록하고 **머지 승인**을 요청한다.
 
 **H1 · Mac 터미널 — 머지 후 준비**
 
@@ -511,8 +511,8 @@ kubectl -n observer-dev delete pod t001-hub t001-agent    # 정리
 
 ## Expected Evidence
 
-- AI 단계: 명령, 종료 코드, 실제 출력 발췌(A0~A5). 툴체인 확보 방식. `go version -m` 출력. `/diag` 응답 원문.
-- 사람 단계: H0, P1~P3, H1~H6에서 사람이 준 출력 그대로. 이미지 tag, index digest와 `linux/arm64` manifest digest(구분). 받지 못한 단계는 "미실행".
+- AI 단계: 명령, 종료 코드, 실제 출력 발췌(A0\~A5). 툴체인 확보 방식. `go version -m` 출력. `/diag` 응답 원문.
+- 사람 단계: H0, P1\~P3, H1\~H6에서 사람이 준 출력 그대로. 이미지 tag, index digest와 `linux/arm64` manifest digest(구분). 받지 못한 단계는 "미실행".
 - P 단계 결과는 머지 전에 PR 설명(또는 이 문서)에 기록한다. H 단계 결과는 머지 후 이 문서의 "Evidence" 절에 별도 Commit으로 기록한다(새 Push 승인 필요, Playbook §5).
 - `DONE`은 사람이 이 증거를 검토한 뒤 결정한다(Playbook §4).
 
@@ -531,7 +531,7 @@ kubectl -n observer-dev delete pod t001-hub t001-agent    # 정리
 - distroless index에는 attestation manifest가 없고 `linux/amd64`·`arm64/v8`·`arm/v7`·`s390x`·`ppc64le` 다섯 플랫폼이 있다.
 - Mac(arm64)의 buildx는 빌더 스테이지에 `linux/arm64/v8` manifest를, 최종 스테이지(`--platform linux/arm64`)에 distroless `linux/arm64/v8` manifest를 고른다.
 
-### A0~A5 · AI 실행 (2026-11-12, Claude)
+### A0\~A5 · AI 실행 (2026-11-12, Claude)
 
 실행 환경은 Test Plan A가 적은 "클라우드 작업 공간, linux/amd64"가 **아니다**. 세션이 사람의 Mac에서 돌았고 사람이 그 자리에서 실행을 승인했다. 따라서 A2·A3·A5의 플랫폼은 **darwin/arm64**이고, A4의 교차 컴파일 대상만 `linux/arm64`다. Linux 전용 코드가 없어 동작 차이는 없지만, 증거 플랫폼이 문서와 다르다.
 
@@ -613,7 +613,7 @@ out/agent: go1.27.4
 - **Dockerfile은 AI가 한 번도 실행하지 못했다.** 이 Mac에 Docker 데몬이 떠 있지 않다(`/Users/leeon/.docker/run/docker.sock` 없음). 문법·digest·`GIT_SHA` 40자 검증은 P2에서 처음 검증된다.
 - AI는 클러스터·노드·레지스트리에 접근하지 않았다. Docker Hub Push 없음.
 
-**사람 실행 단계 현황 (A0~A5 기록 시점; P1~P3은 2026-11-12, H1~H6는 2026-11-20 아래에서 완료)**
+**사람 실행 단계 현황 (A0\~A5 기록 시점; P1\~P3은 2026-11-12, H1\~H6는 2026-11-20 아래에서 완료)**
 
 | 단계 | 당시 상태 | 최종 상태 |
 |---|---|---|
@@ -622,7 +622,7 @@ out/agent: go1.27.4
 | H1·H2·H3·H4·H5 | 미실행 | 완료 (2026-11-20, 아래 `H1~H6`) |
 | H6 | 미실행 | 완료 (2026-11-20, 아래 `H1~H6`) |
 
-### P1~P3 · 머지 전 로컬 빌드·검사 (2026-11-12, Claude가 사람의 Mac에서 실행)
+### P1\~P3 · 머지 전 로컬 빌드·검사 (2026-11-12, Claude가 사람의 Mac에서 실행)
 
 사람이 이 세션에서 "P2·P3 진행"을 지시해 Claude가 실행했다. **P2는 `--load`(로컬 적재)이므로 공개 게시가 아니다.** Q5의 "Docker Hub Push(H2)는 사람이 실행"이라는 경계는 그대로이며, H2는 실행하지 않았다.
 
@@ -696,14 +696,14 @@ UTM이 꺼져 있어 H6를 할 수 없으므로, H6 Pod 명세와 같은 제약(
 
 | 단계 | P 단계 시점 상태 | 이후 결과 |
 |---|---|---|
-| H1~H5 | 미실행 (머지 전) | 완료 (`sha-775323f`) |
+| H1\~H5 | 미실행 (머지 전) | 완료 (`sha-775323f`) |
 | H6 | 미실행 (UTM 꺼짐) | 완료 (`t001-hub`, `t001-agent`) |
 | AC8 "익명 Pull" | 미실행 | 충족 (H5) |
 | AC8 "실행" | 미실행 | 충족 (H6) |
 
-### H1~H6 · 머지 후 공개 게시·익명 Pull·클러스터 실행 (2026-11-20, 사람 실행)
+### H1\~H6 · 머지 후 공개 게시·익명 Pull·클러스터 실행 (2026-11-20, 사람 실행)
 
-사람이 Mac과 `master-1` VM에서 H1~H6를 실행하고 출력을 제출했다.
+사람이 Mac과 `master-1` VM에서 H1\~H6를 실행하고 출력을 제출했다.
 
 - **빌드 대상 커밋**: `775323f04050c8d9a42edf4e145d7263a404a74b` (`TAG=sha-775323f`). `H1`의 `git pull --ff-only` 시점에 TASK-003(PR #37, CI 워크플로·경계 테스트·`collector.Path`/`Result*` → `wire` 이동, 런타임 동작 변경 없음)이 `main`에 머지돼 있어 `775323f`에서 빌드·게시했다.
 - H1의 `go mod verify` 출력은 사람이 붙여 준 로그에 포함되지 않았다(P1에서 `all modules verified`를 이미 확인했고 외부 의존성은 없다).
@@ -810,7 +810,7 @@ UTM이 꺼져 있어 H6를 할 수 없으므로, H6 Pod 명세와 같은 제약(
 | Q3 | H0 출력 전체를 줄 수 있는가? | **받음 (2026-11-11, Human 실행).** 결과는 "Evidence" 절, Dockerfile 요지에 index digest 고정 | 작업 공간에서 Docker Hub·gcr.io에 접근할 수 없어 AI가 태그 존재(ADR-010 가정), 플랫폼, digest를 확인할 수 없다 |
 | Q4 | **go1.27.4**(2026-11-10, 표준 라이브러리·툴체인 보안 수정 릴리스. 수정 목록은 [Go 릴리스 기록](https://go.dev/doc/devel/release) 참고)를 첫 공개 이미지 전에 반영하는가? | **결정·반영 완료 (2026-11-11, Human).** ADR-010 D1·Verification("Go 버전", "이미지 플랫폼")과 CLAUDE.md 개정을 PR #16(머지 커밋 `a078d7b`)으로 머지했고, 이 문서의 버전 표기를 1.27.4로 맞췄다 | 이 프로젝트는 `net/http` 서버를 공개 이미지로 내보내므로, 알려진 보안 수정이 빠진 툴체인으로 첫 이미지를 만들 이유가 작다. `go.mod`는 `go 1.27` 그대로라 코드 영향은 없다. 다만 Task만 바꾸면 Accepted ADR과 어긋나므로 ADR·정책 문서를 먼저 고친다. 이 세션은 ADR·CLAUDE.md를 고치지 않으며, 사람이 지시하면 별도 브랜치로 진행한다 |
 | Q5 | 사람 검증을 머지 전(P: 로컬 빌드·검사)과 머지 후(H: 공개 Push·Pull·실행)로 나누고, 구현 PR의 머지 승인을 Push 승인과 따로 받는가? | **결정: 권장안대로 (2026-11-11, Human).** 나눈다 | 머지 후에만 검증하면 Dockerfile과 이미지 구성이 검증 없이 `main`에 들어간다. P 단계는 공개 게시 없이 Mac에서만 하므로 외부 영향이 없다 |
-| Q6 | 인증 없는 수신 경로의 남는 위험(위 "남는 위험": 공격이 계속되는 동안 boot 선점·장애 은폐·표 점유가 지속)을 수용하는가? | **결정: 권장안대로 (2026-11-11, Human).** **수용하되 범위를 제한한다.** 조건: 사람 한 명이 쓰는 신뢰된 클러스터(현재 UTM 3노드)에서만, 수 분짜리 테스트로 실행한다(Namespace는 격리 수단이 아님). 이 Task 결과물은 `observer-dev` 테스트 Pod로만 실행하고, `observer-system` 배포와 E1~E5 실험 전에 송신자 확인(인증·NetworkPolicy) Task를 둔다 | 인증 방식은 ADR-008(권한)·Playbook §8(NetworkPolicy)과 함께 정해야 하는 새 기술 결정이라 이 Task에서 정하지 않는다. 테스트 Pod는 수 분만 띄우고 지우므로 노출 시간이 짧다 |
+| Q6 | 인증 없는 수신 경로의 남는 위험(위 "남는 위험": 공격이 계속되는 동안 boot 선점·장애 은폐·표 점유가 지속)을 수용하는가? | **결정: 권장안대로 (2026-11-11, Human).** **수용하되 범위를 제한한다.** 조건: 사람 한 명이 쓰는 신뢰된 클러스터(현재 UTM 3노드)에서만, 수 분짜리 테스트로 실행한다(Namespace는 격리 수단이 아님). 이 Task 결과물은 `observer-dev` 테스트 Pod로만 실행하고, `observer-system` 배포와 E1\~E5 실험 전에 송신자 확인(인증·NetworkPolicy) Task를 둔다 | 인증 방식은 ADR-008(권한)·Playbook §8(NetworkPolicy)과 함께 정해야 하는 새 기술 결정이라 이 Task에서 정하지 않는다. 테스트 Pod는 수 분만 띄우고 지우므로 노출 시간이 짧다 |
 
 부가 설계 판단(질문은 아니지만 검토 바람)
 
@@ -829,7 +829,7 @@ UTM이 꺼져 있어 H6를 할 수 없으므로, H6 Pod 명세와 같은 제약(
 | H4 파일 목록이 `blobs/`만 가정 | 반영 | 블록 C: `docker export`로 최종 파일시스템을 베이스와 비교하고, `docker save` 레이어 목록은 archive 형식과 무관하게 모든 파일을 연다 |
 | H2 `pipestatus`가 `grep` 상태를 읽음 | 반영 | `set -o pipefail` 후 파이프라인 직후 `$?` 저장 |
 | H0 `head -5`가 플랫폼을 잘라냄 | 반영 | 출력 전체를 받는다 |
-| 머지 전 검증 단계 필요, 공개 Push 승인 범위 명시 | 반영 | P1~P3 추가, 구현 PR은 머지 승인을 따로 받음, Docker Hub Push는 사람이 실행 |
+| 머지 전 검증 단계 필요, 공개 Push 승인 범위 명시 | 반영 | P1\~P3 추가, 구현 PR은 머지 승인을 따로 받음, Docker Hub Push는 사람이 실행 |
 | Q1: `samples` 표현, `agent_time` 용도, boot 전환 규칙 | 반영 | `samples` 생략 규칙, `agent_time`은 진단용, `boot_started_at`과 현재 boot 판정 표 |
 | Q3: index digest와 arm64 digest 구분 | 반영 | H0·H3·Expected Evidence |
 | Q4: 1.27.4를 첫 공개 이미지 전에 반영, ADR 먼저 | 반영 | 권장안 변경(이전 권장: 1.27.3으로 진행 후 상향) |

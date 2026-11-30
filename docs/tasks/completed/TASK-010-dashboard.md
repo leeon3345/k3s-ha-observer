@@ -1,7 +1,7 @@
 # TASK-010: Dashboard — 조회 API, 읽기 전용 토큰, 직접 그린 SVG 화면
 
 - Status: DONE (2026-11-22, Human)
-- Related ADR: [ADR-009](../../decisions/ADR-009-dashboard.md) D1~D8 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D4 (Accepted), [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1 (Accepted)
+- Related ADR: [ADR-009](../../decisions/ADR-009-dashboard.md) D1\~D8 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D4 (Accepted), [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/010-dashboard`
 - 선행: TASK-004 머지, ADR-009 Accepted(2026-11-20 승인됨). 화면 시안(Scope 1)을 먼저 만든다
@@ -65,7 +65,7 @@ ADR-009의 기본 한 화면과 조회 API를 만든다. 라이브러리 없이 
 | p95 응답 시간·오류율·Timeout 시계열, 차트의 장애 시작 시점 표시 | 새 시계열과 Incident 연결이 필요하다 | TASK-012 |
 | 요약의 Collector·Agent 상태 개수 | `Observer` 필드 확장과 Hub 값 공급이 필요하다 | TASK-012 |
 | 서비스 카드 상세 보기(추가 메트릭) | 추가 메트릭 공급이 먼저다. 화면 배치는 실험 뒤 조정(ADR-009 D4) | TASK-012 이후 |
-| 토폴로지 L1~L3: 방향성 Edge, Edge별 RTT·Timeout·실패 표시, 실제 통신 기반 자동 발견·동적 갱신, 검색·필터·경로 강조 | conntrack 수집, wire 변경(별도 PR), 경계 테스트 행 추가가 필요하다(ADR-011, ADR-009 D6) | TASK-014 (문서 초안 작성 필요) |
+| 토폴로지 L1\~L3: 방향성 Edge, Edge별 RTT·Timeout·실패 표시, 실제 통신 기반 자동 발견·동적 갱신, 검색·필터·경로 강조 | conntrack 수집, wire 변경(별도 PR), 경계 테스트 행 추가가 필요하다(ADR-011, ADR-009 D6) | TASK-014 (문서 초안 작성 필요) |
 
 이 Task가 남긴 연결점: `/api/v1/topology`와 `Topology`·`TopologyEdge` 응답 타입(`source`는 `observed`/`probe`), 화면의 토폴로지 탭 자리.
 
@@ -87,7 +87,7 @@ ADR-009의 기본 한 화면과 조회 API를 만든다. 라이브러리 없이 
 
 ### 남는 일 (2026-11-22, Human)
 
-- 실제 Hub·저장소·엔진 연결, 리스너 분리, `/diag` 토큰 연결은 TASK-012다. ADR-009 V3~V8(자동 갱신 실측, E5-H 화면, 토큰 curl, 번들, 토폴로지, 실패 Edge)은 그 뒤 사람 검증이다.
-- 이 Task에서 범위 밖이라 넘긴 개선(노드 Network I/O·마지막 메트릭 수신 시각, p95·오류율·Timeout 시계열, 차트의 장애 시작 시점, Collector·Agent 상태 개수)은 위 "다음 Task로 넘기는 개선" 표대로 TASK-012가 데이터와 함께 맡는다. 토폴로지 L1~L3는 TASK-014다.
+- 실제 Hub·저장소·엔진 연결, 리스너 분리, `/diag` 토큰 연결은 TASK-012다. ADR-009 V3\~V8(자동 갱신 실측, E5-H 화면, 토큰 curl, 번들, 토폴로지, 실패 Edge)은 그 뒤 사람 검증이다.
+- 이 Task에서 범위 밖이라 넘긴 개선(노드 Network I/O·마지막 메트릭 수신 시각, p95·오류율·Timeout 시계열, 차트의 장애 시작 시점, Collector·Agent 상태 개수)은 위 "다음 Task로 넘기는 개선" 표대로 TASK-012가 데이터와 함께 맡는다. 토폴로지 L1\~L3는 TASK-014다.
 - 기본값으로 정한 것: 쿠키는 세션 쿠키(Max-Age 없음), 토큰은 16자 미만이면 거부(스크립트가 만드는 64자 hex는 통과).
 - 목업(`mock.js`·`mock-data.js`)은 배포된 Hub에서도 `?mock=…`로 열린다. 구분은 화면 최상단 "목업 데이터" 띠이며, 보고서용 스크린샷에는 이 띠가 없는 실제 데이터 화면만 쓴다.

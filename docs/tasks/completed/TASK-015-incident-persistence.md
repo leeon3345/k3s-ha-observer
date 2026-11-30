@@ -111,7 +111,7 @@ Hub가 재시작·재배치돼도 Incident와 관측자 이벤트 이력이 이�
 
 | 결정 | 근거 |
 |---|---|
-| Q1~Q5 제안대로 승인, K1·K2 DB 저장 제외 | 2026-11-23, Human |
+| Q1\~Q5 제안대로 승인, K1·K2 DB 저장 제외 | 2026-11-23, Human |
 | `internal/api`(`Incident.Pending`, `Observer.Storage`, 대시보드 표시)와 경계 표 `internal/hub` 행의 `internal/persist` 추가 허용 | 2026-11-24, Human. Task의 패키지 줄에 없던 변경이라 멈추고 물어 승인받았다 |
 | 이벤트만으로는 최초 신호 시각·노드 연결을 복구할 수 없어 `Store.Enqueue(events, snapshots...)`가 Incident 스냅샷을 선택 인자로 받는다 | 함수 계약의 `Enqueue([]engine.Event)` 호출은 그대로 동작한다 |
 | `ci.yml`·`deploy/README.md`·`deploy/40` 주석·`scripts/`·`go.mod`·`go.sum` | Task 본문(Q2, Scope 7·8, Security)이 요구한 파일 |
@@ -134,7 +134,7 @@ Hub가 재시작·재배치돼도 Incident와 관측자 이벤트 이력이 이�
 `scripts/task-015-db-check.sh tls`, 호스트 `aws-1-ap-northeast-1.pooler.supabase.com:5432`, OpenSSL 3.0.13.
 
 - IPv4 도달: PASS(`13.114.6.6`, `18.176.230.146`, `57.182.231.186`).
-- 서버 체인: `*.pooler.supabase.com`(~2030-03-11) ← `Supabase Intermediate 2021 CA`(~2033-10-21) ← `Supabase Root 2021 CA`(자체 서명, ~2031-04-26).
+- 서버 체인: `*.pooler.supabase.com`(\~2030-03-11) ← `Supabase Intermediate 2021 CA`(\~2033-10-21) ← `Supabase Root 2021 CA`(자체 서명, \~2031-04-26).
 - distroless 번들(150개): **FAIL**, `Verify return code: 19 (self-signed certificate in certificate chain)`.
 - 제공자 CA 파일(Supabase에서 받은 루트): **PASS**, `Verify return code: 0 (ok)`.
 - 결정: ADR-007 Security가 정해 둔 예비안으로 간다. 제공자 CA를 ConfigMap `observer-db-ca`로 `/etc/observer/db-ca`에 마운트하고 DSN에 `sslrootcert=/etc/observer/db-ca/ca.crt`를 붙인다. 코드 변경은 없다. 로컬 TLS PostgreSQL에서 `verify-full` + `sslrootcert`는 `storage ok`, `sslrootcert` 없이는 x509 실패로 `degraded`임을 확인했고, `persist`의 단위 테스트(`TestDSNWithProviderRootCert`, `TestDSNRootCertMissingFileRefusesToStart`, `TestRootCertDoesNotWeakenTheMode`)가 파싱 규칙을 고정한다. 파일이 없으면 Hub는 시작을 거부한다.
@@ -146,7 +146,7 @@ Hub가 재시작·재배치돼도 Incident와 관측자 이벤트 이력이 이�
 - 첫 기동은 실패했다. Secret의 DSN 앞에 `$ `(셸 프롬프트)가 붙어 `invalid configuration`으로 CrashLoop. Secret을 다시 만들자 정상. 이 사고에서 파싱 실패 오류가 사용자 이름(프로젝트 ref)을 로그에 찍는 결함을 찾아 고쳤다(`d34a8d5`, `TestParseFailureQuotesNothing`). 비밀번호는 드라이버가 가려 노출되지 않았다.
 - `before`: Hub `observer-hub-5b77f47697-gdcgw`(master-3, boot_id `d164bacc…`), `observer.storage=ok`, `/diag storage: committed=9 retries=0 dropped=0`, 열린 Incident `inc-d164bacc-000001`(availability/emailservice, down) `[stored]`.
 - `after`: 새 Pod `observer-hub-5b77f47697-qblzd`(master-3, boot_id `99a47692…`)가 Pod 출현 0초 뒤 Ready. 같은 Incident ID가 열려 있음(PASS), `observer.storage=ok`, `restart_grace=true`(PASS). 번들에 `OBSERVER_START previous_instance=d164bacc… previous_last_committed_at=2026-11-24T04:29:25.92156Z open_incidents_restored=1`(PASS), 열린 Incident마다 `observer_restart`(PASS). 시작 직후라 `queued_events=16 pending_incidents=1`로 그 Incident가 `pending`이었고 번들 `notes`에 `pending, not yet stored`가 실렸다.
-- 1~2분 뒤: `queued_events=0 pending_incidents=0 committed=10 retries=0 dropped=0 consecutive_failures=0`, `storage=ok`. 큐가 비워지고 `pending`이 풀림.
+- 1\~2분 뒤: `queued_events=0 pending_incidents=0 committed=10 retries=0 dropped=0 consecutive_failures=0`, `storage=ok`. 큐가 비워지고 `pending`이 풀림.
 - 한계: 이번 확인은 Pod 삭제(같은 노드 master-3에 재생성)다. 다른 노드로의 재배치와 노드 정지는 E5-H에서 본다. `latency`(V-L L1)와 `dump`는 아직 실행하지 않았다.
 
 ### 남는 일
@@ -159,7 +159,7 @@ Hub가 재시작·재배치돼도 Incident와 관측자 이벤트 이력이 이�
 
 ### DONE 판정 (2026-11-24, Human)
 
-- AC1~AC7: 구현 PR #74의 CI `verify` success와 위 근거 테스트. AC8: 사람이 master-1에서 `tls`와 `continuity before|after`를 실행했고(5 PASS, 0 FAIL), 결과를 위 "AC8 실행 기록"에 적었다.
+- AC1\~AC7: 구현 PR #74의 CI `verify` success와 위 근거 테스트. AC8: 사람이 master-1에서 `tls`와 `continuity before|after`를 실행했고(5 PASS, 0 FAIL), 결과를 위 "AC8 실행 기록"에 적었다.
 - 이 Task 밖으로 넘긴 것(위 "남는 일"과 같다):
   - `latency`(V-L L1), E5-H(노드 정지와 다른 노드 재배치), 실험일 `dump`: 사람, TASK-013 절차와 실험 일정.
   - 파싱 오류 가림 수정(`d34a8d5`)을 담은 이미지 빌드와 `deploy/40`·`50` digest 갱신: 사람, 다음 이미지 빌드 때.

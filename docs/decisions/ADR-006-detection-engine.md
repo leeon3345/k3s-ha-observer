@@ -3,11 +3,11 @@
 - Status: Accepted (2026-11-20, Human)
 - Date: 2026-11-18
 - Deciders: Human (최종), AI (초안)
-- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-002](ADR-002-probe-strategy.md) D1~D4 (Accepted), [ADR-003](ADR-003-metrics-collection-path.md) D3·D4 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D3·D4 (Accepted), [ADR-005](ADR-005-heartbeat-node-failure.md) (Accepted), [ADR-007](ADR-007-storage-durability.md) K3·D3-3·D5 (Accepted), [requirements-analysis.md](../architecture/requirements-analysis.md) §2, [adr-006-review-log.md](../architecture/adr-006-review-log.md), 후속 ADR-009(표시)
+- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-002](ADR-002-probe-strategy.md) D1\~D4 (Accepted), [ADR-003](ADR-003-metrics-collection-path.md) D3·D4 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D3·D4 (Accepted), [ADR-005](ADR-005-heartbeat-node-failure.md) (Accepted), [ADR-007](ADR-007-storage-durability.md) K3·D3-3·D5 (Accepted), [requirements-analysis.md](../architecture/requirements-analysis.md) §2, [adr-006-review-log.md](../architecture/adr-006-review-log.md), 후속 ADR-009(표시)
 
 ## Context
 
-과제 문서 §6 "장애 탐지 엔진" 25점은 임계값·규칙, 상태 전이, 중복 억제, 복구 및 근거 기록을 본다. §5는 서비스별 UP / WARN / DOWN과 판정 근거를, §10은 E1~E5의 주입·탐지·복구 시각과 오탐 여부를 요구한다. 구두 요구사항은 "프로세스는 살아 있으나 응답하지 않는 상태(무한루프)"와 "레이턴시 증가·타임아웃" 판별, "장애 구간 판단"을 요구한다.
+과제 문서 §6 "장애 탐지 엔진" 25점은 임계값·규칙, 상태 전이, 중복 억제, 복구 및 근거 기록을 본다. §5는 서비스별 UP / WARN / DOWN과 판정 근거를, §10은 E1\~E5의 주입·탐지·복구 시각과 오탐 여부를 요구한다. 구두 요구사항은 "프로세스는 살아 있으나 응답하지 않는 상태(무한루프)"와 "레이턴시 증가·타임아웃" 판별, "장애 구간 판단"을 요구한다.
 
 입력 (모두 Accepted ADR에서 정해짐)
 
@@ -19,7 +19,7 @@
 
 탐지 지연 목표(사람 결정 2026-11-20, 검토 권고 채택): 서비스 DOWN 15초, 통신 지연 WARN 15초, CPU 과부하 30초, 노드 Unreachable 20초(ADR-005). 목표는 **확정 시각**(DOWN·WARN·Unreachable이 된 시각)으로 재고, **첫 이상 신호 시각**(첫 실패 Probe, 첫 Suspected)도 함께 기록한다.
 
-사람이 정한 것 (2026-11-18): 아래 D1~D7의 선택과 보완 요구. 각 항목에 표시했다.
+사람이 정한 것 (2026-11-18): 아래 D1\~D7의 선택과 보완 요구. 각 항목에 표시했다.
 
 ## Options
 
@@ -42,7 +42,7 @@
 ### D1. 평가 단위: 지점별 연속 결과, 1초 평가
 
 - engine은 1초마다 평가한다. Probe 판정의 "연속 N회"는 **지점(Agent)별로 연속 N개의 Probe 결과**를 뜻한다. 결과는 배치가 도착하는 대로 지점별 상태에 반영한다. (Heartbeat 무수신 평가도 ADR-005 D1대로 1초마다 한다.)
-- 창 단위로 묶지 않는 이유: 전송 주기와 창 길이가 같으면(5초) 전송 시점이 창 경계 근처일 때 결과 0개인 창과 2개인 창이 번갈아 생기고, 지점별 시작 시점이 달라(ADR-002 D4) 두 지점의 실패가 다른 창에 들어간다. 창 방식의 계산상 최악은 약 17~22초로 15초 목표를 넘는다(검토 [4]).
+- 창 단위로 묶지 않는 이유: 전송 주기와 창 길이가 같으면(5초) 전송 시점이 창 경계 근처일 때 결과 0개인 창과 2개인 창이 번갈아 생기고, 지점별 시작 시점이 달라(ADR-002 D4) 두 지점의 실패가 다른 창에 들어간다. 창 방식의 계산상 최악은 약 17\~22초로 15초 목표를 넘는다(검토 [4]).
 - 지점별로 **가장 큰 `seq`의 결과**까지만 반영한다. 같은 결과(중복 재전송, 재연결 뒤 몰림)는 한 번만 센다(사람 보완 ⑥).
 - **신선도 만료**: 지점의 마지막 결과가 15초(설정값) 넘게 오지 않았거나 그 Agent가 Suspected·Unreachable(ADR-005)이면 그 지점은 "결과 없음"이고 연속 카운트를 0으로 되돌린다. 오래된 실패 카운트가 남아 판정에 쓰이지 않게 한다. "결과 없음"은 실패로 세지 않는다.
 - **판정 전제 (Agent 쪽, ADR-002 D4의 구현 조건)**. 지켜지지 않으면 아래 탐지 지연 계산이 성립하지 않는다(V12).
@@ -53,7 +53,7 @@
   - 판별은 **Agent가 배치에 붙인 큐 대기 시간 `queue_wait_ms`**(배치가 Ring Buffer에 들어간 뒤 이번 전송까지, Agent의 단조 시계로 잼)로만 한다. `queue_wait_ms ≥ 5000`(한 주기)이면 늦게 몰려온 배치다.
   - 전송 시도 횟수 `attempt`(첫 시도 1)는 기록만 하고 판정 기준으로 쓰지 않는다. 일시 오류 뒤 곧 다시 보낸 정상 배치를 판정에서 빼지 않기 위해서다. FIFO에서 앞 배치 재시도 때문에 밀린 배치는 `attempt = 1`이어도 대기 시간으로 걸러진다(검토 [13]).
   - 노드 간 시계는 비교하지 않는다. Agent 시계(`observed_at`·`agent_time`)와 Hub 시계(`recv_time`)를 맞대면 시계가 느린 노드의 정상 배치가 전부 빠지기 때문이다(ADR-005 D5와 충돌, 사람 지적 2026-11-20).
-  - 같은 Agent 안의 `agent_time − observed_at`도 기준으로 쓰지 않는다. 메트릭의 `observed_at`은 kubelet Summary의 측정 시각이라(ADR-003 D3) 정상일 때도 kubelet 갱신 간격(약 6~15초)만큼 오래돼 보인다. Probe 결과도 배치 직전 한 주기 안의 값이라 정상일 때 최대 약 5초다.
+  - 같은 Agent 안의 `agent_time − observed_at`도 기준으로 쓰지 않는다. 메트릭의 `observed_at`은 kubelet Summary의 측정 시각이라(ADR-003 D3) 정상일 때도 kubelet 갱신 간격(약 6\~15초)만큼 오래돼 보인다. Probe 결과도 배치 직전 한 주기 안의 값이라 정상일 때 최대 약 5초다.
   - 두 필드는 배치 스키마에 추가하는 필드다(ADR-001 D3의 "같은 버전 안에서는 필드 추가만 허용"에 해당). 필드가 없는 옛 Agent 배치는 0으로 읽혀 제때 온 배치로 취급된다(배포 순서 Hub → Agent에서 안전한 쪽).
 
 ### D2. 서비스 가용성: UP / Suspected / DOWN (사람 결정 ①)
@@ -170,7 +170,7 @@ DOWN·Suspected Incident의 근거에 아래 분류를 붙인다. 지점별 결�
 - "그 노드에 있던 서비스"는 노드 Incident가 열린 시각의 Pod 캐시 기준이다. 서비스가 다른 노드로 옮겨진 뒤 열린 Incident는 연결하지 않는다.
 - 연결은 표시·근거용이다. 각 Incident의 열기·닫기는 자기 규칙대로 한다.
 - 대시보드는 노드 Incident 아래에 연결된 서비스 Incident를 묶어 보여 준다(ADR-009).
-- **의존 구간과 하위 서비스 가용성 Incident도 순서와 상관없이 연결한다**(검토 [5]). 관련 서비스(ADR-002 D8)에 가용성 Incident(DOWN·Suspected)가 열려 있으면 frontend 의존 구간 Incident를 새로 열지 않고 그 Incident에 "영향: frontend"로 붙인다. 의존 구간이 먼저 열려 있었다면 "흡수됨(→ 가용성 Incident ID)"으로 닫고 연결한다. 하위 서비스 장애 1건이 Incident 2건으로 세어지지 않게 하기 위해서다. E2에서 의존 구간이 하위 서비스 DOWN보다 1~2초 먼저 열리는 경합도 이 규칙으로 정리된다.
+- **의존 구간과 하위 서비스 가용성 Incident도 순서와 상관없이 연결한다**(검토 [5]). 관련 서비스(ADR-002 D8)에 가용성 Incident(DOWN·Suspected)가 열려 있으면 frontend 의존 구간 Incident를 새로 열지 않고 그 Incident에 "영향: frontend"로 붙인다. 의존 구간이 먼저 열려 있었다면 "흡수됨(→ 가용성 Incident ID)"으로 닫고 연결한다. 하위 서비스 장애 1건이 Incident 2건으로 세어지지 않게 하기 위해서다. E2에서 의존 구간이 하위 서비스 DOWN보다 1\~2초 먼저 열리는 경합도 이 규칙으로 정리된다.
 
 ### D8. 설정값 요약 (전부 초기값, 실험 뒤 조정)
 
@@ -213,13 +213,13 @@ DOWN·Suspected Incident의 근거에 아래 분류를 붙인다. 지점별 결�
 | # | 검증 | 방법 | 통과 기준 | 상태 |
 |---|---|---|---|---|
 | V1 | E2 서비스 중단 | Pod 삭제, 컨테이너 프로세스 종료(사람) | DOWN 15초 이내. 짧은 재시작도 Incident(단기 재시작)로 기록 | ⏳ |
-| V2 | E3 통신 지연 | 대상 Pod에 `tc netem delay`(사람) | WARN 15초 이내. 정상 1시간 동안 지연 WARN 오탐 0~1회 | ⏳ |
+| V2 | E3 통신 지연 | 대상 Pod에 `tc netem delay`(사람) | WARN 15초 이내. 정상 1시간 동안 지연 WARN 오탐 0\~1회 | ⏳ |
 | V3 | E1 CPU 과부하 | 대상 컨테이너에 CPU 부하(사람) | WARN 30초 이내. 근거에 `psi` 기록 | ⏳ |
 | V4 | 응답 불능 | 대상 프로세스 SIGSTOP(사람) | "응답 불능"으로 분류 | ⏳ |
 | V5 | 연결 거부의 의미 | Ready Pod가 없는 Service로 연결 시도 | 거부인지 제한 시간 초과인지 기록. D3 분류 보정 | ⏳ |
 | V6 | E4 의존 구간 | frontend → productcatalog 차단(사람) | frontend WARN "의존 구간 장애 의심", 관련 서비스 표시 | ⏳ |
 | V7 | E5 연결 | Hub가 없는 노드 정지(사람) | 그 노드 서비스의 DOWN Incident에 노드 Incident가 연결됨 | ⏳ |
-| V8 | 중복 억제·승격 | V1~V7 동안의 Incident 수 | 장애 1건당 (대상, 종류)별 Incident 1개. 승격 이력 기록. 홈 경로 하위 서비스를 멈춘 E2에서 frontend 의존 구간이 따로 남지 않음 | ⏳ |
+| V8 | 중복 억제·승격 | V1\~V7 동안의 Incident 수 | 장애 1건당 (대상, 종류)별 Incident 1개. 승격 이력 기록. 홈 경로 하위 서비스를 멈춘 E2에서 frontend 의존 구간이 따로 남지 않음 | ⏳ |
 | V9 | 재시작 중 기준선 | E3 도중 Hub Pod 삭제(사람) | 재시작 뒤 직전 기준선 사용, 장애 값 미학습 | ⏳ |
 | V10 | 오류율 | E4·E3(`netem loss` 30% 등) 동안 대시보드의 서비스별 오류율과 `rxErrors`·`txErrors` | 오류율이 주입 구간에 오르고, 2곳 이상 20%에서 가용성 Incident가 WARN(오류율)으로 열림. 완전 중단(E2)에서는 가용성 Incident가 1건만 열림. 카운터 값은 기록(0이어도 됨) | ⏳ |
 | V11 | 늦게 몰려온 배치 | Hub Pod를 1분 정지(사람) 뒤 재개. 노드 하나의 시계를 수 초 어긋나게 한 상태(가능하면)에서도 반복 | 재전송 배치는 이력에만 들어가고 판정에 안 섞임. 시계가 어긋난 노드의 정상 배치는 판정에 쓰임. 일시 오류 뒤 곧 재전송된 배치(`attempt` 2, 대기 5초 미만)도 판정에 쓰임 | ⏳ |
@@ -257,7 +257,7 @@ DOWN·Suspected Incident의 근거에 아래 분류를 붙인다. 지점별 결�
 
 | 날짜 | 변경 | 근거 |
 |---|---|---|
-| 2026-11-20 | D1·D2·D4·D8: 5초 창 → 1초 평가와 지점별 연속 결과, 신선도 만료, Agent 루프 전제 3개. 탐지 지연 계산을 최악 약 13초로 고침 | 창 방식은 전송 시점 앨리어싱과 지점 간 시차로 계산상 최악 17~22초(검토 [4]). 사람 결정 "2곳 × 연속 2회"는 그대로 |
+| 2026-11-20 | D1·D2·D4·D8: 5초 창 → 1초 평가와 지점별 연속 결과, 신선도 만료, Agent 루프 전제 3개. 탐지 지연 계산을 최악 약 13초로 고침 | 창 방식은 전송 시점 앨리어싱과 지점 간 시차로 계산상 최악 17\~22초(검토 [4]). 사람 결정 "2곳 × 연속 2회"는 그대로 |
 | 2026-11-20 | D1: 늦은 배치 판별은 `queue_wait_ms`만, `attempt`는 기록만 | 일시 재전송 배치까지 판정에서 빠짐(검토 [13]) |
 | 2026-11-20 | D3·D4-1·D6·D7: 의존 구간 닫기, 오류율 경고 입력, 대상 정의, 의존 구간–가용성 순서 무관 연결, 실패 구간 특정 방식 | E4·E2에서 Incident 2건, 닫히지 않는 Incident(검토 [5]·[6]) |
 | 2026-11-20 | Context: 탐지 지연 목표를 사람 결정으로 기록, 측정 기준 정의 | 목표가 "제안"으로만 남아 있었음(검토 [20]) |

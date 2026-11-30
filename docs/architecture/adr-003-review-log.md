@@ -1,7 +1,7 @@
 # ADR-003 설계 검토 기록
 
 - 기간: 2026-11-17
-- 대상: [ADR-003](../decisions/ADR-003-metrics-collection-path.md) D1~D6
+- 대상: [ADR-003](../decisions/ADR-003-metrics-collection-path.md) D1\~D6
 - 범위: 메트릭 수집 경로, 주 Agent 권한, metrics-server 의존 여부
 - 목적: ADR-008(권한) 논의 중에 나온 수집 경로 검토와 정정 내용을 남긴다.
 - 표기: 이 파일은 검토 경과만 기록하며, ADR 결정이나 승인 상태를 변경하지 않는다.
@@ -23,7 +23,7 @@
 | 11-17 | 결정 (사람) | 혼합안 선택 |
 | 11-17 | 초안 (AI) | ADR-003 작성, ADR-004 D2·D3 정합 수정 |
 | 11-17 | 실측 1차 (사람 실행) | `adr-003-check.sh`. master-3 VM이 꺼져 있어 V1·V3은 2노드만 확인(§6.1) |
-| 11-17 | 실측 2차 (사람 실행) | master-3을 켠 뒤 재실행. V1~V3 통과(§6.2) |
+| 11-17 | 실측 2차 (사람 실행) | master-3을 켠 뒤 재실행. V1\~V3 통과(§6.2) |
 | 11-17 | 승인 (사람) | ADR-003 `Accepted` ("이상 없으면 승인"). AI가 승인 전 정리 후 별도 Commit으로 기록 |
 
 ## 3. 설계 쟁점별 기록
@@ -46,7 +46,7 @@
 
 ## 5. 남은 불확실성
 
-- ~~V1~V3 미확인~~ → 2026-11-17 확인(§6).
+- ~~V1\~V3 미확인~~ → 2026-11-17 확인(§6).
 - 실행 중인 hostNetwork Pod의 network 통계(§6.2).
 - kubelet 갱신 간격의 분포와 E1 탐지 지연(V4, V6).
 - kubelet의 토큰 검증 캐시 시간과 API 서버 장애 중 동작.
@@ -79,7 +79,7 @@
 | DR-9 | D1 노드 네트워크 | Pod와 달리 노드에는 합계 값이 없고 인터페이스 목록만 있다 | §6.2 | 출처를 `node.network.interfaces[]`로 구체화. 노드 NIC는 `enp0s1`, 선택은 설정값 | ADR-003 D1 |
 | DR-10 | D2 `/proc` 전제 | 전제 성립(2노드) | §6.2 V2 | 혼합안 유지. hostPath 불필요 | ADR-003 D2, V2 |
 | DR-11 | ADR-010 TLS 메모 | "SA `ca.crt`가 kubelet 인증서를 서명한 CA와 같은지 미확인"이 이 실측으로 확인됨 | §6.2 V3 | ADR-010(Accepted) 본문은 고치지 않고 여기와 ADR-003 변경 이력에 기록 | ADR-003 변경 이력 |
-| DR-12 | (새 발견) CPU 압력 지표 | Summary에 `psi`(`some`·`full`의 `avg10`·`avg60`·`avg300`·`total`)가 노드·Pod 단위로 있다. 평상시 노드 `some.avg10` 약 0.5~1.3 | §6.2 | E1의 보조 신호 후보로 ADR-006에 넘김. 이 ADR의 결정은 바꾸지 않음 | ADR-006 입력 |
+| DR-12 | (새 발견) CPU 압력 지표 | Summary에 `psi`(`some`·`full`의 `avg10`·`avg60`·`avg300`·`total`)가 노드·Pod 단위로 있다. 평상시 노드 `some.avg10` 약 0.5\~1.3 | §6.2 | E1의 보조 신호 후보로 ADR-006에 넘김. 이 ADR의 결정은 바꾸지 않음 | ADR-006 입력 |
 | DR-13 | (새 발견) Pod 배치 변화 | master-3이 꺼져 있던 동안 그 노드의 Online Boutique Pod가 다른 노드로 옮겨졌다. 2차 실측 시 Summary의 Pod 수가 master-1 9, master-2 8, master-3 1 | §6.1·§6.2 | 기준선의 Pod 배치(§2.1)는 더 이상 맞지 않는다. Namespace 이전 뒤 다시 기록 | cluster-baseline 갱신 예정 |
 | DR-14 | (정리) 남은 디버그 Pod | `default`에 `node-debugger-*` 8개가 종료 상태로 남아 있다 | §6.2 | 사람이 삭제(명령 전달함) | — |
 

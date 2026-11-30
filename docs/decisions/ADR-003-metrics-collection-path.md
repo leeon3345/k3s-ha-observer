@@ -26,7 +26,7 @@
 |---|---|---|
 | A. kubelet Summary만 | 구현이 가장 적음. Pod 이름·Namespace가 응답에 있음. hostPath·hostPID 불필요 | 전부 kubelet이 가공한 값이라 "직접 수집" 근거가 약함. 갱신 간격이 수 초 |
 | **B. 혼합: Pod·컨테이너·네트워크는 kubelet Summary, 노드 CPU·메모리는 `/proc` 직접 (채택)** | 직접 수집을 보여 주면서 필수 지표를 채움. 권한은 A와 같음(가정, V2). 노드 값은 원하는 주기로 읽음 | 수집 경로가 둘. 노드 값의 두 출처가 어긋날 수 있음 |
-| C. cgroup v2·`/proc` 직접 | 직접 수집 근거가 가장 강함. 1초 해상도, throttling 카운터 | cgroup 경로 해석, Pod netns별 네트워크 읽기(hostPID 가능성), hostPath → PSA `privileged`. Linux 전용 코드. 구현·테스트가 A의 2~3배(추정) |
+| C. cgroup v2·`/proc` 직접 | 직접 수집 근거가 가장 강함. 1초 해상도, throttling 카운터 | cgroup 경로 해석, Pod netns별 네트워크 읽기(hostPID 가능성), hostPath → PSA `privileged`. Linux 전용 코드. 구현·테스트가 A의 2\~3배(추정) |
 | D. metrics-server(`metrics.k8s.io`) | Agent 권한 없음 | 기존 수집 컴포넌트에 의존(Playbook §2). 네트워크 I/O 없음. Agent가 수집하지 않게 됨 |
 | E. kubelet `/metrics/resource` | 권한이 좁음(`nodes/metrics`) | CPU·메모리뿐, 네트워크 없음. Prometheus 텍스트 형식 파싱 필요 |
 
@@ -97,7 +97,7 @@ E1에서 kubelet 갱신 간격 때문에 CPU 과부하 탐지 지연 목표(30�
 
 ## Verification
 
-상태: ✅ = 통과 기준 충족, ⏳ = 아직 확인하지 않음. V1~V3은 사람이 확인 스크립트(`adr-003-check.sh`, 세션에서 전달)로 2026-11-17에 실행했다. 결과는 [adr-003-review-log.md](../architecture/adr-003-review-log.md) §6에 있다.
+상태: ✅ = 통과 기준 충족, ⏳ = 아직 확인하지 않음. V1\~V3은 사람이 확인 스크립트(`adr-003-check.sh`, 세션에서 전달)로 2026-11-17에 실행했다. 결과는 [adr-003-review-log.md](../architecture/adr-003-review-log.md) §6에 있다.
 
 | # | 검증 | 방법 | 통과 기준 | 상태 |
 |---|---|---|---|---|
@@ -105,7 +105,7 @@ E1에서 kubelet 갱신 간격 때문에 CPU 과부하 탐지 지연 목표(30�
 | V2 | `/proc` 전제 | 스크립트: 메모리 limit 64Mi인 일반 Pod에서 `/proc/meminfo` MemTotal·`/proc/stat` CPU 수를 읽어 노드 값과 비교 | 노드 전체 값과 같음(limit 값이 아님) | ✅ master-2·master-3에서 확인(master-1은 시험하지 않음) |
 | V3 | 토큰·권한·TLS | 스크립트: 임시 ServiceAccount에 `nodes/stats`만 주고 단기 토큰으로 3노드 kubelet 호출. CA는 `kube-root-ca.crt` | 3노드 `200`, 인증서 검증 성공. 권한 없는 토큰은 `403` | ✅ 3노드. 호출은 master-1 호스트에서 했다(Pod 안에서의 호출은 구현 Task에서 확인) |
 | V4 | 갱신 간격 | Agent 로그에서 Summary 측정 시각의 간격 분포 | 간격을 기록. D3 중복 제거가 동작 | ⏳ |
-| V5 | 값 대조 | 같은 시각의 Agent 값과 `kubectl top pods`·`kubectl top nodes` | 차이를 기록(허용 범위는 측정 후 정함) | ✅ 측정 2026-11-22(TASK-012 `metrics`, 사람 실행, 2회: 03:32:16Z, 03:45:14Z). 서비스(컨테이너 limit 대비 최댓값, 같은 정의): CPU 차이 −2.5~+0.9%p, 메모리 차이 0.0~+0.7%p. 노드(정의가 다름: top은 allocatable 대비, Agent는 (MemTotal−MemAvailable)/MemTotal): CPU 차이 master-1 −12.5 → +4.9, master-2 −1.8 → −1.1, master-3 −0.4 → +1.2%p, 메모리 −2.8~−6.1%p. master-1 CPU는 두 측정에서 부호가 바뀌었고(metrics-server 평균 창과 5초 읽기의 시차로 보이나 원인은 확인하지 않음) **허용 범위는 사람이 정한다** |
+| V5 | 값 대조 | 같은 시각의 Agent 값과 `kubectl top pods`·`kubectl top nodes` | 차이를 기록(허용 범위는 측정 후 정함) | ✅ 측정 2026-11-22(TASK-012 `metrics`, 사람 실행, 2회: 03:32:16Z, 03:45:14Z). 서비스(컨테이너 limit 대비 최댓값, 같은 정의): CPU 차이 −2.5\~+0.9%p, 메모리 차이 0.0\~+0.7%p. 노드(정의가 다름: top은 allocatable 대비, Agent는 (MemTotal−MemAvailable)/MemTotal): CPU 차이 master-1 −12.5 → +4.9, master-2 −1.8 → −1.1, master-3 −0.4 → +1.2%p, 메모리 −2.8\~−6.1%p. master-1 CPU는 두 측정에서 부호가 바뀌었고(metrics-server 평균 창과 5초 읽기의 시차로 보이나 원인은 확인하지 않음) **허용 범위는 사람이 정한다** |
 | V6 | E1 탐지 지연 | CPU 부하 주입(사람) | 30초 이내. D6 판단 자료 | ⏳ |
 | V7 | 수집 실패 구분 | 테스트에서 kubelet 주소를 틀리게 설정 | Heartbeat 유지, 관측자 오류로 기록 | ⏳ |
 | V8 | 자원 | 부하 상태에서 Agent 메모리 | 64Mi 이내(ADR-001 예산) | ⏳ |
@@ -122,7 +122,7 @@ E1에서 kubelet 갱신 간격 때문에 CPU 과부하 탐지 지연 목표(30�
 ## 교차 검증 질문
 
 1. "노드 및 컨테이너/Pod CPU·메모리·네트워크 I/O" 중 이 경로로 얻지 못하는 것은? 컨테이너 단위 네트워크가 없다는 점이 감점 사유가 되는가?
-2. kubelet 갱신 간격이 6~15초일 때 E1 탐지 지연 30초가 가능한가? 연속 N회 규칙(ADR-006)과 합치면 얼마인가?
+2. kubelet 갱신 간격이 6\~15초일 때 E1 탐지 지연 30초가 가능한가? 연속 N회 규칙(ADR-006)과 합치면 얼마인가?
 3. 더 단순한 대안은? (kubelet만 쓰는 A안으로 충분한가? `/proc` 직접 읽기가 채점에 실제로 도움이 되는가?)
 4. 확인되지 않았는데 사실처럼 쓴 주장은? (컨테이너의 `/proc/stat`이 노드 값이라는 전제, `ca.crt`로 kubelet 인증서가 검증된다는 가정, hostNetwork Pod의 network 통계)
 
@@ -133,13 +133,13 @@ E1에서 kubelet 갱신 간격 때문에 CPU 과부하 탐지 지연 목표(30�
 - Linux `/proc`(`/proc/stat`, `/proc/meminfo`): https://man7.org/linux/man-pages/man5/proc.5.html
 - K3s certificate: https://docs.k3s.io/cli/certificate
 
-출처 확인 범위: 위 문서 본문은 이 세션에서 직접 열지 못했다. `/stats/summary`가 `nodes/stats`를 요구한다는 점, 필드 구성, `/proc` 전제는 V1~V3 실측(2026-11-17)으로 이 클러스터에서 확인했다.
+출처 확인 범위: 위 문서 본문은 이 세션에서 직접 열지 못했다. `/stats/summary`가 `nodes/stats`를 요구한다는 점, 필드 구성, `/proc` 전제는 V1\~V3 실측(2026-11-17)으로 이 클러스터에서 확인했다.
 
 ## 변경 이력
 
 | 날짜 | 변경 | 근거 |
 |---|---|---|
-| 2026-11-17 | Verification V1~V3 상태를 ✅로 갱신. D1 노드 네트워크 출처를 `node.network.interfaces[]`로 구체화 | 사람이 실행한 `adr-003-check.sh` 결과(review-log §6). ADR-010 TLS 메모의 미확인 가정(Pod의 `ca.crt`로 kubelet 인증서 검증)도 이 결과로 확인됨 |
+| 2026-11-17 | Verification V1\~V3 상태를 ✅로 갱신. D1 노드 네트워크 출처를 `node.network.interfaces[]`로 구체화 | 사람이 실행한 `adr-003-check.sh` 결과(review-log §6). ADR-010 TLS 메모의 미확인 가정(Pod의 `ca.crt`로 kubelet 인증서 검증)도 이 결과로 확인됨 |
 | 2026-11-17 | 노드 디스크 사용량 포함을 사람 결정으로 기록 | 사람 지시("포함하라") |
 
 위 변경은 승인 전(`Proposed`)에 한 것이다. 2026-11-17 사람이 `Accepted`로 승인했다.

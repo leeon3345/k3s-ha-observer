@@ -1,17 +1,17 @@
-# ADR-011: 실제 통신 관측 — 토폴로지 Edge 발견과 Edge 품질 (보너스 L1~L3)
+# ADR-011: 실제 통신 관측 — 토폴로지 Edge 발견과 Edge 품질 (보너스 L1\~L3)
 
 - Status: Accepted (2026-11-20, Human, 조건부 — D2 개정 조건: V1·V12 (c)에서 출발 노드 항목이 없는 경로가 확인되면 그 경로만 후보 키 병합으로 개정)
 - Date: 2026-11-10
 - Deciders: Human (최종), AI (초안)
-- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-007](ADR-007-storage-durability.md) K7·D3 (Accepted), [ADR-010](ADR-010-go-build-image.md) (Accepted), [cluster-baseline.md](../baseline/cluster-baseline.md) §1, [adr-011-review-log.md](../architecture/adr-011-review-log.md), [ADR-002](ADR-002-probe-strategy.md) D1~D3 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D2·D3 (Accepted), [ADR-005](ADR-005-heartbeat-node-failure.md) D1 (Accepted), [ADR-008](ADR-008-permissions-isolation.md) D4~D6 (Accepted), [ADR-009](ADR-009-dashboard.md) D6 (Accepted)
+- Related: [ADR-001](ADR-001-observer-architecture.md) D3 (Accepted), [ADR-007](ADR-007-storage-durability.md) K7·D3 (Accepted), [ADR-010](ADR-010-go-build-image.md) (Accepted), [cluster-baseline.md](../baseline/cluster-baseline.md) §1, [adr-011-review-log.md](../architecture/adr-011-review-log.md), [ADR-002](ADR-002-probe-strategy.md) D1\~D3 (Accepted), [ADR-004](ADR-004-k8s-api-access.md) D2·D3 (Accepted), [ADR-005](ADR-005-heartbeat-node-failure.md) D1 (Accepted), [ADR-008](ADR-008-permissions-isolation.md) D4\~D6 (Accepted), [ADR-009](ADR-009-dashboard.md) D6 (Accepted)
 
 ## Context
 
-보너스 L1~L3(+75)은 필수 목표다. L1은 관찰된 호출 관계를 방향이 있는 Edge로, L2는 Edge별 RTT·Timeout·오류를, L3는 정적 목록 없이 실제 트래픽에서 발견하고 동적으로 갱신하는 것이다. 과제는 메타데이터상의 존재 관계와, 실제 연결 관측이나 능동 Probe 결과를 구분하라고 요구한다.
+보너스 L1\~L3(+75)은 필수 목표다. L1은 관찰된 호출 관계를 방향이 있는 Edge로, L2는 Edge별 RTT·Timeout·오류를, L3는 정적 목록 없이 실제 트래픽에서 발견하고 동적으로 갱신하는 것이다. 과제는 메타데이터상의 존재 관계와, 실제 연결 관측이나 능동 Probe 결과를 구분하라고 요구한다.
 대상 앱은 수정할 수 없고 사이드카 주입은 §2 경계 문제다(Playbook §2). Online Boutique는 서비스 간 gRPC를 쓰며, 오래 유지되는 연결이 많다(Playbook §8.3).
 기준선(2026-11-09): 3노드 모두 `nf_conntrack`·`nf_conntrack_netlink`이 로드돼 있고 `/proc/net/nf_conntrack`는 없다. CNI는 K3s 기본(flannel)이고 NetworkPolicy는 내장 컨트롤러로 **추정**한다. Pod·Service CIDR은 K3s 기본값(`10.42.0.0/16`, `10.43.0.0/16`, [k3s server](https://docs.k3s.io/cli/server))으로 추정했고, 아래 실측에서 두 대역 모두 실제로 쓰이는 것을 확인했다.
 **실측(2026-11-10, master-1·master-2, 사람 실행)**: `kubectl debug node/<node> --profile=netadmin --image=nicolaka/netshoot`로 호스트 네트워크에서 conntrack을 조회했다. Mac에서 NodePort로 홈·상품 화면 요청을 보내는 동안, frontend가 연 장기 gRPC 연결 5개(currency, recommendation, productcatalog, cart, ad)를 호출 쪽·받는 쪽 노드 양쪽에서 확인했다. 결과와 해석은 [adr-011-review-log.md](../architecture/adr-011-review-log.md) §3·§3.1에 있다.
-**교차 검토(2026-11-10)**: 사람이 "실제 통신 관측 유지(선택지 A)"와 "노드 권한 제거(선택지 B)"를 과제 요구사항 우선·보안 차순위로 비교하도록 요청했다(review-log §6~§8). 아래 Options 표의 A~F는 관측 기술이고, 선택지 A·B는 권한 방향이다. 둘은 다른 분류다.
+**교차 검토(2026-11-10)**: 사람이 "실제 통신 관측 유지(선택지 A)"와 "노드 권한 제거(선택지 B)"를 과제 요구사항 우선·보안 차순위로 비교하도록 요청했다(review-log §6\~§8). 아래 Options 표의 A\~F는 관측 기술이고, 선택지 A·B는 권한 방향이다. 둘은 다른 분류다.
 
 ## Options
 
@@ -42,7 +42,7 @@
 
 - **권고: 선택지 A.** 과제 요구 우선 기준에서 B는 L3를 문구상 충족하지 못한다. A의 잔여 위험은 보고서에 적는다.
 - **미결 U-B (사람 확인)**: B 방식(메타데이터 + Probe)이 L1·L2 Edge로 인정되는지 채점 기준 확인. B를 고려할 때만 필요하다.
-- **사람 결정(2026-11-17): 선택지 A.** D1~D5는 선택지 A를 전제로 한다. U-B(선택지 B의 채점 인정 여부)는 확인하지 않는다.
+- **사람 결정(2026-11-17): 선택지 A.** D1\~D5는 선택지 A를 전제로 한다. U-B(선택지 B의 채점 인정 여부)는 확인하지 않는다.
 - 이 결정으로 ADR-002 D7의 보완(사용자 트래픽이 만든 주문 구간 연결을 관측)이 가능해진다.
 
 ### D1. 관측 원천: conntrack 주기 덤프 (대안 A)
@@ -194,7 +194,7 @@ Edge는 실제 호출이 있어야 생긴다. 실측 때 Mac에서 NodePort(3034
 | V2 | 앱 Pod 간 Edge가 보임 | 트래픽 발생(D6) 중 Pod 출발 항목 조회(인프라 출발지 제외). upstream 아키텍처([microservices-demo](https://github.com/GoogleCloudPlatform/microservices-demo))와 비교 | frontend → 백엔드 등 예상 Edge가 방향대로 보임. 재현율·정밀도 표 기록 | ✅ (부분) master-2에서 frontend(`10.42.1.26`) → currency·recommendation·productcatalog·cart·ad 5개, 방향 맞음. 결제 흐름 Edge는 트래픽이 없어 미확인. 재현율 표는 D6 트래픽 결정 후 |
 | V2b | 받는 쪽 노드의 표시 | 다른 노드 Pod를 부르는 연결을 양쪽 노드에서 조회 | 받는 쪽 orig dst가 Pod IP로 보임. D2 출발 노드 규칙으로 한 항목만 남음. 후보 키(reply tuple)로도 같은 연결로 판정됨(V12 기준) | ✅ (부분) master-1에서 같은 연결(sport 55644·49936·45870)이 orig dst = Pod IP로 보임. 출발 노드 규칙(orig 출발지 `10.42.1.26`은 master-2 대역)으로 master-1 항목은 제외됨. reply 출발지는 양쪽이 같았고, 호출 쪽 reply 목적지는 발췌에서 생략돼 후보 키 확인은 V12로 |
 | V3 | DNAT 전후 주소 | 호출 노드에서 `-d 10.43.0.0/16` 조회 | orig dst = ClusterIP, reply src = 실제 백엔드 | ✅ `10.42.0.27→10.43.0.1:443`, reply `192.168.64.11:6443` |
-| V4 | 짧은 연결 | 1초짜리 연결을 반복 | 10초 덤프에서 빠짐없이 잡힘 | ✅ (부분) 1초 간격 `curl` 연결이 `TIME_WAIT`(남은 시간 19~114초)로 다수 보임. "빠짐없이"는 요청 수와 항목 수를 맞춰 보는 TASK 테스트에서 확인 |
+| V4 | 짧은 연결 | 1초짜리 연결을 반복 | 10초 덤프에서 빠짐없이 잡힘 | ✅ (부분) 1초 간격 `curl` 연결이 `TIME_WAIT`(남은 시간 19\~114초)로 다수 보임. "빠짐없이"는 요청 수와 항목 수를 맞춰 보는 TASK 테스트에서 확인 |
 | V5 | 활성 판정 | 20초 간격 두 번 조회 | 활발한 연결은 최대값 근처 유지, 쉬는 연결은 감소 | ✅ 최대값 86,400, 활발 86,396→86,396 / 쉼 86,395→86,375 |
 | V6 | L3 동적 갱신 | 트래픽 경로를 새로 만들거나 deployment 축소 | 새 Edge가 2회 덤프(20초) 안에 생김. 10분 뒤 `IDLE` | ⏳ |
 | V7 | L2·E3·E4 | E3 netem 지연 → 해당 Edge Probe RTT 증가. E4 NetworkPolicy 차단(Level 3) → 관측 신호 변화 기록 | RTT 변화가 "능동 Probe"로 표시. 차단 시 결과를 가정과 비교해 기록 | ⏳ |
@@ -219,7 +219,7 @@ Edge는 실제 호출이 있어야 생긴다. 실측 때 Mac에서 NodePort(3034
 
 ## 교차 검증 질문
 
-1. 과제 요구사항이나 E1~E5 중 이 결정이 만족시키지 못하는 것은? (예: L2의 "Edge별 RTT"를 능동 Probe만으로 인정받을 수 있는가? E4에서 차단 Edge를 빨간 점선으로 보여 줄 근거 데이터가 실제로 생기는가?)
+1. 과제 요구사항이나 E1\~E5 중 이 결정이 만족시키지 못하는 것은? (예: L2의 "Edge별 RTT"를 능동 Probe만으로 인정받을 수 있는가? E4에서 차단 Edge를 빨간 점선으로 보여 줄 근거 데이터가 실제로 생기는가?)
 2. 3GB VM 3대·ARM64 환경에서 실제로 실패할 지점은? (예: kubelet Probe 연결이 테이블 대부분을 차지해 덤프 비용이 커지는 경우, 받는 쪽 노드 항목이 합쳐지지 않아 Edge가 두 개로 보이는 경우)
 3. 권장안보다 더 단순한 대안은? (예: K8s 메타데이터 + 능동 Probe만으로 L1·L2를 만들고 L3만 conntrack으로 하는 안)
 4. 확인되지 않았는데 사실처럼 쓴 주장은? (예: `10.42.N.0`이 flannel VXLAN 주소라는 해석, reply tuple이 노드 사이에서 같다는 추론, `NET_ADMIN` 하나로 덤프된다는 것, E4 ingress 차단 시 `SYN_SENT` 잔존, keepalive가 timeout을 갱신하지 않는다는 것, 86,400초가 kube-proxy 설정에서 왔다는 해석)

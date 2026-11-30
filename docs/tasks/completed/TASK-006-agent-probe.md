@@ -1,7 +1,7 @@
 # TASK-006: Agent Probe — 연결·헬스·업무 호출 (한 바퀴 함수, 타이머 없음)
 
 - Status: DONE (2026-11-21, Human)
-- Related ADR: [ADR-002](../../decisions/ADR-002-probe-strategy.md) D1~D5 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 판정 전제 (Accepted)
+- Related ADR: [ADR-002](../../decisions/ADR-002-probe-strategy.md) D1\~D5 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 판정 전제 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/006-agent-probe`
 - 선행: TASK-004 머지
@@ -83,7 +83,7 @@ Hub가 준 대상 목록으로 ADR-002의 Probe를 한 바퀴 보내고 `[]wire.
 | AC2 | 충족 | `TestBusinessDoesNotBlockRound` — 4초 제한 업무 호출이 떠 있는 동안 `Round`가 0.15초. `TestBusinessSkipsWhileRunning` — 600ms에 틱 30회 제안, 호출 3회, `TakeBusiness` 두 번째는 빈 값 |
 | AC3 | 충족 | `TestGRPCHealthServingStatuses`(h2c `httptest`) — `SERVING`→`ok`, `NOT_SERVING`·`SERVICE_UNKNOWN`·`UNKNOWN`→`not_serving`. `TestGRPCHealthSlowResponse` — 200ms 지연은 `ok`+`response_ms≥180`, 무응답은 `timeout`. `TestGRPCHealthCallFailure`(`grpc-status` 12)·`TestGRPCHealthNonOKHTTPStatus`(502). 거부는 실제 닫힌 포트로 `refused`, 리셋은 `classifyConnect`·`classifyResponse` 단위 테스트(연결 단계 RST는 이식 가능하게 재현 불가) |
 | AC4 | 충족 | 사람 실행 2026-11-21, master-1. `scripts/task-006-probe-check.sh ac4`. `online-boutique/productcatalogservice` → `10.43.221.117:3550`에서 `connect ok connect_ms=1.839`, `health ok response_ms=2.479`, 한 바퀴 4.49ms. 표준 라이브러리만으로 `SERVING` 수신 → **ADR-002 V1 통과** |
-| AC5 | 충족 | 사람 실행 2026-11-21, master-3 호스트 PID 4429에 `SIGSTOP`. `AC5_ROUNDS=40`. 13~18바퀴가 `connect ok` + `health timeout`(`response_ms` 1998.459~2001.193), 19바퀴에 `health ok response_ms=660.532`로 회복. 집계 `connect/ok 40`, `health/ok 34`, `health/timeout 6`, `connect/refused 0` → **ADR-002 V4 통과** |
+| AC5 | 충족 | 사람 실행 2026-11-21, master-3 호스트 PID 4429에 `SIGSTOP`. `AC5_ROUNDS=40`. 13\~18바퀴가 `connect ok` + `health timeout`(`response_ms` 1998.459\~2001.193), 19바퀴에 `health ok response_ms=660.532`로 회복. 집계 `connect/ok 40`, `health/ok 34`, `health/timeout 6`, `connect/refused 0` → **ADR-002 V4 통과** |
 | AC6 | 충족 | PR #52 head `7d981ec`의 CI `verify` `success`. 워크플로가 `gofmt`·`go vet`(host·`linux/arm64`)·`staticcheck`·`go test -race -count=1 ./...`·크로스 빌드를 돈다 |
 | AC7 | 충족 | `TestRoundReturnsOnCancel` — 제한 30초인데 진행 중 취소와 이미 취소된 ctx 모두 즉시 반환하고, 반환 결과에 실패 항목이 하나도 없다 |
 
@@ -97,9 +97,9 @@ Hub가 준 대상 목록으로 ADR-002의 Probe를 한 바퀴 보내고 `[]wire.
 
 ### 정상 상태 기준선 (AC4·AC5 실측 100바퀴, Agent 발이 아닌 임시 Pod 발)
 
-- `connect_ms` 0.648~2.244. 튐 2회: 79.603·83.408(그 바퀴의 헬스는 5.237·2.928로 정상이라 연결 단계 쪽 잡음)
-- `response_ms` 1.076~3.625. 튐 1회: 25.198
-- 한 바퀴 1.93~5.22ms — 연결·헬스 2초 제한에 세 자리 여유
+- `connect_ms` 0.648\~2.244. 튐 2회: 79.603·83.408(그 바퀴의 헬스는 5.237·2.928로 정상이라 연결 단계 쪽 잡음)
+- `response_ms` 1.076\~3.625. 튐 1회: 25.198
+- 한 바퀴 1.93\~5.22ms — 연결·헬스 2초 제한에 세 자리 여유
 
 ### 실측으로 확인한 설계 전제
 
