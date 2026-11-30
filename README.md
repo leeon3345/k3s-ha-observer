@@ -37,8 +37,8 @@
 
 | 수집기 | 방식 | 얻는 것 |
 |---|---|---|
-| Agent | 노드 `/proc` 읽기 | 노드 CPU · 메모리 · 디스크 · 네트워크 |
-| Agent | kubelet 통계 API | Pod · 컨테이너 CPU · 메모리, CPU 압력(PSI) |
+| Agent | 노드 `/proc` 읽기 | 노드 CPU · 메모리 |
+| Agent | kubelet 통계 API | Pod · 컨테이너 CPU · 메모리, CPU 압력(PSI), 노드 디스크 · 네트워크 |
 | Agent | TCP · HTTP · gRPC 직접 호출, 5초 주기 | 서비스 가용성 · 응답 시간 (헬스 + frontend 홈 업무 호출) |
 | Agent | Heartbeat, 5초 주기 | 노드 생존 |
 | conntrack 수집기 | 커널 연결 추적 테이블, 10초 주기 | 서비스 간 실제 호출 관계(Edge) |
