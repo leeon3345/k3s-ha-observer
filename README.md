@@ -19,7 +19,7 @@
 | 최종 보고서 | [docs/report/k3s-ha-observer-report.pdf](docs/report/k3s-ha-observer-report.pdf) |
 | 보너스 증빙 | [docs/report/k3s-ha-observer-bonus.pdf](docs/report/k3s-ha-observer-bonus.pdf) |
 | 실험 기록 색인 | [docs/experiments/INDEX.md](docs/experiments/INDEX.md) |
-| 시연 영상 | `<영상 URL>` |
+| 시연 영상 | [YouTube](https://youtu.be/IWsuXQBAf6I) · 구간별 실험 회차는 [아래 표](#시연-영상-구간별-실험-회차) |
 
 ---
 
@@ -30,6 +30,22 @@
 | ![E5 탐지](docs/experiments/E5/screens/E5-r1-detected.png) | ![E4 L2](docs/experiments/E4/screens/E4-bonus-l2-red-dashed.png) |
 | **정상 기준선 (E0, 30분 · 장애 0건)** | **장애 상세 · 판정 근거 (E1 복구)** |
 | ![E0](docs/experiments/E0/screens/E0-baseline-dashboard.png) | ![E1 복구](docs/experiments/E1/screens/E1-r1-recovered-drawer.png) |
+
+### 시연 영상 구간별 실험 회차
+
+영상 자막에는 회차를 넣지 않았다. 각 구간이 어느 실험 기록에서 나온 화면인지는 아래와 같다. 시각은 UTC이고 구간 경계는 대략값이다.
+
+| 영상 구간 | 내용 | 회차 (주입 시각) | 기록 |
+|---|---|---|---|
+| 0:00~0:06 | 소개 · 노드 3개 · Pod 목록 | — | — |
+| 0:07~0:58 | E2-a 서비스 중지 (currencyservice) | scale 0 1회차 (11-28 04:03:02Z), Pod 삭제 1회차 (11-28 04:08:28Z) | [E2-a/runs/20261128T040256Z](docs/experiments/E2-a/runs/20261128T040256Z/summary.md) |
+| 1:01~1:17 | E2-b 프로세스 먹통 (SIGSTOP) | 1회차 (11-28 04:34:58Z) | [E2-b/runs/20261128T043450Z](docs/experiments/E2-b/runs/20261128T043450Z/summary.md) |
+| 1:19~2:22 | E3 통신 지연 180ms + 대조군 20ms | 180ms 1회차 (11-28 04:44:19Z), 대조군 1회차 (11-28 04:49:32Z) | [E3/runs/20261128T044411Z](docs/experiments/E3/runs/20261128T044411Z/summary.md) |
+| 2:23~2:47 | E4 통신 차단 (iptables) | 1회차 (11-28 05:09:36Z) | [E4/runs/20261128T050929Z](docs/experiments/E4/runs/20261128T050929Z/summary.md) |
+| 2:48~3:29 | E5 노드 정지 (master-1) | **시연용으로 다시 촬영한 별도 회차.** 보고서의 3회 통계에는 넣지 않았다 | — |
+| 3:30~3:57 | E1 CPU 과부하 (recommendationservice) | 1회차 기록 (11-28 03:32:11Z), 대시보드는 2회차 (11-28 03:41:30Z) | [E1/runs](docs/experiments/E1/runs/) |
+| 3:58~4:33 | 보너스 L2 · E4 NetworkPolicy 교차 검증 (빨간 점선 Edge) | 11-29 03:52~03:54Z | [E4/runs/20261129T035400Z-netpol](docs/experiments/E4/runs/20261129T035400Z-netpol/summary.md) |
+| 4:34~4:38 | 보너스 L1 · L3 (트래픽 on/off 토폴로지, idle 전환 감시) | 마지막 활동 03:00:50Z → idle 03:11:14Z (11-29) | [AC10/runs/20261129T030012Z](docs/experiments/AC10/runs/20261129T030012Z/summary.md) |
 
 ## 2. 무엇을 하는가
 
