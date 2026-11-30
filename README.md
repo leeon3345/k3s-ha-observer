@@ -205,6 +205,7 @@ scripts/exp/run-all.sh --dry-run           # E0 → E1 → E2-a → E2-b → E3 
 - 메트릭 · Probe 결과는 DB에 저장하지 않고, 지연 기준선도 학습이 아니라 고정값이다.
 - CPU 과부하 탐지가 kubelet 갱신 주기 때문에 1분 가까이 걸린다.
 - 클러스터 내부 Agent → Hub 전송은 평문 HTTP다 (NetworkPolicy + Pod 토큰만 적용).
+- Hub는 시작할 때 한 번만 DB에서 이력을 복원한다. 그 순간 DB가 닿지 않으면 빈 상태로 시작한다(데이터는 DB에 남음). 실측 중 Supabase pooler 연결이 가끔 끊겼지만 1~2초 안에 재연결됐고, 실패한 쓰기는 재시도돼서 버려진 이벤트는 없었다.
 
 전체 목록과 개선 방향은 보고서 8장에 있다.
 
