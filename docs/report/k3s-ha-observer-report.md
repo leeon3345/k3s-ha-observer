@@ -3,7 +3,7 @@
 - **과목명**: 분산처리
 - **소속**: 컴퓨터공학과 · 학번 `32203345` · 이름 `이온`
 - **프로젝트**: `k3s-ha-observer` (애플리케이션 무수정 기반 K3s HA 분산 시스템 모니터링 및 장애 탐지 프레임워크)
-- **작성일**: 2026. 11. 29
+- **작성일**: 2026. 12. 01
 
 ---
 
@@ -25,9 +25,9 @@
 ## 1. 개요
 
 ### 1.1 목표와 무수정 관찰 원칙
-`k3s-ha-observer`는 3노드 Kubernetes(K3s HA) 클러스터에서 운영 중인 마이크로서비스 애플리케이션의 **소스코드를 전혀 수정하지 않고** 제3자 관점에서 노드·컨테이너 자원, 서비스 가용성, 응답 지연·오류율, 노드 생사(Heartbeat), 실제 서비스 간 TCP 통신을 수집·분석하여 **장애를 자동 탐지하고 한 화면에 시각화**하는 독립 모니터링 프레임워크다. Prometheus나 Grafana 같은 완성형 플랫폼에 의존하지 않고 **수집기(Agent·conntrack Collector), 중앙 수집·탐지 엔진(Hub), 저장소 스키마, Web UI**를 Go와 표준 웹 기술(HTML/CSS/SVG/JS)로 직접 구현했다.
+`k3s-ha-observer`는 3노드 Kubernetes(K3s HA) 클러스터에서 운영 중인 마이크로서비스 애플리케이션의 **소스코드를 전혀 수정하지 않고** 제3자 관점에서 노드·컨테이너 자원, 서비스 가용성, 응답 지연·오류율, 노드 생사(Heartbeat), 실제 서비스 간 TCP 통신을 수집·분석하여 **장애를 자동 탐지하고 한 화면에 시각화**하는 독립 모니터링 프레임워크다. Prometheus나 Grafana 같은 완성형 플랫폼에 의존하지 않고 **수집기(Agent·conntrack Collector), 중앙 수집·탐지 엔진(Hub), 저장소 스키마, Web UI**를 Go와 표준 웹 기술(HTML/CSS/SVG/JS)로 자체 구현(Custom-built)했다.
 
-> **제1원칙 — 무수정 관찰(Zero Code Modification) & 직접 구현**
+> **제1원칙 — 무수정 관찰(Zero Code Modification) & 자체 구현(Custom-built)**
 > - 관측 대상(`online-boutique` 11개 서비스)의 애플리케이션 소스코드·컨테이너 이미지·환경변수를 수정하지 않는다.
 > - 완성형 모니터링 스택(Prometheus, Grafana, Istio, metrics-server)을 핵심 수집·저장·표시 경로에 사용하지 않는다.
 
@@ -40,7 +40,7 @@
 | 관측 대상 (11개) | Online Boutique 마이크로서비스 10개(`frontend`, `adservice`, `cartservice`, `checkoutservice`, `currencyservice`, `emailservice`, `paymentservice`, `productcatalogservice`, `recommendationservice`, `shippingservice`) + `redis-cart` |
 | 트래픽 생성 | 외부 부하 스크립트 `scripts/ob-traffic.sh` (`frontend` NodePort 대상 지속 호출 및 버스트) |
 
-### 1.3 직접 구현 범위
+### 1.3 자체 구현(Custom-built) 범위
 - **수집 에이전트 (`cmd/agent`)**: 노드·컨테이너 메트릭 수집 + 능동 Probe 수행 모드, `conntrack` 통신 흐름 수집 모드(`--mode=conntrack`)를 단일 Go 바이너리로 제공.
 - **중앙 Hub (`cmd/hub`)**: Batch/Flow 수신기(`collector`), 15분 인메모리 링 저장소(`store`) + 외부 관리형 PostgreSQL 비동기/트랜잭션 영속화(`persist`), K8s 5초 주기 LIST 캐시(`k8s`), 1초 평가 탐지 엔진(`engine`), 동적 토폴로지 집계(`topology`), 인증 미들웨어(`auth`), 정적 대시보드 서빙(`api`).
 - **원스크린 대시보드 (`internal/api/static/`)**: 외부 CDN·차트 라이브러리 없이 순수 SVG로 시계열 차트·임계선·수집 중단 음영·토폴로지 그래프를 직접 렌더링.
@@ -370,7 +370,7 @@ kubectl -n online-boutique apply -f deploy/experiments/e4-deny-productcatalog.ya
 5. **오탐/미탐 해석**: E0 30분 기준선 오탐 **0건**, E3 `20ms` 대조군 오탐 **0건**, E1~E5 장애 주입 **21회**(E1-b 1회 · E0 1회 · 대조 2회 포함 총 **25회** 실측)에서 미탐 **0건**을 달성했다.
 
 ### 7.3 관측기 자체 오버헤드 및 처리량 측정
-상시 트래픽 유지 · 약 40시간 연속 운전 시점(`2026-11-30T16:56~17:01Z`)에서 `kubectl top nodes/pods --containers`와 Hub `GET /diag` 응답으로 측정했다([원본 측정 기록](../experiments/E0/observer-overhead.md)).
+상시 트래픽 유지 · 약 40시간 연속 운전 시점(`2026-11-30T16:56~17:01Z`)에서 Hub `GET /diag` 응답과 `kubectl top nodes/pods --containers`(핵심 수집 경로가 아닌 일회성 오버헤드 측정용으로만 `metrics-server` 활용)로 관측기 자체 자원 소모와 처리량을 실측했다([원본 측정 기록](../experiments/E0/observer-overhead.md)).
 
 | 컴포넌트 (Namespace) | Pod 수 | 요청 / 상한 (Pod당) | 실측 CPU 합계 | 실측 메모리 합계 | 클러스터 총 용량 대비 (9,000m · 8,868 MiB) |
 |---|---:|---|---:|---:|---:|
@@ -379,8 +379,11 @@ kubectl -n online-boutique apply -f deploy/experiments/e4-deny-productcatalog.ya
 | `observer-collector` (`observer-net`) | 3 | `10m / —` CPU · `32Mi / 64Mi` | 1~3m (**6m**) | 7~15 MiB (**31 MiB**) | 0.07% · 0.35% |
 | **관측기 전체 합계** | **7** | — | **40m** | **73 MiB** | **CPU 0.44% · 메모리 0.82%** |
 
-- **노드 실사용량 대비 비율**: 동일 시점 3노드 전체 사용량(`184m` CPU · `3,783 MiB` 메모리) 기준 관측기 7 Pod는 CPU `21.7%`, 메모리 `1.9%`만 사용했다.
+- **클러스터 용량 및 실사용량 대비 비율**: 클러스터 전체 용량 대비 **CPU 0.44% · 메모리 0.82%**(유휴에 가까운 동일 시점 3노드 실사용량 `184m` · `3,783 MiB` 대비 CPU `21.7%` · 메모리 `1.9%`)를 점유하며 상시 안정 운전했다.
 - **메모리 · 전송량 · 큐 안정성(`GET /diag`)**: 1차 링 저장소는 시계열 `196 / 2,000`개(`9.8%`)·추정 메모리 **`2.79 MiB / 64 MiB (4.4%)`**만 점유했고, 누적 배치 `25,795`건(상한 64 KiB, 초과 0건) 및 conntrack 덤프 `12,844`건(`2,010만` 엔트리, 덤프당 노드별 `992~2,000`건)을 처리하면서 탐지 엔진·토폴로지·PostgreSQL 큐 드롭은 모두 **0건**을 유지했다.
+
+![3노드 K3s HA 및 전체 Pod 배치 실측](../experiments/E0/screens/cluster-pods-wide.jpg)
+*<small>[그림 14] 3노드 K3s HA 및 전체 Pod 배치 실측 — `online-boutique` 11 · `observer-system` 4 · `observer-net` 3 (IP 마스킹 · 40시간 연속 운전)</small>*
 
 ---
 
