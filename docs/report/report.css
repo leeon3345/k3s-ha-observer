@@ -44,7 +44,7 @@
     width: 100%;
   }
   @top-right {
-    content: "2026. 11. 29";
+    content: "2026. 12. 01";
     font-family: var(--font);
     font-size: 8pt;
     color: #71717a;
@@ -790,7 +790,7 @@ figure {
 }
 
 .arch-fullpage .svg-frame svg {
-  max-height: 204mm;
+  max-height: 196mm;
   width: auto;
   margin: 0 auto;
 }

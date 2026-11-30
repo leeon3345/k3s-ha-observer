@@ -42,7 +42,7 @@
       <tr><th>소속 / 학번</th><td>컴퓨터공학과 · 32203345</td></tr>
       <tr><th>작성자</th><td>이온</td></tr>
       <tr><th>프로젝트</th><td>k3s-ha-observer (Go + Pure SVG Web UI)</td></tr>
-      <tr><th>작성일</th><td>2026. 11. 29</td></tr>
+      <tr><th>작성일</th><td>2026. 12. 01</td></tr>
     </table>
     <div class="cover-kpi-box">
       <div class="k-label">전체 실험 검증 요약</div>
@@ -61,56 +61,53 @@
       <div class="toc-group">
         <div class="toc-h1"><span>1. 개요</span><span>§1</span></div>
         <div class="toc-item"><span>1.1 목표와 무수정 관찰 원칙</span><span class="t-sub">Zero Modification</span></div>
-        <div class="toc-item"><span>1.2 실험 환경 및 관측 대상 11개</span><span class="t-sub">3-Node K3s HA</span></div>
-        <div class="toc-item"><span>1.3 직접 구현 범위</span><span class="t-sub">Scratch Built</span></div>
+        <div class="toc-item"><span>1.2 실험 환경 및 관측 대상</span><span class="t-sub">3-Node K3s HA · Custom-built</span></div>
       </div>
       <div class="toc-group">
         <div class="toc-h1"><span>2. 시스템 아키텍처</span><span>§2</span></div>
         <div class="toc-item"><span>2.1 전체 구조 및 컴포넌트 다이어그램</span><span class="t-sub">[그림 1]</span></div>
-        <div class="toc-item"><span>2.2 컴포넌트 역할 · 격리 · 보안 설계</span><span class="t-sub">HA · 최소 권한</span></div>
+        <div class="toc-item"><span>2.2 컴포넌트 역할 · HA 배치 · 보안 격리 설계</span><span class="t-sub">HA · 최소 권한</span></div>
       </div>
       <div class="toc-group">
         <div class="toc-h1"><span>3. 수집 (Metrics · Probe · conntrack)</span><span>§3</span></div>
         <div class="toc-item"><span>3.1 3경로 독립 수집 메커니즘</span><span class="t-sub">[그림 2]</span></div>
-        <div class="toc-item"><span>3.2 Collector 수신 · 정규화 · 저장 · 식별자</span><span class="t-sub">2계층 저장</span></div>
+        <div class="toc-item"><span>3.2 Collector 수신 · 정규화 · 저장 · 식별자 관리</span><span class="t-sub">2계층 저장</span></div>
       </div>
       <div class="toc-group">
         <div class="toc-h1"><span>4. 탐지 알고리즘</span><span>§4</span></div>
-        <div class="toc-item"><span>4.1 평가 단위와 다수결 원칙 (3지점 중 2지점)</span><span class="t-sub">1초 주기 평가</span></div>
-        <div class="toc-item"><span>4.2 장애 유형별 규칙 · 임계값 · Heartbeat 2단계</span><span class="t-sub">[그림 3]</span></div>
-        <div class="toc-item"><span>4.3 상태 전이 · 중복 억제 · 판정 근거 기록</span><span class="t-sub">개시·복구 분리</span></div>
+        <div class="toc-item"><span>4.1 지점별 연속 결과와 다수결 원칙</span><span class="t-sub">1초 주기 · 2/3 다수결</span></div>
+        <div class="toc-item"><span>4.2 전체 규칙 · 임계값 · 근거 기록</span><span class="t-sub">[그림 3]</span></div>
       </div>
       <div class="toc-group">
         <div class="toc-h1"><span>5. 기본 대시보드</span><span>§5</span></div>
-        <div class="toc-item"><span>5.1 과제 요구사항 충족 매트릭스</span><span class="t-sub">Pure SVG</span></div>
-        <div class="toc-item"><span>5.2 원스크린 화면 · 수집 중단 개선</span><span class="t-sub">[그림 4]</span></div>
+        <div class="toc-item"><span>요구사항 매핑 · 원스크린 화면</span><span class="t-sub">Pure SVG · [그림 4]</span></div>
       </div>
     </div>
 
     <div>
       <div class="toc-group">
         <div class="toc-h1"><span>6. 장애 실험 E0 · E1~E5</span><span>§6</span></div>
-        <div class="toc-item"><span>6.0 기준선 E0 (30분 무장애 운전 · 조회 API)</span><span class="t-sub">[그림 5] · 0.00건/h</span></div>
-        <div class="toc-item"><span>6.1 E1 CPU 과부하 &amp; 6.1b E1-b 요청 폭주</span><span class="t-sub">3회 + 버스트</span></div>
-        <div class="toc-item"><span>6.2 E2-a 서비스 중지 (scale=0 · delete pod)</span><span class="t-sub">각 3회</span></div>
-        <div class="toc-item"><span>6.3 E2-b 프로세스 먹통 (SIGSTOP / 무한루프)</span><span class="t-sub">3회</span></div>
-        <div class="toc-item"><span>6.4 E3 통신 지연 (180ms · 대조군 20ms)</span><span class="t-sub">3회 + 2회</span></div>
-        <div class="toc-item"><span>6.5 E4 통신 실패 (frontend → productcatalog)</span><span class="t-sub">3회 + 교차검증</span></div>
-        <div class="toc-item"><span>6.6 E5 노드 장애 (master-1 VM 종료 · etcd)</span><span class="t-sub">3회</span></div>
+        <div class="toc-item"><span>6.0 E0 — 무장애 30분 기준선 및 조회 명령</span><span class="t-sub">[그림 5] · 0.00건/h</span></div>
+        <div class="toc-item"><span>6.1 E1 — CPU 과부하 &amp; 6.1b E1-b — 요청 폭주</span><span class="t-sub">3회 + 버스트</span></div>
+        <div class="toc-item"><span>6.2 E2-a — 서비스 중지 (scale=0 · delete pod)</span><span class="t-sub">각 3회</span></div>
+        <div class="toc-item"><span>6.3 E2-b — 프로세스 먹통 (SIGSTOP)</span><span class="t-sub">3회</span></div>
+        <div class="toc-item"><span>6.4 E3 — 통신 지연 (180ms · 대조군 20ms)</span><span class="t-sub">3회 + 2회</span></div>
+        <div class="toc-item"><span>6.5 E4 — 통신 실패 (frontend → productcatalog)</span><span class="t-sub">3회 + 교차검증</span></div>
+        <div class="toc-item"><span>6.6 E5 — 노드 장애 (master-1 VM 강제 종료)</span><span class="t-sub">3회</span></div>
       </div>
       <div class="toc-group">
         <div class="toc-h1"><span>7. 결과 분석 종합</span><span>§7</span></div>
-        <div class="toc-item"><span>7.1 실험별 탐지 · 복구 지연 집계 비교</span><span class="t-sub">[그림 13]</span></div>
-        <div class="toc-item"><span>7.2 오탐 · 미탐 정리 및 지연 요인 분해</span><span class="t-sub">분석표</span></div>
-        <div class="toc-item"><span>7.3 관측기 자체 오버헤드 및 처리량 측정</span><span class="t-sub">CPU 40m · 73 MiB</span></div>
+        <div class="toc-item"><span>7.1 실험별 탐지 지연 · 복구 · 정확도 비교</span><span class="t-sub">[그림 13]</span></div>
+        <div class="toc-item"><span>7.2 지연 요인 · 오탐/미탐 분석</span><span class="t-sub">요인 분해</span></div>
+        <div class="toc-item"><span>7.3 관측기 자체 오버헤드 및 처리량 측정</span><span class="t-sub">[그림 14] · CPU 40m</span></div>
       </div>
       <div class="toc-group">
         <div class="toc-h1"><span>8. 한계와 개선</span><span>§8</span></div>
-        <div class="toc-item"><span>8.1 설계 한계 및 실측 한계 · 개선 방향</span><span class="t-sub">10개 항목</span></div>
+        <div class="toc-item"><span>설계 · 실측 한계 및 개선 방향</span><span class="t-sub">10개 항목</span></div>
       </div>
       <div class="toc-group">
         <div class="toc-h1"><span>9. 개발 방식 &amp; 부록</span><span>§9</span></div>
-        <div class="toc-item"><span>9.1 사람 승인 기반 설계 · 검증 체계 &amp; ADR 목록</span><span class="t-sub">권한 분리</span></div>
+        <div class="toc-item"><span>개발 · 검증 체계 &amp; 부록. 설계 결정 문서 목록</span><span class="t-sub">ADR-001~011</span></div>
       </div>
     </div>
   </div>
@@ -139,8 +136,8 @@
       <div class="k-desc">Online Boutique 앱 10 + redis-cart, 소스·이미지 무수정</div>
     </div>
     <div class="kpi-card" style="padding: 8px 10px;">
-      <div class="k-num">From Scratch</div>
-      <div class="k-ttl">전 계층 직접 구현</div>
+      <div class="k-num">Custom-built</div>
+      <div class="k-ttl">전 계층 자체 구현</div>
       <div class="k-desc">Go 단일 바이너리(Agent · Hub) + 순수 HTML/CSS/SVG/JS UI</div>
     </div>
     <div class="kpi-card" style="padding: 8px 10px;">
@@ -168,13 +165,13 @@
       </ul>
     </div>
     <div class="info-box" style="padding: 8px 11px;">
-      <h4>직접 구현 범위</h4>
+      <h4>자체 구현 범위 (Custom-built)</h4>
       <ul>
         <li><strong>모니터링 Agent</strong> (<code>cmd/agent</code>): 5초 주기 메트릭·Probe·Heartbeat</li>
         <li><strong>conntrack 수집기</strong> (<code>agent --mode=conntrack</code>): 10초 흐름 관측</li>
         <li><strong>중앙 Hub</strong> (<code>cmd/hub</code>): 수집·정규화·1초 탐지 엔진·API·임베드 UI</li>
         <li><strong>2계층 저장소</strong>: 15분 인메모리 링 + 외부 PostgreSQL 비동기/트랜잭션</li>
-        <li><strong>원스크린 UI</strong>: 외부 CDN·차트 라이브러리 없이 순수 SVG 직접 렌더링</li>
+        <li><strong>원스크린 UI</strong>: 외부 CDN·차트 라이브러리 없이 순수 SVG 자체 렌더링</li>
       </ul>
     </div>
   </div>
@@ -203,7 +200,8 @@
 <!-- ==================== 2. 시스템 아키텍처 ==================== -->
 <section class="arch-fullpage">
   <h1 class="sec-title">2. 시스템 아키텍처 <span class="sec-en">(System Architecture · 3-Node HA)</span></h1>
-  <p style="margin-bottom: 8px;"><code>k3s-ha-observer</code>는 <strong>3노드 K3s HA 클러스터(<code>master-1~3</code>)의 etcd Raft Quorum(2/3 생존)과 노드별 독립 수집기(Agent · conntrack) → 중앙 Hub 4단계 파이프라인 → 외부 PostgreSQL · 원스크린 UI</strong>로 계층을 분리한다. CoreDNS 장애나 단일 노드 정지가 관측 체계 전체를 마비시키지 않도록 통신 경로와 권한을 분리했다.</p>
+  <h2 style="margin: 6px 0 4px 0;">2.1 전체 구조 및 컴포넌트 다이어그램</h2>
+  <p style="margin-bottom: 6px;"><code>k3s-ha-observer</code>는 <strong>3노드 K3s HA 클러스터(<code>master-1~3</code>)의 etcd Raft Quorum(2/3 생존)과 노드별 독립 수집기(Agent · conntrack) → 중앙 Hub 4단계 파이프라인 → 외부 PostgreSQL · 원스크린 UI</strong>로 계층을 분리한다. CoreDNS 장애나 단일 노드 정지가 관측 체계 전체를 마비시키지 않도록 통신 경로와 권한을 분리했다.</p>
 
   <figure>
     <div class="svg-frame">
@@ -377,7 +375,7 @@
 <rect x="14" y="882" width="16" height="12" rx="3" fill="#f4f4f5" stroke="#d4d4d8" stroke-width="1"/>
 <text x="36.0" y="893.0" font-size="10.5" fill="#52525b" text-anchor="start">관측 대상 (코드 무수정)</text>
 <rect x="159.12125" y="882" width="16" height="12" rx="3" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1"/>
-<text x="181.1" y="893.0" font-size="10.5" fill="#52525b" text-anchor="start">직접 구현한 관측 구성요소 (Prometheus·Grafana 미사용)</text>
+<text x="181.1" y="893.0" font-size="10.5" fill="#52525b" text-anchor="start">자체 구현한 관측 구성요소 (Prometheus·Grafana 미사용)</text>
 <rect x="467.55500000000006" y="882" width="16" height="12" rx="3" fill="#fef2f2" stroke="#fca5a5" stroke-width="1" stroke-dasharray="4 3"/>
 <text x="489.6" y="893.0" font-size="10.5" fill="#52525b" text-anchor="start">장애 주입 지점</text>
 <circle cx="23" cy="911" r="9" fill="#8b5cf6"/>
@@ -822,7 +820,7 @@ $ kubectl --request-timeout=30s -n online-boutique exec &lt;recommendationservic
 </section>
 
 <section class="page-break">
-  <h2>6.1b E1-b — 요청 폭주 · 리소스 과다 · 지연 검증 (구두 요구)</h2>
+  <h2>6.1b E1-b — 요청 폭주 · 리소스 과다 · 지연 검증</h2>
   <p><strong>목적 및 주입:</strong> 동시 요청 폭주로 인한 리소스 포화, 응답 지연, 오류·드롭 감지 능력을 검증한다(원본 로그: <code>docs/experiments/E1-b/runs/20261129T034626Z/{burst.log,summary.md}</code>).</p>
   <pre class="cmd-block">$ OB_BASE=http://&lt;ip&gt;:30349 scripts/ob-traffic.sh burst 60 60
 burst start 2026-11-29T03:46:26Z -&gt; burst end 2026-11-29T03:47:27Z (60 workers, 60s)
@@ -867,7 +865,7 @@ $ kubectl --request-timeout=30s -n online-boutique delete pod &lt;currencyservic
 </section>
 
 <section class="page-break">
-  <h2>6.3 E2-b — 프로세스 먹통 (<code>currencyservice</code> <code>SIGSTOP</code>, 구두 요구: 무한루프)</h2>
+  <h2>6.3 E2-b — 프로세스 먹통 (<code>currencyservice</code> <code>SIGSTOP</code> · 응답 정지)</h2>
   <p><strong>목적:</strong> 무수정 원칙상 애플리케이션 코드에 무한루프를 삽입하는 대신 커널 <code>SIGSTOP</code>으로 <strong>프로세스 PID는 살아 있으나 요청을 처리하지 못하는 행(hang)</strong> 상태를 재현해, E2-a(<code>연결 거부</code>)와 구분된 <code>응답 불능(unresponsive)</code> 분류를 검증한다.</p>
   <pre class="cmd-block">$ ssh &lt;target-node&gt; -- 'sudo -n kill -STOP &lt;main-pid&gt;'     # 120s 후 안전망: sudo -n kill -CONT &lt;main-pid&gt;</pre>
   <table class="data-tbl dense">
@@ -1104,8 +1102,8 @@ $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev
 
   <div class="page-break"></div>
   <h2>7.3 관측기 자체 오버헤드 및 처리량 측정</h2>
-  <p style="font-size: 8.8pt; margin-bottom: 8px;">상시 트래픽 유지 · 약 40시간 연속 운전 시점(<code>2026-11-30T16:56~17:01Z</code>)에서 <code>kubectl top nodes/pods --containers</code>와 Hub <code>GET /diag</code> 응답으로 관측기 자체 자원 소모와 처리량을 실측했다(원본: <code>docs/experiments/E0/observer-overhead.md</code>).</p>
-  <table class="data-tbl">
+  <p style="font-size: 8.6pt; margin-bottom: 6px;">상시 트래픽 유지 · 약 40시간 연속 운전 시점(<code>2026-11-30T16:56~17:01Z</code>)에서 Hub <code>GET /diag</code> 응답과 <code>kubectl top nodes/pods --containers</code>(핵심 수집 경로가 아닌 일회성 오버헤드 측정용으로만 <code>metrics-server</code> 활용)로 관측기 자체 자원 소모와 처리량을 실측했다(원본: <code>docs/experiments/E0/observer-overhead.md</code>).</p>
+  <table class="data-tbl dense">
     <thead>
       <tr>
         <th>컴포넌트 (Namespace)</th><th class="num">Pod 수</th><th>요청 / 상한 (Pod당)</th><th class="num">실측 CPU 합계</th><th class="num">실측 메모리 합계</th><th class="num">클러스터 총 용량 대비 (9,000m · 8,868 MiB)</th>
@@ -1119,19 +1117,19 @@ $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev
     </tbody>
   </table>
 
-  <div class="grid-2" style="margin: 10px 0 8px 0;">
-    <div class="info-box" style="padding: 9px 12px;">
+  <div class="grid-2" style="margin: 8px 0 6px 0;">
+    <div class="info-box" style="padding: 8px 10px;">
       <h4>인메모리 저장소 &amp; 전송 처리량 (<code>GET /diag</code>)</h4>
-      <ul style="font-size: 8.4pt;">
-        <li><strong>1차 링 저장소 점유</strong>: <code>196 / 2,000</code> 시계열(<code>9.8%</code>), <code>13,215</code> 샘플, <code>11,879</code> Probe 결과 → 추정 <strong><code>2.79 MiB / 64 MiB (4.4%)</code></strong></li>
+      <ul style="font-size: 8.1pt;">
+        <li><strong>1차 링 저장소</strong>: <code>196 / 2,000</code> 시계열(<code>9.8%</code>), <code>13,215</code> 샘플, <code>11,879</code> Probe 결과 → 추정 <strong><code>2.79 MiB / 64 MiB (4.4%)</code></strong></li>
         <li><strong>Agent 수집 배치</strong> (<code>5초</code> · 상한 64 KiB): 누적 <code>25,795</code>건 적용 (초과 <code>0</code>, 탐지 큐 드롭 <strong><code>0</code></strong>)</li>
-        <li><strong>conntrack 덤프</strong> (<code>10초</code>): 누적 <code>12,844</code>건 · <code>20,102,057</code> 엔트리 처리 (노드별 덤프당 <code>992~2,000</code>건, 토폴로지 큐 드롭 <strong><code>0</code></strong>)</li>
+        <li><strong>conntrack 덤프</strong> (<code>10초</code>): 누적 <code>12,844</code>건 · <code>20,102,057</code> 엔트리 처리 (덤프당 <code>992~2,000</code>건, 큐 드롭 <strong><code>0</code></strong>)</li>
         <li><strong>PostgreSQL 영속화</strong>: <code>storage="ok"</code>, 누적 <code>committed=427</code> · <code>pruned=350</code>, 드롭 <strong><code>0</code></strong></li>
       </ul>
     </div>
-    <div class="info-box" style="padding: 9px 12px;">
-      <h4>클러스터 실측 <code>kubectl top</code> 출력 원문</h4>
-      <pre class="cmd-block" style="font-size: 7.1pt; padding: 7px 9px; margin: 4px 0 0 0;"># 3노드 전체 사용량 (master-1/2/3)
+    <div class="info-box" style="padding: 8px 10px;">
+      <h4>일회성 실측 <code>kubectl top</code> 출력 원문</h4>
+      <pre class="cmd-block" style="font-size: 7pt; padding: 6px 8px; margin: 3px 0 0 0;"># 3노드 전체 사용량 (master-1/2/3)
 master-1  64m (2%)  1286Mi (43%)
 master-2  53m (1%)  1159Mi (39%)
 master-3  67m (2%)  1338Mi (45%)
@@ -1142,7 +1140,14 @@ observer-agent x3   2m    8Mi / 7Mi / 8Mi
 observer-collector  3m·1m·2m  15Mi·7Mi·9Mi</pre>
     </div>
   </div>
-  <p class="foot-note">동일 시점 3노드 전체 사용량(<code>184m</code> CPU · <code>3,783 MiB</code> 메모리) 대비 관측기 7개 Pod는 CPU의 <code>21.7%</code>, 메모리의 <code>1.9%</code>만을 점유하며 상시 안정 운전했다.</p>
+  <p class="foot-note">클러스터 전체 용량 대비 CPU <strong>0.44%</strong> · 메모리 <strong>0.82%</strong>(유휴에 가까운 동일 시점 3노드 실사용량 <code>184m</code> · <code>3,783 MiB</code> 대비 CPU <code>21.7%</code> · 메모리 <code>1.9%</code>)를 점유하며 상시 안정 운전했다.</p>
+
+  <figure style="margin: 6px 0 0 0;">
+    <div class="shot-frame" style="width: 78%; margin: 0 auto;">
+      <img src="../experiments/E0/screens/cluster-pods-wide.jpg" alt="3-Node K3s HA nodes and pods placement" />
+    </div>
+    <figcaption>[그림 14] 3노드 K3s HA 및 전체 Pod 배치 실측 — <code>online-boutique</code> 11 · <code>observer-system</code> 4 · <code>observer-net</code> 3 (IP 마스킹 · 40시간 연속 운전)</figcaption>
+  </figure>
 </section>
 
 <!-- ==================== 8. 한계와 개선 ==================== -->
