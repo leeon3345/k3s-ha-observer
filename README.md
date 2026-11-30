@@ -183,13 +183,27 @@ sudo k3s kubectl get nodes                        # 3개 모두 Ready, control-p
 
 ### 2. 관측 대상 배포 (Online Boutique, 애플리케이션 소스코드 무수정)
 
+노드가 ARM64라서 Arm이 공개한 멀티 아키텍처 포크를 **그대로** arm64로 빌드해 썼다. 이 레포에서는 Online Boutique 코드를 하나도 고치지 않았다.
+
 ```bash
+# 소스: Arm 포크의 arm-multiarch-baseline 브랜치, 커밋 b0a1be9
+git clone -b arm-multiarch-baseline https://github.com/ArmDeveloperEcosystem/microservices-demo.git
+cd microservices-demo && git checkout b0a1be9
+skaffold build --platform=linux/arm64 --default-repo=docker.io/<user>   # 빌드 · 레지스트리 업로드
+
+# 배포: 매니페스트의 image를 빌드한 이미지로 바꿔서 적용
 kubectl create namespace online-boutique
-kubectl -n online-boutique apply -f <microservices-demo>/release/kubernetes-manifests.yaml
+kubectl -n online-boutique apply -f <online-boutique-manifest>.yaml
 kubectl -n online-boutique get pods               # 11개 서비스 Running
 ```
 
-upstream [microservices-demo](https://github.com/GoogleCloudPlatform/microservices-demo) 매니페스트를 쓴다. 노드가 ARM64라서, 애플리케이션 소스를 **수정 없이** arm64로 다시 빌드한 이미지(`docker.io/leeon3345/<service>:arm64-b0a1be9-r1`)로 바꿨다. 과제의 무수정 원칙(애플리케이션 소스코드를 고치지 않는다)은 그대로 지켰다.
+| 확인 항목 | 결과 |
+|---|---|
+| 배포된 이미지 | `docker.io/leeon3345/<service>:arm64-b0a1be9-r1` 10개 + `redis:alpine`(digest 고정) |
+| 이미지 빌드 출처 | 이미지 provenance의 `vcs.source` = `ArmDeveloperEcosystem/microservices-demo`, `vcs.revision` = `b0a1be98cd47…` |
+| 포크와 Google upstream의 차이 | 포크는 upstream 커밋 `c9857ee` 위에 Arm이 멀티 아키텍처용 Dockerfile(6개 서비스) · 매니페스트 이미지 경로 · 배포하지 않는 shoppingassistantservice · 워크숍 스크립트를 바꾼 것이다. **배포한 10개 서비스의 애플리케이션 소스는 upstream과 같다** (`git diff c9857ee b0a1be9 -- src/`) |
+
+확인 명령: `docker buildx imagetools inspect docker.io/leeon3345/frontend:arm64-b0a1be9-r1 --format '{{json .Provenance}}'`
 
 ### 3. 관측기 테스트 · 빌드 · 배포
 
