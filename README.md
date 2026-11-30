@@ -191,14 +191,15 @@ git clone -b arm-multiarch-baseline https://github.com/ArmDeveloperEcosystem/mic
 cd microservices-demo && git checkout b0a1be9
 skaffold build --platform=linux/arm64 --default-repo=docker.io/<user>   # 빌드 · 레지스트리 업로드
 
-# 배포: 매니페스트의 image를 빌드한 이미지로 바꿔서 적용
+# 배포: 실제 클러스터에서 추출한 매니페스트 (이미 빌드된 이미지를 쓰면 위 빌드는 건너뛴다)
 kubectl create namespace online-boutique
-kubectl -n online-boutique apply -f <online-boutique-manifest>.yaml
+kubectl -n online-boutique apply -f deploy/online-boutique/online-boutique-arm64-b0a1be9-r1.yaml
 kubectl -n online-boutique get pods               # 11개 서비스 Running
 ```
 
 | 확인 항목 | 결과 |
 |---|---|
+| 배포 매니페스트 | [deploy/online-boutique/online-boutique-arm64-b0a1be9-r1.yaml](deploy/online-boutique/online-boutique-arm64-b0a1be9-r1.yaml): 2026-12-01 클러스터에서 추출, 클러스터가 붙인 값(uid · status · clusterIP 등)만 제거. frontend는 NodePort 30349로 노출 |
 | 배포된 이미지 | `docker.io/leeon3345/<service>:arm64-b0a1be9-r1` 10개 + `redis:alpine`(digest 고정) |
 | 이미지 빌드 출처 | 이미지 provenance의 `vcs.source` = `ArmDeveloperEcosystem/microservices-demo`, `vcs.revision` = `b0a1be98cd47…` |
 | 포크와 Google upstream의 차이 | 포크는 upstream 커밋 `c9857ee` 위에 Arm이 멀티 아키텍처용 Dockerfile(6개 서비스) · 매니페스트 이미지 경로 · 배포하지 않는 shoppingassistantservice · 워크숍 스크립트를 바꾼 것이다. **배포한 10개 서비스의 애플리케이션 소스는 upstream과 같다** (`git diff c9857ee b0a1be9 -- src/`) |
@@ -253,7 +254,7 @@ cmd/
   agent/            Agent 진입점 (`--mode=conntrack`이면 conntrack 수집기로 동작)
   hub/              Hub 진입점
 internal/           수집(metrics, probe, conntrack) · 수신 · 저장(store, persist) · 탐지(engine) · 조회(api) · 토폴로지
-deploy/             배포 매니페스트 00~60, 실험용 매니페스트(experiments/)
+deploy/             관측기 배포 매니페스트 00~60, 실험용(experiments/), 관측 대상(online-boutique/)
 scripts/            빌드 · 배포 · 검증 스크립트, 장애 실험(exp/)
 docs/
   report/           최종 보고서 · 보너스 증빙 (PDF · HTML · MD)
