@@ -5,7 +5,7 @@
 
 | ID | 실험 | 장애 주입 방법 | 상태 | 기록 |
 |---|---|---|---|---|
-| NORMAL | 오탐 측정 (E0 정상 30분 기준선) | 없음. 트래픽만 켜고 30분 (`02:21:09Z~02:51:13Z`, 0건/h) ([절차](PROCEDURES.md#15-오탐미탐-측정)) | 완료 | [20261129T022102Z](E0/runs/20261129T022102Z/summary.md) |
+| NORMAL | 오탐 측정 (E0 정상 30분 기준선) | 없음. 트래픽만 켜고 30분 (`02:21:09Z~02:51:13Z`, 0건/h) ([절차](PROCEDURES.md#15-오탐미탐-측정)) | 완료 | [20261129T022102Z](E0/runs/20261129T022102Z/summary.md) · [오버헤드 실측](E0/observer-overhead.md) |
 | E1 | CPU Overload | 대상 컨테이너 안에서 `exec` 부하 (`3회`, `SIGKILL` 정리) ([절차](PROCEDURES.md#2-e1--cpu-과부하)) | 완료 | [r1](E1/runs/20261128T033205Z/summary.md), [r2·r3](E1/runs/20261128T034124Z/summary.md) |
 | E1-b | 요청 폭주·드롭 (구두 요구) | Mac에서 frontend NodePort로 동시 요청 `ob-traffic.sh burst 60 60` ([절차](PROCEDURES.md#3-e1-b--요청-폭주드롭-구두-요구)) | 완료 | [20261129T034626Z](E1-b/runs/20261129T034626Z/summary.md) |
 | E2 | Service Failure | 컨테이너/Pod 또는 프로세스 중지. 아래 E2-a·E2-b로 나눈다 | 완료 | 아래 E2-a · E2-b |

@@ -789,6 +789,12 @@ figure {
   break-before: page;
 }
 
+.arch-fullpage .svg-frame svg {
+  max-height: 204mm;
+  width: auto;
+  margin: 0 auto;
+}
+
 .arch-fullpage figure {
   margin: 10px 0 0 0;
 }
