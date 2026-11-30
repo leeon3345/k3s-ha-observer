@@ -132,19 +132,50 @@
 
 ## 7. 실행 방법
 
-### 준비
+실행 환경은 Mac(Apple Silicon) 위 UTM VM 3대다. 클러스터는 아래 명령으로 손으로 만들었고, IaC 도구(Terraform 등)는 쓰지 않았다.
 
-- 3노드 K3s HA 클러스터 (linux/arm64), `online-boutique` Namespace에 Online Boutique 배포
-- Mac(또는 빌드 머신)에 Docker · `docker login`, Go 1.27
-- 외부 PostgreSQL (선택. 없으면 Hub는 뜨지만 장애 이력이 재시작 후 남지 않는다)
-- 노드에서 `kubectl`을 `sudo k3s kubectl`로 쓰면 아래 스크립트 앞에 `KUBECTL="sudo k3s kubectl"`을 붙인다
+### 0. 실행 환경
 
-### 테스트 · 빌드 · 배포
+| 항목 | 값 |
+|---|---|
+| VM | UTM VM 3대 (master-1~3), Ubuntu 24.04 LTS arm64, vCPU 3 · 메모리 약 3GB |
+| 커널 기능 | cgroup v2, `nf_conntrack` · `nf_conntrack_netlink`, `sch_netem`(E3용) |
+| K3s | v1.36.4+k3s1, 3노드 모두 control-plane + etcd (embedded etcd) |
+| 빌드 머신 | Mac: Docker(`docker login`), Go 1.27, `kubectl` |
+| 외부 DB | PostgreSQL (Supabase). 선택 사항: 없으면 Hub는 뜨지만 장애 이력이 재시작 후 남지 않는다 |
+
+### 1. K3s HA 클러스터 만들기
+
+```bash
+# master-1: 첫 서버 (etcd 클러스터 시작)
+curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.36.4+k3s1 sh -s - server --cluster-init --secrets-encryption
+sudo cat /var/lib/rancher/k3s/server/token        # 조인 토큰 (저장소에 넣지 않는다)
+
+# master-2, master-3: 같은 클러스터에 서버로 참여
+curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.36.4+k3s1 K3S_TOKEN=<join-token> \
+  sh -s - server --server https://<master-1-ip>:6443 --secrets-encryption
+
+sudo k3s kubectl get nodes                        # 3개 모두 Ready, control-plane,etcd
+```
+
+노드에서 `kubectl`을 `sudo k3s kubectl`로 쓰면 아래 스크립트 앞에 `KUBECTL="sudo k3s kubectl"`을 붙인다.
+
+### 2. 관측 대상 배포 (Online Boutique, 코드 무수정)
+
+```bash
+kubectl create namespace online-boutique
+kubectl -n online-boutique apply -f <microservices-demo>/release/kubernetes-manifests.yaml
+kubectl -n online-boutique get pods               # 11개 서비스 Running
+```
+
+upstream [microservices-demo](https://github.com/GoogleCloudPlatform/microservices-demo) 매니페스트를 그대로 쓴다. ARM64 노드라서 이미지만 upstream 소스를 그대로 arm64로 빌드한 것(`docker.io/leeon3345/<service>:arm64-b0a1be9-r1`)으로 바꿨다. 소스는 고치지 않았다.
+
+### 3. 관측기 테스트 · 빌드 · 배포
 
 ```bash
 go test ./... && go vet ./...              # 단위 테스트 · 정적 검사
 
-scripts/build-push.sh --write-manifests    # 이미지 빌드(linux/arm64, distroless) → Docker Hub → deploy/ digest 갱신
+scripts/build-push.sh --write-manifests    # (코드를 바꿨을 때만) 이미지 빌드 → Docker Hub → deploy/ digest 갱신
 
 kubectl apply -f deploy/00-namespace.yaml  # Namespace · PSA
 scripts/create-secrets.sh                  # DB 접속 정보 · 대시보드 읽기 토큰 (값은 화면 입력, 파일에 안 남음)
@@ -152,10 +183,12 @@ scripts/apply.sh                           # 충돌 검사 → 서버 dry-run �
 scripts/verify.sh                          # PSA · RBAC · NetworkPolicy · 수집기 경로 확인
 ```
 
-대시보드: `http://<node-ip>:30080` → 읽기 토큰으로 로그인.
+`deploy/` 매니페스트에는 이미 게시된 이미지(linux/arm64, distroless)가 digest로 고정돼 있어서, 코드를 그대로 쓰면 빌드 없이 바로 적용하면 된다.
+
+대시보드: `http://<node-ip>:30080` → 읽기 토큰으로 로그인. 아무 노드 IP로나 열린다.
 되돌리기와 매니페스트 적용 순서는 [deploy/README.md](deploy/README.md)에 있다.
 
-### 장애 실험 재현
+### 4. 장애 실험 재현
 
 ```bash
 read -rs HUB_TOKEN && export HUB_TOKEN     # 토큰은 환경변수로만
