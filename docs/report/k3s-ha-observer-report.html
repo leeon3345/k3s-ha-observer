@@ -103,7 +103,7 @@
       </div>
       <div class="toc-group">
         <div class="toc-h1"><span>8. 한계와 개선</span><span>§8</span></div>
-        <div class="toc-item"><span>설계 · 실측 한계 및 개선 방향</span><span class="t-sub">10개 항목</span></div>
+        <div class="toc-item"><span>설계 · 실측 한계 및 개선 방향</span><span class="t-sub">11개 항목</span></div>
       </div>
       <div class="toc-group">
         <div class="toc-h1"><span>9. 개발 방식 &amp; 부록</span><span>§9</span></div>
@@ -124,49 +124,49 @@
   <h2>1.1 목표와 무수정 관찰 원칙</h2>
   <p><code>k3s-ha-observer</code>는 다중 노드 Kubernetes 환경에서 동작하는 마이크로서비스의 <strong>소스코드를 일절 수정하지 않고</strong> 제3자 관점으로 시스템·컨테이너 자원, 서비스 가용성, 통신 지연·오류율, 노드 생사(Heartbeat), 실제 TCP 흐름을 수집·분석해 <strong>장애 발생 사실과 원인·구간을 단일 관제 화면(One-Screen Dashboard)에 판정·표시</strong>하는 독립 분산 모니터링 프레임워크다.</p>
 
-  <div class="kpi-strip" style="margin: 8px 0 10px 0;">
-    <div class="kpi-card dark" style="padding: 8px 10px;">
+  <div class="kpi-strip" style="margin: 6px 0 8px 0;">
+    <div class="kpi-card dark" style="padding: 7px 10px;">
       <div class="k-num">3 Nodes</div>
       <div class="k-ttl">K3s HA 클러스터</div>
       <div class="k-desc">master-1~3 (control-plane · etcd), 실제 다중 VM 장애 재현</div>
     </div>
-    <div class="kpi-card" style="padding: 8px 10px;">
+    <div class="kpi-card" style="padding: 7px 10px;">
       <div class="k-num">11 Services</div>
       <div class="k-ttl">무수정 관측 대상</div>
-      <div class="k-desc">Online Boutique 앱 10 + redis-cart, 소스·이미지 무수정</div>
+      <div class="k-desc">Online Boutique 앱 10 + redis-cart, 앱 소스 무수정 (Arm 포크 b0a1be9)</div>
     </div>
-    <div class="kpi-card" style="padding: 8px 10px;">
+    <div class="kpi-card" style="padding: 7px 10px;">
       <div class="k-num">Custom-built</div>
       <div class="k-ttl">전 계층 자체 구현</div>
       <div class="k-desc">Go 단일 바이너리(Agent · Hub) + 순수 HTML/CSS/SVG/JS UI</div>
     </div>
-    <div class="kpi-card" style="padding: 8px 10px;">
+    <div class="kpi-card" style="padding: 7px 10px;">
       <div class="k-num">0 / 21</div>
       <div class="k-ttl">E1~E5 21회 미탐 0</div>
       <div class="k-desc">총 25회 실측(E1~E5 21 + E1-b 1 + E0 1 + 대조 2)</div>
     </div>
   </div>
 
-  <div class="callout-dark" style="padding: 9px 13px; margin: 8px 0 12px 0;">
+  <div class="callout-dark" style="padding: 7px 11px; margin: 6px 0 9px 0;">
     <div class="c-title">핵심 설계 원칙 — 무수정 관찰(Zero Code Modification) · 완성 플랫폼 배제</div>
-    <p>Prometheus, Grafana, Istio, metrics-server를 핵심 수집·저장·표시 경로에 사용하지 않았다. 관측 대상 Pod가 있는 <code>online-boutique</code> Namespace의 매니페스트·이미지·코드는 그대로 둔 채, 별도 Namespace(<code>observer-system</code>, <code>observer-net</code>)에 배치한 DaemonSet과 Hub만이 커널 <code>/proc</code>, kubelet Summary, 능동 Probe, Netfilter <code>conntrack</code>를 통해 외부에서 상태를 추론한다.</p>
+    <p style="font-size: 8.2pt; line-height: 1.44;">Prometheus, Grafana, Istio, metrics-server를 핵심 수집·저장·표시 경로에 사용하지 않았다. 애플리케이션 소스코드는 수정하지 않았다. ARM64 노드에서 돌리기 위해 Arm이 공개한 멀티 아키텍처 포크(<code>ArmDeveloperEcosystem/microservices-demo</code>, <code>arm-multiarch-baseline</code>, 커밋 <code>b0a1be9</code>)를 그대로 arm64로 빌드해 썼다. 이 포크는 Google upstream(<code>c9857ee</code>)에서 Dockerfile 등 빌드 설정만 바뀌었고, 배포한 10개 서비스의 애플리케이션 소스는 upstream과 같다. 관측 대상 <code>online-boutique</code>과 분리된 별도 Namespace(<code>observer-system</code>, <code>observer-net</code>)에 배치한 DaemonSet과 Hub만이 커널 <code>/proc</code>, kubelet Summary, 능동 Probe, Netfilter <code>conntrack</code>를 통해 외부에서 상태를 추론한다.</p>
   </div>
 
-  <h2 style="margin: 12px 0 6px 0;">1.2 실험 환경 및 관측 대상</h2>
-  <div class="grid-2" style="margin: 6px 0 10px 0;">
-    <div class="info-box" style="padding: 8px 11px;">
-      <h4>클러스터 · 호스트 인프라</h4>
-      <ul>
-        <li><strong>K3s HA</strong>: <code>v1.36.4+k3s1</code> (<code>master-1</code>, <code>master-2</code>, <code>master-3</code>)</li>
-        <li><strong>VM · OS</strong>: ARM64 UTM VM 3대 · Ubuntu 24.04.4 LTS (<code>cgroup v2</code>)</li>
-        <li><strong>노드 사양</strong>: 각 vCPU 3 · RAM 2,956 MiB · <code>containerd 2.3.4</code></li>
-        <li><strong>커널 기능</strong>: <code>sch_netem</code>, <code>nf_conntrack</code>, <code>nf_conntrack_netlink</code></li>
+  <h2 style="margin: 8px 0 4px 0;">1.2 실험 환경 및 관측 대상</h2>
+  <div class="grid-2" style="margin: 4px 0 8px 0;">
+    <div class="info-box" style="padding: 7px 10px;">
+      <h4>클러스터 · 호스트 인프라 · 관측 대상 출처</h4>
+      <ul style="font-size: 7.9pt; line-height: 1.38;">
+        <li><strong>K3s HA</strong>: <code>v1.36.4+k3s1</code> (<code>master-1</code>, <code>master-2</code>, <code>master-3</code>) · ARM64 UTM VM 3대 (Ubuntu 24.04.4 LTS, <code>cgroup v2</code>, vCPU 3 · RAM 2,956 MiB)</li>
+        <li><strong>커널 · 런타임</strong>: <code>containerd 2.3.4</code>, <code>sch_netem</code>, <code>nf_conntrack</code>, <code>nf_conntrack_netlink</code></li>
+        <li><strong>관측 대상 이미지</strong>: Arm 멀티 아키텍처 포크(<code>ArmDeveloperEcosystem/microservices-demo</code>, <code>arm-multiarch-baseline</code>, <code>b0a1be9</code>) arm64 빌드 (Google upstream <code>c9857ee</code>와 앱 소스 동일)</li>
+        <li><strong>관측 대상 배포 매니페스트</strong>: <code>deploy/online-boutique/online-boutique-arm64-b0a1be9-r1.yaml</code> (실제 클러스터에서 추출)</li>
         <li><strong>외부 부하</strong>: Mac에서 <code>scripts/ob-traffic.sh</code> 지속/버스트 호출</li>
       </ul>
     </div>
-    <div class="info-box" style="padding: 8px 11px;">
+    <div class="info-box" style="padding: 7px 10px;">
       <h4>자체 구현 범위 (Custom-built)</h4>
-      <ul>
+      <ul style="font-size: 7.9pt; line-height: 1.38;">
         <li><strong>모니터링 Agent</strong> (<code>cmd/agent</code>): 5초 주기 메트릭·Probe·Heartbeat</li>
         <li><strong>conntrack 수집기</strong> (<code>agent --mode=conntrack</code>): 10초 흐름 관측</li>
         <li><strong>중앙 Hub</strong> (<code>cmd/hub</code>): 수집·정규화·1초 탐지 엔진·API·임베드 UI</li>
@@ -177,6 +177,13 @@
   </div>
 
   <table class="data-tbl dense">
+    <colgroup>
+      <col style="width: 13%;" />
+      <col style="width: 31%;" />
+      <col style="width: 17%;" />
+      <col style="width: 17%;" />
+      <col style="width: 22%;" />
+    </colgroup>
     <thead>
       <tr>
         <th>분류</th>
@@ -195,6 +202,7 @@
       <tr><td>의존 저장소</td><td><code>redis-cart</code></td><td>TCP :6379</td><td>TCP :6379</td><td>70m · 200Mi / 125m · 256Mi</td></tr>
     </tbody>
   </table>
+  <p class="foot-note" style="margin-top: 6px;"><strong>시연 영상:</strong> <a href="https://youtu.be/IWsuXQBAf6I">https://youtu.be/IWsuXQBAf6I</a> (구간별 실험 회차는 README 참고)</p>
 </section>
 
 <!-- ==================== 2. 시스템 아키텍처 ==================== -->
@@ -403,6 +411,11 @@
 <section class="page-break">
   <h2>2.2 컴포넌트 역할 · HA 배치 · 보안 격리 설계</h2>
   <table class="data-tbl">
+    <colgroup>
+      <col style="width: 26%;" />
+      <col style="width: 27%;" />
+      <col style="width: 47%;" />
+    </colgroup>
     <thead>
       <tr>
         <th>컴포넌트 · 배포</th>
@@ -527,6 +540,10 @@
 
   <h2>3.2 Collector 수신 · 정규화 · 저장 · 식별자 관리</h2>
   <table class="data-tbl">
+    <colgroup>
+      <col style="width: 16%;" />
+      <col style="width: 84%;" />
+    </colgroup>
     <thead>
       <tr>
         <th>관리 항목</th>
@@ -556,6 +573,7 @@
       </tr>
     </tbody>
   </table>
+  <p class="foot-note">정리하면, 최근 15분 메트릭·Probe 시계열의 메모리 보관과 조회는 구현했고, Hub 재시작 후 메트릭 이력 복원(DB 시계열 적재)은 구현하지 않았다. DB에는 장애·상태 전이·관측자 이벤트만 저장한다.</p>
 </section>
 
 <!-- ==================== 4. 탐지 알고리즘 ==================== -->
@@ -821,14 +839,15 @@ $ kubectl --request-timeout=30s -n online-boutique exec &lt;recommendationservic
 
 <section class="page-break">
   <h2>6.1b E1-b — 요청 폭주 · 리소스 과다 · 지연 검증</h2>
-  <p><strong>목적 및 주입:</strong> 동시 요청 폭주로 인한 리소스 포화, 응답 지연, 오류·드롭 감지 능력을 검증한다(원본 로그: <code>docs/experiments/E1-b/runs/20261129T034626Z/{burst.log,summary.md}</code>).</p>
+  <p><strong>목적 및 주입:</strong> 동시 요청 폭주로 인한 응답 지연·리소스 과다 탐지를 검증하고, 요청 드롭이 생기면 함께 포착하는지 본다(원본 로그: <code>docs/experiments/E1-b/runs/20261129T034626Z/{burst.log,summary.md}</code>).</p>
   <pre class="cmd-block">$ OB_BASE=http://&lt;ip&gt;:30349 scripts/ob-traffic.sh burst 60 60
 burst start 2026-11-29T03:46:26Z -&gt; burst end 2026-11-29T03:47:27Z (60 workers, 60s)
 requests 1601 | 2xx 1601 | non-2xx 0 | no-answer 0 | time_total avg 2.249s | p50 2.172s | p95 3.367s | max 4.398s</pre>
   <p>HTTP 오류는 0%였으나 클라이언트 p95가 <code>3.367s</code>까지 상승했다. Observer는 폭주 시작 후 <strong>+15s</strong>(<code>12:46:41 KST</code>) <code>frontend</code> 지연 WARN 최초 탐지(<code>inc-000037</code>), <strong>+40s</strong>(<code>12:47:06 KST</code>) <code>frontend</code> 지연 재발(<code>inc-000038</code>, 업무 호출 <code>1,865~3,098 ms</code>), <strong>+45s</strong>(<code>12:47:11 KST</code>) <code>currencyservice</code> 지연 WARN(<code>inc-000039</code>, <code>p95 823 ms</code> 피크, <code>CPU 85%</code>), <strong>+60s</strong>(<code>12:47:26 KST</code>) <code>frontend</code> <code>container_cpu</code> WARN(<code>inc-000040</code>, <code>91.2%</code>, <code>PSI 52.93</code>) 순으로 단계적 포착에 성공했다.</p>
+  <p>다만 요청 1,601건이 모두 2xx로 처리되어 요청 드롭은 재현되지 않았고, 별도 오탐 측정 창도 두지 않았다. 따라서 이 실험은 지연·자원 과부하 탐지의 근거이며, 요청 실패 탐지는 E2-a(연결 거부·오류율 ≥ 20% 규칙)와 E4(호출 실패)에서 검증했다.</p>
 
-  <figure style="margin: 10px 0 8px 0;">
-    <div class="shot-frame" style="width: 80%; margin: 0 auto;"><img src="../experiments/E1/screens/E1b-burst-detected.png" alt="E1-b burst detected" /></div>
+  <figure style="margin: 8px 0 6px 0;">
+    <div class="shot-frame" style="width: 74%; margin: 0 auto;"><img src="../experiments/E1/screens/E1b-burst-detected.png" alt="E1-b burst detected" /></div>
     <figcaption>[그림 7] E1-b 요청 폭주 중 대시보드 — <code>frontend</code> 컨테이너 CPU 91.2% WARN, <code>응답 시간</code> 250ms+ 스파이크, 노드 네트워크 1.6 MB/s</figcaption>
   </figure>
 </section>
@@ -897,6 +916,18 @@ $ kubectl --request-timeout=30s -n online-boutique delete pod &lt;currencyservic
   <pre class="cmd-block">$ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc add dev eth0 root netem delay 180ms'  # 대조군: 20ms
 $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev eth0 root 2&gt;/dev/null; true'</pre>
   <table class="data-tbl dense">
+    <colgroup>
+      <col style="width: 10%;" />
+      <col style="width: 4%;" />
+      <col style="width: 13%;" />
+      <col style="width: 12%;" />
+      <col style="width: 6%;" />
+      <col style="width: 12%;" />
+      <col style="width: 12%;" />
+      <col style="width: 10%;" />
+      <col style="width: 6%;" />
+      <col style="width: 15%;" />
+    </colgroup>
     <thead>
       <tr><th>변형</th><th>회차</th><th>주입 시각 (UTC)</th><th>탐지 시각 (UTC)</th><th class="num">탐지 지연</th><th>실측 지연</th><th>복구 조치 (UTC)</th><th>닫힘 시각 (UTC)</th><th class="num">복구 지연</th><th>오탐 / 미탐</th></tr>
     </thead>
@@ -926,6 +957,17 @@ $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev
   <pre class="cmd-block">$ ssh master-1 -- 'for ip in &lt;ip&gt; &lt;ip&gt;; do sudo -n nsenter -t &lt;frontend-pid&gt; -n iptables -I OUTPUT 1 -d $ip -p tcp --dport 3550 -m comment --comment k3s-exp-e4 -j DROP || exit 1; done'
 # 보너스 L2 교차 검증(호스트 conntrack SYN_SENT 관측): kubectl -n online-boutique apply -f deploy/experiments/e4-deny-productcatalog.yaml</pre>
   <table class="data-tbl dense">
+    <colgroup>
+      <col style="width: 4%;" />
+      <col style="width: 14%;" />
+      <col style="width: 11%;" />
+      <col style="width: 6%;" />
+      <col style="width: 20%;" />
+      <col style="width: 11%;" />
+      <col style="width: 11%;" />
+      <col style="width: 11%;" />
+      <col style="width: 12%;" />
+    </colgroup>
     <thead>
       <tr><th>회차</th><th>주입 시각 (UTC)</th><th>탐지 시각 (UTC)</th><th class="num">탐지 지연</th><th>대상 구분 (productcatalog / frontend)</th><th>복구 조치 (UTC)</th><th>닫힘 시각 (UTC)</th><th class="num">복구 지연 (200 대비*)</th><th>오탐 / 미탐</th></tr>
     </thead>
@@ -1091,6 +1133,7 @@ $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev
       <tr class="row-hi"><td><strong>E5-H</strong></td><td>Hub 노드 정지</td><td class="num">-</td><td class="num">측정하지 않음</td><td class="num">-</td><td class="num">-</td><td>-</td><td>8장 한계(단일 Hub SPOF)에 기술</td></tr>
     </tbody>
   </table>
+  <p class="foot-note" style="margin-top: 4px;">탐지 지연은 장애가 처음 열린 시각(<code>opened_at</code>) 기준이다. 확정 시각(<code>confirmed_at</code>) 기준으로는 E2-a <code>scale=0</code> 평균 14.4s, E2-b 평균 10.6s이며, E5는 열린 시각이 곧 <code>Unreachable</code> 확정이다.</p>
 
   <h2>7.2 지연 요인 · 오탐/미탐 분석</h2>
   <ul>
@@ -1099,6 +1142,7 @@ $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev
     <li><strong>E2 계열 복구 확정 지연(45~77s):</strong> 첫 정상 시각(<code>recovered_at</code>)은 즉시 포착되나, 1분 오류율 창이 10% 미만으로 비워질 때까지 <code>WARN(오류율)</code>로 머물러 재발 진동을 막는다.</li>
     <li><strong>E5 노드 복구 지연(43.9~46.5s):</strong> OS 부팅 및 <code>observer-agent</code> 재기동 구간 후 10초 내 연속 2회 배치 수신까지 합산된 시간이며, K8s <code>Ready</code> 전이 대비 지연은 평균 <strong>16.6s</strong>다.</li>
   </ul>
+  <p class="foot-note">오탐은 E0 정상 30분 1회와 E3 대조군 20ms 2회로 측정했다. 장시간 운전 오탐률을 말하기에는 측정 범위가 제한적이다.</p>
 
   <div class="page-break"></div>
   <h2>7.3 관측기 자체 오버헤드 및 처리량 측정</h2>
@@ -1122,9 +1166,9 @@ $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev
       <h4>인메모리 저장소 &amp; 전송 처리량 (<code>GET /diag</code>)</h4>
       <ul style="font-size: 8.1pt;">
         <li><strong>1차 링 저장소</strong>: <code>196 / 2,000</code> 시계열(<code>9.8%</code>), <code>13,215</code> 샘플, <code>11,879</code> Probe 결과 → 추정 <strong><code>2.79 MiB / 64 MiB (4.4%)</code></strong></li>
-        <li><strong>Agent 수집 배치</strong> (<code>5초</code> · 상한 64 KiB): 누적 <code>25,795</code>건 적용 (초과 <code>0</code>, 탐지 큐 드롭 <strong><code>0</code></strong>)</li>
-        <li><strong>conntrack 덤프</strong> (<code>10초</code>): 누적 <code>12,844</code>건 · <code>20,102,057</code> 엔트리 처리 (덤프당 <code>992~2,000</code>건, 큐 드롭 <strong><code>0</code></strong>)</li>
-        <li><strong>PostgreSQL 영속화</strong>: <code>storage="ok"</code>, 누적 <code>committed=427</code> · <code>pruned=350</code>, 드롭 <strong><code>0</code></strong></li>
+        <li><strong>Agent 수집 배치</strong> (<code>5초</code> · 상한 64 KiB): 누적 <code>25,795</code>건 적용 (초과 <code>0</code>, 탐지 엔진 큐 드롭 <strong><code>0</code></strong>)</li>
+        <li><strong>conntrack 덤프</strong> (<code>10초</code>): 누적 <code>12,844</code>건 · <code>20,102,057</code> 엔트리 처리 (덤프당 <code>992~2,000</code>건, 토폴로지 큐 드롭 <strong><code>0</code></strong>)</li>
+        <li><strong>PostgreSQL 영속화</strong>: <code>storage="ok"</code>, 누적 <code>committed=427</code> · <code>pruned=350</code>, PostgreSQL 큐 드롭 <strong><code>0</code></strong></li>
       </ul>
     </div>
     <div class="info-box" style="padding: 8px 10px;">
@@ -1141,9 +1185,10 @@ observer-collector  3m·1m·2m  15Mi·7Mi·9Mi</pre>
     </div>
   </div>
   <p class="foot-note">클러스터 전체 용량 대비 CPU <strong>0.44%</strong> · 메모리 <strong>0.82%</strong>(유휴에 가까운 동일 시점 3노드 실사용량 <code>184m</code> · <code>3,783 MiB</code> 대비 CPU <code>21.7%</code> · 메모리 <code>1.9%</code>)를 점유하며 상시 안정 운전했다.</p>
+  <p class="foot-note" style="margin-top: 3px;">conntrack 수집기는 덤프당 2,000 flow 상한이 있어, 연결이 많은 <code>master-3</code>에서 <code>TIME_WAIT</code>·<code>CLOSE</code> 항목을 먼저 버린다(누적 467,868건, 전체 약 2,010만 엔트리의 약 2.3%). 신규·실패·활성 연결은 우선 유지하므로 Edge 발견과 실패 표시에는 영향이 없도록 설계했다.</p>
 
   <figure style="margin: 6px 0 0 0;">
-    <div class="shot-frame" style="width: 78%; margin: 0 auto;">
+    <div class="shot-frame" style="width: 72%; margin: 0 auto;">
       <img src="../experiments/E0/screens/cluster-pods-wide.jpg" alt="3-Node K3s HA nodes and pods placement" />
     </div>
     <figcaption>[그림 14] 3노드 K3s HA 및 전체 Pod 배치 실측 — <code>online-boutique</code> 11 · <code>observer-system</code> 4 · <code>observer-net</code> 3 (IP 마스킹 · 40시간 연속 운전)</figcaption>
@@ -1153,7 +1198,7 @@ observer-collector  3m·1m·2m  15Mi·7Mi·9Mi</pre>
 <!-- ==================== 8. 한계와 개선 ==================== -->
 <section class="page-break">
   <h1 class="sec-title">8. 한계와 개선 <span class="sec-en">(Limitations &amp; Future Work)</span></h1>
-  <p>아키텍처 설계 단계에서 의도적으로 제외한 항목과 실클러스터 실험 과정에서 새롭게 확인한 한계 9건, 그리고 실험 중 즉시 수정 완료한 UI 결함 1건을 원인·개선 방향과 함께 정리했다.</p>
+  <p>아키텍처 설계 단계에서 의도적으로 제외한 항목과 실클러스터 실험 과정에서 새롭게 확인한 한계 10건, 그리고 실험 중 즉시 수정 완료한 UI 결함 1건을 원인·개선 방향과 함께 정리했다.</p>
 
   <table class="data-tbl dense">
     <thead>
@@ -1218,6 +1263,12 @@ observer-collector  3m·1m·2m  15Mi·7Mi·9Mi</pre>
         <td>클러스터 내부 Agent↔Hub 평문 HTTP</td>
         <td>내부 NetworkPolicy + projected Pod 토큰(1시간)만 적용, mTLS 미구현</td>
         <td>자동 인증서 회전 기반 내부 mTLS 적용으로 전송 구간 암호화</td>
+      </tr>
+      <tr>
+        <td><span class="badge b-warn">실측</span></td>
+        <td>요청 폭주에서 드롭 미재현</td>
+        <td><code>burst 60×60s</code>에서 1,601건 모두 2xx (지연으로 흡수)</td>
+        <td>동시성·지속 시간을 늘리거나 리소스 한도를 낮춰 non-2xx 조건에서 오류율 탐지 재검증</td>
       </tr>
       <tr class="row-hi">
         <td><span class="badge b-up">수정 완료</span></td>
