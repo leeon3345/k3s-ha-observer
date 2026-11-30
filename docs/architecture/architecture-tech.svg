@@ -13,8 +13,8 @@
 <rect x="240.0" y="112.0" width="756.0" height="84.0" rx="10" fill="#f4f4f5" stroke="#d4d4d8" stroke-width="1" stroke-dasharray="4 3"/>
 <rect x="252.0" y="102.0" width="60.7" height="20.0" rx="10" fill="#ffffff" stroke="#d4d4d8" stroke-width="1"/>
 <text x="282.4" y="116.0" font-size="11" fill="#52525b" font-weight="700" text-anchor="middle">관측 대상</text>
-<rect x="317.7" y="104.5" width="391.4" height="17.5" rx="3" fill="#ffffff" stroke="none" stroke-width="1"/>
-<text x="322.7" y="116.0" font-size="10.5" fill="#52525b" text-anchor="start">online-boutique Namespace · 11개 서비스가 3노드에 분산 · 코드·이미지 무수정</text>
+<rect x="317.7" y="104.5" width="437.9" height="17.5" rx="3" fill="#ffffff" stroke="none" stroke-width="1"/>
+<text x="322.7" y="116.0" font-size="10.5" fill="#52525b" text-anchor="start">online-boutique Namespace · 11개 서비스가 3노드에 분산 · 애플리케이션 소스코드 무수정</text>
 <rect x="254.0" y="134.0" width="58.4" height="20.0" rx="10" fill="#ffffff" stroke="#d4d4d8" stroke-width="1"/>
 <text x="283.2" y="148.0" font-size="10.5" fill="#27272a" text-anchor="middle">frontend</text>
 <rect x="318.4" y="134.0" width="69.6" height="20.0" rx="10" fill="#ffffff" stroke="#d4d4d8" stroke-width="1"/>

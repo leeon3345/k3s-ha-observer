@@ -74,24 +74,16 @@ kubectl delete -f deploy/00-namespace.yaml
 
 세 매니페스트(40·50·60) 모두 digest로 고정하고 `imagePullPolicy: IfNotPresent`를 쓴다(ADR-010 D5).
 
-현재 값은 TASK-001이 게시·검증한 이미지다(커밋 `775323f`, TASK-001 H3~H5):
+현재 값은 Hub·Agent·conntrack 수집기를 모두 담은 통합 이미지다(세 파일 같은 digest):
 
 ```
-docker.io/leeon3345/k3s-ha-observer@sha256:4a19d3fc3e562f45787852388caafb56d6dec8b39a7282f123b2dd8caae40574
+docker.io/leeon3345/k3s-ha-observer@sha256:bfddf565a8f8976a6661d57d670678f1110c077dbc52b46328b24aea319dc6ed
 ```
 
-**이 이미지는 수집 포트(8080) 하나만 연다.** `40-hub-deployment.yaml`의 readiness·liveness Probe는
-조회 포트(8090)를 보므로 이 이미지로는 Hub가 Ready가 되지 않는다. TASK-012 이미지를 올릴 때
-`40-hub-deployment.yaml`과 `50-agent-daemonset.yaml`의 digest를 같이 바꾼다. 수집기(`60`)는
-`--mode=conntrack`이 있는 TASK-014 이후 이미지부터 뜨므로 셋을 항상 같이 바꾼다
-(`scripts/build-push.sh --write-manifests`가 셋을 한 번에 고친다).
+이미지를 다시 만들면 `scripts/build-push.sh --write-manifests`가 세 파일의 digest를 한 번에 고친다.
+셋은 항상 같은 digest여야 한다(수집기는 같은 바이너리의 `agent --mode=conntrack`이다).
 
-TASK-001 이미지 상태에서 나머지를 먼저 올리고 검증하려면 `scripts/apply.sh --no-workloads`를 쓴다.
-매니페스트 6개를 모두 서버 dry-run(AC1)하고, 실제 적용은 Namespace·RBAC·Service·NetworkPolicy까지만
-한다. Hub·Agent는 적용하지 않으므로 `verify.sh`는 V1·V2·V10을 판정하고 V4·V6은 SKIP이 된다.
-TASK-012 이미지에서 digest를 바꾼 뒤 옵션 없이 다시 실행하면 나머지가 올라간다.
-
-## TASK-012가 맞춰야 하는 것
+## 매니페스트와 코드의 계약
 
 이 매니페스트가 정해 둔 계약이다. 코드가 다른 이름을 쓰면 **코드가 아니라 이 파일을 고치거나**
 양쪽을 같이 고친다.
@@ -116,8 +108,6 @@ TASK-012 이미지에서 digest를 바꾼 뒤 옵션 없이 다시 실행하면 
 - Hub 인증 토큰 파일은 kubelet이 교체하므로 요청마다 다시 읽는다(ADR-008 D5).
 - `readOnlyRootFilesystem: true`다. 쓰기 가능한 경로가 필요해지면(증거 번들 임시 파일 등)
   `emptyDir`를 추가해야 하고, 그건 이 파일을 고치는 일이다.
-- TASK-001 바이너리는 모르는 `OBSERVER_*` 변수를 무시하므로, 위 변수들이 먼저 들어가 있어도
-  지금 이미지에서 문제가 되지 않는다.
 
 ## DB 저장소 (TASK-015, ADR-007)
 
@@ -176,8 +166,7 @@ Task 범위 안의 배포 세부값이다. 바꾸는 비용은 매니페스트 �
 ## 한계
 
 - 클러스터 내부 통신은 평문 HTTP다(ADR-008 D5).
-- K3s 내장 NetworkPolicy 컨트롤러가 실제로 차단하는지는 아직 실측하지 않았다.
-  `scripts/verify.sh`의 V4가 그 확인이고, 차단되지 않으면 ADR-008 D6의 후퇴 조건에 따라
-  정책을 빼고 토큰 인증만으로 간다.
+- K3s 내장 NetworkPolicy 컨트롤러가 실제로 차단하는 것은 E4 NetworkPolicy 교차 검증
+  (`docs/experiments/E4/runs/20261129T035400Z-netpol/`)에서 확인했다. 확인 절차는 `scripts/verify.sh`의 V4·C다.
 - `online-boutique`·`kube-system`에는 상시 정책을 두지 않는다(의도).
 - `observer-system`에 Pod를 만들 수 있는 주체는 DB Secret을 마운트해 읽을 수 있다(ADR-008 D9).
