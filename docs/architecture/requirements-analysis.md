@@ -16,7 +16,7 @@
 | 상태·통신 성능 측정 | 20 | 가용 상태, 응답시간/RTT, 오류율/Timeout | Agent Probe | 서비스별 RTT·오류율 시계열 |
 | 장애 탐지 엔진 | 25 | 임계값·규칙, **상태 전이, 중복 억제, 복구, 판정 근거** 기록 | Detection Engine | Incident 이력(발생·복구·근거) |
 | One-Screen Dashboard | 10 | 전체 상태 요약, 핵심 메트릭 추이, 현재·최근 장애, 자동 갱신, 스크롤 없이 | Dashboard | 정상·장애 상황 스크린샷 |
-| 검증·결과 분석 | 25 | E1~E5 재현, 탐지 지연, 오탐/미탐, 한계 | 실험 기록 | `docs/experiments/` |
+| 검증·결과 분석 | 25 | E1\~E5 재현, 탐지 지연, 오탐/미탐, 한계 | 실험 기록 | `docs/experiments/` |
 
 ### 1.2 보너스 (최대 75점, 실제 동작·증빙 시에만)
 
@@ -44,7 +44,7 @@
 |---|---|---|
 | "Collector와 Detection Engine" | 별도 배포 단위가 필요한가, 논리 구성이면 되는가 | 문서 문맥상 논리 구성으로 읽힘. ADR-001 |
 | kubelet/cAdvisor·metrics-server 사용 | 명시 금지는 Prometheus·Grafana뿐. 그러나 Agent 25점은 "직접 수집"을 보여야 함 | ADR-003 |
-| 무한루프(프로세스 생존·무응답) | 구두 요구. 문서 E1~E5에는 없음 | Probe 설계에 포함 권장. ADR-002 |
+| 무한루프(프로세스 생존·무응답) | 구두 요구. 문서 E1\~E5에는 없음 | Probe 설계에 포함 권장. ADR-002 |
 | 최소 10개 서비스 | Online Boutique 핵심 서비스는 정확히 10개. `redis-cart`를 포함하면 11개. `loadgenerator`는 트래픽 발생기라 관측 대상에서 제외 | 관측 대상 목록을 baseline에 확정 |
 
 ## 2. 제약과 비기능 요구
@@ -112,8 +112,8 @@
 
 결정을 바꾸지 않고 구현 순서만 정한다.
 
-1. 기본 125점 경로: 수집 → 핵심 판정 규칙(오류율 히스테리시스 포함) → 기본 대시보드 → Incident·K4 DB 저장 → E1~E5 실험
-2. 보너스 핵심: conntrack 수집기(ADR-011 D2 분류 규칙 0·1번, `cmd/agent --mode=conntrack`) + 토폴로지 SVG 탭. ADR-011 Context상 L1~L3는 필수 목표다
+1. 기본 125점 경로: 수집 → 핵심 판정 규칙(오류율 히스테리시스 포함) → 기본 대시보드 → Incident·K4 DB 저장 → E1\~E5 실험
+2. 보너스 핵심: conntrack 수집기(ADR-011 D2 분류 규칙 0·1번, `cmd/agent --mode=conntrack`) + 토폴로지 SVG 탭. ADR-011 Context상 L1\~L3는 필수 목표다
 3. 여유가 있으면: 메트릭 DB 비동기 저장(ADR-007 K1·K2), 기준선 학습·DB 저장(ADR-006 D4), 시계 점프 기록(ADR-005 D5), 외부 진입·NodePort Edge·후보 키(ADR-011 D2), AI 계정(ADR-008 D8), Admission(ADR-008 D7)
 
 다음 Task에 넣을 TASK-001 코드 수정 (검토에서 확인)

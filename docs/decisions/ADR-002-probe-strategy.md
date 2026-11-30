@@ -135,11 +135,11 @@
 ## Consequences
 
 - 서비스가 추가·삭제되면 대상이 자동으로 바뀐다. 설정에는 관측 대상 Namespace만 있다.
-- 업무 호출은 대상에 실제 부하를 준다. 초당 0.6회로 2분간 측정한 결과 서비스별 CPU 증가는 최대 약 7m(limit의 2~4%), 응답 시간 중앙값 23ms였다(V2, 1회 측정). 눈에 띄게 늘면 주기를 늘린다.
+- 업무 호출은 대상에 실제 부하를 준다. 초당 0.6회로 2분간 측정한 결과 서비스별 CPU 증가는 최대 약 7m(limit의 2\~4%), 응답 시간 중앙값 23ms였다(V2, 1회 측정). 눈에 띄게 늘면 주기를 늘린다.
 - 업무 호출이 만드는 트래픽은 ADR-011의 Edge 관측에도 쓰인다. 다만 Observer가 만든 트래픽이므로 "합성"임을 구분해 표기해야 한다(ADR-011 D6에서 다룸).
 - E3에서 지연이 Agent와 대상 사이 경로에 걸리면 연결 시간이 늘어난다. 지연이 서비스 사이에만 걸리면 업무 호출 응답 시간으로만 보인다.
 - 대상 Namespace에 NetworkPolicy가 걸리면(E4 주입) Agent의 Probe도 그 정책의 영향을 받을 수 있다. 주입 정책을 설계할 때 Agent 출발지를 허용할지 정한다(실험 절차).
-- 되돌리기 비용: 낮음~중간. 종류·주기는 설정, 대상 단위 변경은 대상 목록 형식에 자리를 둬서 낮음.
+- 되돌리기 비용: 낮음\~중간. 종류·주기는 설정, 대상 단위 변경은 대상 목록 형식에 자리를 둬서 낮음.
 
 ## Security & Permission Impact
 
@@ -155,9 +155,9 @@
 | # | 검증 | 방법 | 통과 기준 | 상태 |
 |---|---|---|---|---|
 | V1 | gRPC Health 직접 구현 | 개발 Task에서 표준 라이브러리 HTTP/2로 Online Boutique gRPC 서비스 1개 호출 | `SERVING` 응답 수신. 실패 시 사람에게 라이브러리 도입을 물음 | ✅ 2026-11-21(TASK-006 AC4, 사람 실행): `online-boutique/productcatalogservice` `10.43.221.117:3550`에서 `connect ok 1.839ms`, `health ok 2.479ms`. `net/http`의 cleartext HTTP/2만으로 `SERVING` 수신. 대상 readinessProbe가 `service: ""`(전체 서버 헬스)인 것도 확인. **`google.golang.org/grpc` 도입 불필요**(TASK-006 Q1 종결) |
-| V2 | 업무 호출 부하 | 사람, 스크립트(`adr-002-load-check.sh`): 초당 0.6회 `GET /`를 2분간 보내고 전·중·후 `kubectl top pods` 비교 | 증가량을 기록. 허용 여부는 사람이 판단 | ✅ 측정(2026-11-17, review-log §6): 서비스별 CPU 증가 최대 약 7m. **사람 판단: 허용, 5초 주기 유지**(2026-11-17). 구현 뒤 Agent 출발로 다시 잰다. **재측정(2026-11-22, TASK-012 `business`)**: Agent 3개가 5초마다 호출해 초당 0.6회(이전 측정과 같은 호출률). 117건 전부 성공, p50 / p95 / max는 master-1 29.5 / 142.9 / 325.8 ms, master-2 30.3 / 129.1 / 159.7 ms, master-3 41.5 / 244.4 / 1394.7 ms(1건). `kubectl top`의 frontend 9m(limit 200m의 4.5%)으로 이전 최대 증가량 약 7m과 같은 수준. p50이 이전(23ms, 워크스테이션 출발)보다 높은 것은 Agent 출발이 노드 간 경로를 지나기 때문으로 본다. **허용, 5초 주기 유지**(2026-11-22, 사람 지시 "과제 요건에 맞춰 진행"에 따라 이전 판단의 조건 충족으로 정리). master-3의 1394.7ms는 원인 미확인이며 E1~E3에서 반복되면 다시 본다 |
+| V2 | 업무 호출 부하 | 사람, 스크립트(`adr-002-load-check.sh`): 초당 0.6회 `GET /`를 2분간 보내고 전·중·후 `kubectl top pods` 비교 | 증가량을 기록. 허용 여부는 사람이 판단 | ✅ 측정(2026-11-17, review-log §6): 서비스별 CPU 증가 최대 약 7m. **사람 판단: 허용, 5초 주기 유지**(2026-11-17). 구현 뒤 Agent 출발로 다시 잰다. **재측정(2026-11-22, TASK-012 `business`)**: Agent 3개가 5초마다 호출해 초당 0.6회(이전 측정과 같은 호출률). 117건 전부 성공, p50 / p95 / max는 master-1 29.5 / 142.9 / 325.8 ms, master-2 30.3 / 129.1 / 159.7 ms, master-3 41.5 / 244.4 / 1394.7 ms(1건). `kubectl top`의 frontend 9m(limit 200m의 4.5%)으로 이전 최대 증가량 약 7m과 같은 수준. p50이 이전(23ms, 워크스테이션 출발)보다 높은 것은 Agent 출발이 노드 간 경로를 지나기 때문으로 본다. **허용, 5초 주기 유지**(2026-11-22, 사람 지시 "과제 요건에 맞춰 진행"에 따라 이전 판단의 조건 충족으로 정리). master-3의 1394.7ms는 원인 미확인이며 E1\~E3에서 반복되면 다시 본다 |
 | V3 | 방식 자동 결정 | Hub 진단 API의 대상 목록을 기준선 §2.3 표와 대조 | 11개 대상의 방식·포트가 일치. `frontend-external`은 `frontend`에 묶여 따로 나오지 않음 | ✅ 2026-11-22(TASK-012 `targets`, 사람 실행): Hub `/diag` 대상 11개(앱 10 + redis-cart)의 방식·ClusterIP·포트가 기준선 §2.3과 일치. gRPC 9개, HTTP 1개(frontend), TCP 1개(redis-cart). `frontend-external`은 `frontend`에 묶여 따로 나오지 않음. 대상별 Pod 목록도 selector가 고르는 Pod와 일치 |
-| V4 | 응답 불능 구분 | 사람: 대상 컨테이너의 프로세스를 정지(SIGSTOP) | 연결은 성공, 헬스는 제한 시간 초과로 기록 | ✅ 2026-11-21(TASK-006 AC5, 사람 실행): 대상이 뜬 노드에서 `crictl`로 찾은 호스트 PID에 `SIGSTOP`. 40바퀴 중 6바퀴가 `connect ok`(≤1.65ms) + `health timeout`(1998.5~2001.2ms), `SIGCONT` 뒤 `health ok 660.5ms`로 회복. `connect/refused` 0건 — endpoint 제거 창(`failureThreshold 3 × periodSeconds 10` = 30초) 안이었다. 그 창을 넘기면 결과가 `connect/refused`가 되어 서비스 장애와 구분되지 않는다 |
+| V4 | 응답 불능 구분 | 사람: 대상 컨테이너의 프로세스를 정지(SIGSTOP) | 연결은 성공, 헬스는 제한 시간 초과로 기록 | ✅ 2026-11-21(TASK-006 AC5, 사람 실행): 대상이 뜬 노드에서 `crictl`로 찾은 호스트 PID에 `SIGSTOP`. 40바퀴 중 6바퀴가 `connect ok`(≤1.65ms) + `health timeout`(1998.5\~2001.2ms), `SIGCONT` 뒤 `health ok 660.5ms`로 회복. `connect/refused` 0건 — endpoint 제거 창(`failureThreshold 3 × periodSeconds 10` = 30초) 안이었다. 그 창을 넘기면 결과가 `connect/refused`가 되어 서비스 장애와 구분되지 않는다 |
 | V5 | E2·E3·E4 | 실험(사람) | 탐지 지연 목표 이내. E4는 차단 구간이 "관련 서비스"로 표시 | ⏳ |
 | V6 | 합성 호출의 부작용 | 사람: 합성 호출 전후 `redis-cart` 키 수, 결제·이메일 서비스 로그 | 읽기 호출은 키 수 증가 없음 | ⏳ |
 | V7 | 자원 | 부하 상태에서 Agent 메모리 | 64Mi 이내 | ⏳ |
@@ -186,7 +186,7 @@
 | 2026-11-20 | D2: selector·targetPort가 같은 Service는 하나의 대상으로 묶고 ClusterIP 타입을 대표로 씀. V3 통과 기준에 반영 | 원래 규칙이면 `frontend-external`도 대상이 되어 12개가 되고, frontend 장애 1건에 가용성 Incident가 2건 열린다(검토 [3]) |
 | 2026-11-20 | D6·D7: ADR-011 결정 전 조건문("선택지 A라면", "결정 전에는")을 결정 후 표현으로 정리 | ADR-011 D0·D6 사람 결정(2026-11-17). 결정 내용은 바뀌지 않음(검토 [16]) |
 | 2026-11-20 | (내용 변경 없음) D4 주기를 구현할 때의 조건(고정 주기, 대상 동시 Probe, 업무 호출이 연결·헬스 결과 전송을 막지 않음)은 ADR-006 D1이 판정 전제로 정한다 | 탐지 지연 목표를 규칙상 맞추기 위함(검토 [4]) |
-| 2026-11-21 | (결정 변경 없음) V1·V4를 ⏳ → ✅로 기입하고 측정값을 적었다. 검증 결과 기입이며 D1~D8은 바꾸지 않았다 | TASK-006 AC4·AC5를 사람이 실행해 통과([PR #55](https://github.com/leeon3345/k3s-ha-observer/pull/55)의 Task 문서 Evidence 절에 전체 출력) |
+| 2026-11-21 | (결정 변경 없음) V1·V4를 ⏳ → ✅로 기입하고 측정값을 적었다. 검증 결과 기입이며 D1\~D8은 바꾸지 않았다 | TASK-006 AC4·AC5를 사람이 실행해 통과([PR #55](https://github.com/leeon3345/k3s-ha-observer/pull/55)의 Task 문서 Evidence 절에 전체 출력) |
 
 - 상태(`Accepted (2026-11-17, Human)`)는 바꾸지 않는다. D2 개정은 내용 변경이고, 나머지는 표기 정리다.
 - 검토 기록: [adr-review-2026-11-20.md](../architecture/adr-review-2026-11-20.md). 사람이 권고를 일괄 채택했다(2026-11-20).

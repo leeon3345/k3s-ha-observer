@@ -1,7 +1,7 @@
 # TASK-005: Agent 메트릭 수집 — kubelet Summary, `/proc`, 디스크
 
 - Status: DONE (2026-11-22, Human)
-- Related ADR: [ADR-003](../../decisions/ADR-003-metrics-collection-path.md) D1~D6 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) TLS 메모 (Accepted)
+- Related ADR: [ADR-003](../../decisions/ADR-003-metrics-collection-path.md) D1\~D6 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) TLS 메모 (Accepted)
 - Date: 2026-11-20
 - Branch: `task/005-agent-metrics`
 - 선행: TASK-004 머지
@@ -43,7 +43,7 @@ ADR-003의 혼합 경로로 노드·Pod·컨테이너 지표를 모아 `[]wire.M
 ## 결정 기록
 
 - **Pod 단위 `cpu_usage_cores`는 만들지 않는다** (2026-11-21, Human). TASK-004가 고정한 `wire` 어휘는 이 이름을 컨테이너 대상에만 정의하고, 과제 요구("노드 및 컨테이너/Pod CPU")와 [ADR-006](../../decisions/ADR-006-detection-engine.md) 자원 규칙은 컨테이너 CPU로 충족된다. 대시보드에 Pod 단위 값이 필요하면 Hub가 컨테이너 값을 합친다. 따라서 ADR-003 D1의 "Pod·컨테이너 CPU" 문구는 이 범위에서 컨테이너만 뜻하고, `wire` 어휘를 바꾸지 않는다.
-- **`DONE` 전환은 TASK-012 뒤로 미룬다** (2026-11-21, Human). 구현은 PR [#46](https://github.com/leeon3345/k3s-ha-observer/pull/46)으로 머지되고 AC1~AC4는 CI로 충족됐지만, 남은 AC5는 실클러스터에서 Agent 값과 `kubectl top`을 대조하는 사람 검증이고 Agent가 실제로 kubelet을 호출하는 것은 TASK-012가 배선을 끝낸 뒤다. 그때까지 `active/`에 둔다.
+- **`DONE` 전환은 TASK-012 뒤로 미룬다** (2026-11-21, Human). 구현은 PR [#46](https://github.com/leeon3345/k3s-ha-observer/pull/46)으로 머지되고 AC1\~AC4는 CI로 충족됐지만, 남은 AC5는 실클러스터에서 Agent 값과 `kubectl top`을 대조하는 사람 검증이고 Agent가 실제로 kubelet을 호출하는 것은 TASK-012가 배선을 끝낸 뒤다. 그때까지 `active/`에 둔다.
 
 ## Acceptance Criteria
 
@@ -74,8 +74,8 @@ TASK-012가 Agent를 배선한 뒤 `scripts/task-012-check.sh metrics`로 같은
 
 | 측정 (UTC) | 서비스 CPU 차이 | 서비스 메모리 차이 | 노드 CPU 차이 (Agent − top) | 노드 메모리 차이 |
 |---|---|---|---|---|
-| 03:32:16 | −2.5 ~ +0.9 %p | 0.0 ~ +0.7 %p | master-1 −12.5, master-2 −1.8, master-3 −0.4 | −2.8, −6.1, −3.7 %p |
-| 03:45:14 | −1.3 ~ 0.0 %p | 0.0 ~ +0.7 %p | master-1 +4.9, master-2 −1.1, master-3 +1.2 | −3.4, −6.1, −2.9 %p |
+| 03:32:16 | −2.5 \~ +0.9 %p | 0.0 \~ +0.7 %p | master-1 −12.5, master-2 −1.8, master-3 −0.4 | −2.8, −6.1, −3.7 %p |
+| 03:45:14 | −1.3 \~ 0.0 %p | 0.0 \~ +0.7 %p | master-1 +4.9, master-2 −1.1, master-3 +1.2 | −3.4, −6.1, −2.9 %p |
 
 - 서비스 값은 컨테이너 limit 대비 비율(서비스의 컨테이너 중 최댓값)로 양쪽 정의가 같다. 11개 서비스 모두 CPU 2.5%p, 메모리 0.7%p 이내였다.
 - 노드 메모리는 정의가 다르다(top은 allocatable 대비, Agent는 `(MemTotal−MemAvailable)/MemTotal`).

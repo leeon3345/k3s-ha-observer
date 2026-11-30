@@ -1,7 +1,7 @@
 # ADR-001 설계 검토·트러블슈팅 기록
 
-- 기간: 2026-11-08 ~ 2026-11-10
-- 대상: [ADR-001](../decisions/ADR-001-observer-architecture.md) D1~D4 (사람이 내린 초기 결정)
+- 기간: 2026-11-08 \~ 2026-11-10
+- 대상: [ADR-001](../decisions/ADR-001-observer-architecture.md) D1\~D4 (사람이 내린 초기 결정)
 - 범위: 설계 결정의 변경과 근거만 기록한다. 인프라 확인 결과는 [cluster-baseline.md](../baseline/cluster-baseline.md)에 있다.
 - 목적: 초기 결정이 무엇 때문에, 어떤 근거로 바뀌었는지 남긴다. 보고서의 결과 분석·한계 서술 근거로 쓴다.
 - 표기: "AI 오류"는 AI 검토안에 있던 잘못된 주장이나 과장이다. 사람 검토와 공식 문서로 바로잡았다.
@@ -20,11 +20,11 @@
 | 날짜 | 단계 | 내용 |
 |---|---|---|
 | 11-08 | Planning | 요구사항 분석, ADR-001 첫 초안(AI 권장안) |
-| 11-09 | 결정 | 사람이 D1~D4 확정 |
+| 11-09 | 결정 | 사람이 D1\~D4 확정 |
 | 11-09 | 1차 검토 (AI) | 결정 간 모순 2, 빠진 전제 4, 운영 위험 3 제시 |
 | 11-10 | 2차 검토 (사람) | 1차 검토의 오류·과장 4건 확인 (DR-2, 3, 4, 8) |
 | 11-10 | 기준선 확인 (사람 실행) | 설계 전제 확보 ([cluster-baseline.md](../baseline/cluster-baseline.md)) |
-| 11-10 | 3차 검토 (사람) | Namespace 정책, DNS·Hub 주소, `--server`, 트래픽 표현, panic 정책, 임시값 표기 (DR-11~14) |
+| 11-10 | 3차 검토 (사람) | Namespace 정책, DNS·Hub 주소, `--server`, 트래픽 표현, panic 정책, 임시값 표기 (DR-11\~14) |
 | 11-10 | 4차 검토 (사람) | panic 판별 기준, 200 응답 의미, 문서 간 정합 (DR-3, DR-1, DR-13) |
 
 ## 3. 설계 쟁점별 기록
@@ -39,7 +39,7 @@
 | DR-6 | (AI 제안) liveness 30초 기준 | readiness와 역할이 섞임. 오탐 재시작은 메모리 상태 유실로 이어짐 | 사람 검토 | readiness = 수집 수락 가능 여부. liveness = engine 진행 시각, 넉넉한 임계값 | ADR-001 D1 |
 | DR-7 | `agent_time`은 표시용 | 원본 측정 시각을 잃음 | 사람 검토 | `observed_at` / `agent_time` / `recv_time` 모두 저장 | ADR-001 D3 |
 | DR-8 | (AI 과장) 분할 시 stale kube-proxy 경로를 확정 사실로 서술 | 격리 방법과 kube-proxy 모드에 따라 동작이 다름 | 사람 검토 | E5-a 전원 정지 / E5-b 네트워크 격리로 분리. 이중 Hub 동작은 실험으로 확인 | ADR-001 Consequences |
-| DR-9 | toleration 30초 | 30초는 taint 적용 후 퇴거 대기일 뿐. 장애 조치 시간 90~120초는 추정값 | 사람 검토 | 실측 전까지 가정으로 표기. 버퍼 용량은 설정값(기본 12)으로 두고 실측 후 재검토. 꺼진 노드의 수집 공백은 버퍼로 메울 수 없음 | ADR-001 D3·D4·Consequences |
+| DR-9 | toleration 30초 | 30초는 taint 적용 후 퇴거 대기일 뿐. 장애 조치 시간 90\~120초는 추정값 | 사람 검토 | 실측 전까지 가정으로 표기. 버퍼 용량은 설정값(기본 12)으로 두고 실측 후 재검토. 꺼진 노드의 수집 공백은 버퍼로 메울 수 없음 | ADR-001 D3·D4·Consequences |
 | DR-10 | Guaranteed QoS | 측정 근거 없음. 퇴거 면제가 아님. CPU throttling 위험. 대상 Pod 실험 결과에 영향 | 사람 검토 | Burstable로 부하 측정 후 requests = limits. throttling 영향은 실험 항목. PriorityClass 미사용 | ADR-001 D4 |
 | DR-11 | (AI 제안) Hub ClusterIP를 환경변수로 고정 | Service가 Pod보다 먼저 있어야 하고, Service 재생성 시 주소가 바뀜 | Kubernetes Service 문서, 사람 검토 | Service DNS 기본 + 대체 경로 후보(환경변수 / `clusterIP` 명시)를 조건과 함께 기록. DNS 원인 실패는 구분해서 기록 | ADR-001 D3 |
 | DR-12 | (AI 과장) "master-1 중단 중 다른 노드의 k3s 재시작 금지" | K3s는 디스크에 etcd 데이터가 있으면 `--server` 등 데이터스토어 인자를 무시 | K3s HA 문서 | 재가입·데이터 복구 상황만 별도 확인 | baseline §3, ADR-001 Consequences |

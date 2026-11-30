@@ -31,8 +31,8 @@ observer-collector-rwn58   collector   2m           9Mi
 | 컴포넌트 (Namespace) | Pod 수 | Requests / Limits (Pod당) | 실측 CPU (합계) | 실측 메모리 (합계) | 3노드 총 용량 대비 (9,000m · 8,868 MiB) |
 |---|---:|---|---:|---:|---:|
 | `observer-hub` (`observer-system`) | 1 | `50m / —` CPU · `64Mi / 256Mi` MEM | **28m** | **19 MiB** | 0.31% · 0.21% |
-| `observer-agent` (`observer-system`) | 3 | `10m / —` CPU · `32Mi / 64Mi` MEM | 2m × 3 = **6m** | 7~8 MiB (**23 MiB**) | 0.07% · 0.26% |
-| `observer-collector` (`observer-net`) | 3 | `10m / —` CPU · `32Mi / 64Mi` MEM | 1~3m (**6m**) | 7~15 MiB (**31 MiB**) | 0.07% · 0.35% |
+| `observer-agent` (`observer-system`) | 3 | `10m / —` CPU · `32Mi / 64Mi` MEM | 2m × 3 = **6m** | 7\~8 MiB (**23 MiB**) | 0.07% · 0.26% |
+| `observer-collector` (`observer-net`) | 3 | `10m / —` CPU · `32Mi / 64Mi` MEM | 1\~3m (**6m**) | 7\~15 MiB (**31 MiB**) | 0.07% · 0.35% |
 | **관측기 전체 합계** | **7** | — | **40m** | **73 MiB** | **CPU 0.44% · 메모리 0.82%** |
 
 > 참고: 동일 시점 3노드 전체 사용량 합계는 `184m` CPU / `3,783 MiB` 메모리이며, 관측기 전체(7 Pod)는 노드 전체 사용량 기준으로도 CPU의 약 21.7%(`40m / 184m`), 메모리의 약 1.9%(`73Mi / 3,783Mi`)만을 점유했다.

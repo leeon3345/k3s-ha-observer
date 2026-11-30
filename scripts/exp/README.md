@@ -1,4 +1,4 @@
-# 장애 실험 스크립트 (E0~E5)
+# 장애 실험 스크립트 (E0\~E5)
 
 과제 §10 필수 실험을 **사람이 명령 한 줄로** 실행하고, 주입·탐지·복구 시각과 오탐/미탐을 자동으로 기록하는 스크립트다. 클러스터를 바꾸는 명령(`kubectl scale`, `crictl`·`kill`, `tc`, `iptables`, `utmctl`)을 포함하므로 **사람이 실행한다**(CLAUDE.md, Playbook §7.4·§7.5). AI 세션은 이 스크립트를 작성했을 뿐 실행하지 않았다.
 
@@ -87,7 +87,7 @@ E3의 지연 D는 엔진의 지연 WARN 기준(연결·헬스: 기준선×3, +50
 | `events.jsonl` | 모든 이벤트(UTC ms): 주입 직전·직후, 복구 직전·직후, 탐지, 복구 탐지, 독립 복구 신호, 메모 |
 | `incident-trace.jsonl` | 1초 간격으로 `/incidents`를 본 기록 중 **변화가 있던** 것(처음 본 시각, 상태 전이, `evidence`·`recovery_evidence` 전문) |
 | `snapshots/*.json` | 기준선·탐지 시점·복구 후의 `/api/v1/{summary,services,nodes,incidents,topology}`, 회차 끝의 `export`, Pod 표(`*-pods.txt`) |
-| `snapshots/r<N>-<변형>-hub-transitions.jsonl` | 실험 창(주입 −60초 ~ 회차 끝)의 Hub 로그에서 뽑은 `incident transition` 줄(TASK-017: `incident_id`, `target`, `kind`, `from_severity`, `to_severity`, `at`, `evidence`). `kubectl logs deploy/observer-hub --since-time=...`로 회차가 끝난 직후 저장하고 IP는 가린다. 로그에 없으면 파일이 생기지 않는다 |
+| `snapshots/r<N>-<변형>-hub-transitions.jsonl` | 실험 창(주입 −60초 \~ 회차 끝)의 Hub 로그에서 뽑은 `incident transition` 줄(TASK-017: `incident_id`, `target`, `kind`, `from_severity`, `to_severity`, `at`, `evidence`). `kubectl logs deploy/observer-hub --since-time=...`로 회차가 끝난 직후 저장하고 IP는 가린다. 로그에 없으면 파일이 생기지 않는다 |
 | `commands.log` | **실행한 실제 명령 전문**(보고서의 "사용한 명령어" 증빙). ssh는 노드 이름으로 적는다 |
 | `summary.md` | 아래 표와 회차별 상세(상태 전이, 근거 전문) |
 | `results.json` | 회차별 수치(집계·재가공용) |
@@ -99,7 +99,7 @@ E3의 지연 D는 엔진의 지연 WARN 기준(연결·헬스: 기준선×3, +50
 
 - 탐지 지연 = Hub `opened_at` − **주입 직전** 시각. 괄호의 "확정 +x초"는 심각도가 DOWN·WARN·Unreachable이 된 시각(Hub 이벤트가 있으면 그 시각, 없으면 스크립트가 처음 본 시각)까지다. Suspected로 먼저 열리는 장애에서 둘이 다르다.
 - 복구 지연 = `closed_at` − 복구 조치 직전 시각. "독립 복구 신호"(Pod Ready, 노드 Ready, frontend 첫 200)가 있으면 그것 대비 값도 적는다.
-- **오탐 판정 창**은 주입 −60초 ~ 복구 +120초. 창 안에서 열린 장애 중 대상과 무관한 것이 "오탐 후보", 대상 서비스의 다른 종류 장애와 의존 구간 표시(예: E4의 frontend)는 **"연관 표시"**, E4의 productcatalog DOWN처럼 있으면 안 되는 것은 **"금지 항목 위반(오탐)"**이다. 판정은 후보일 뿐이고 사람이 한다.
+- **오탐 판정 창**은 주입 −60초 \~ 복구 +120초. 창 안에서 열린 장애 중 대상과 무관한 것이 "오탐 후보", 대상 서비스의 다른 종류 장애와 의존 구간 표시(예: E4의 frontend)는 **"연관 표시"**, E4의 productcatalog DOWN처럼 있으면 안 되는 것은 **"금지 항목 위반(오탐)"**이다. 판정은 후보일 뿐이고 사람이 한다.
 - **미탐 여부**: 확정 장애가 없으면 "예(미탐)", Suspected만이면 "Suspected만". 대조 회차(E3)와 E0은 탐지되면 오탐이다.
 - **전이 행**: 대상 장애마다 "Hub 로그의 전이 근거" 표(시각, from → to, 근거)와 근거 전문이 개시 근거·복구 근거와 함께 들어간다. 로그에서 그 장애의 전이를 못 찾으면 **"전이 근거 로그 없음"**으로 적는다. 전이 로그가 없는 이미지(TASK-017 전)에서는 항상 그렇게 나온다. Pod 로그는 Pod가 교체되면 사라지므로 Hub가 재시작되기 전에 회차가 끝난 직후 저장한다. 확정 시각은 Hub 이벤트 → Hub 로그 → 스크립트 관찰 순으로 구한다.
 - **`recovery_evidence`**: 있으면 개시 근거(`evidence`)와 복구 근거를 둘 다 적고, 없으면(이전 형식) 그렇다고 적는다. 두 형식을 모두 처리한다.

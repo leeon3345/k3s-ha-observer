@@ -3,7 +3,7 @@
 실험과 탐지 판정의 기준이 되는 클러스터 정상 상태 기록이다.
 값은 사람이 직접 확인한 결과만 적는다. 확인하지 않은 항목은 `미확인`으로 둔다.
 
-- 기록일: 2026-11-09 (UTC 15:30~16:00 사이 조회, KST 2026-11-10 새벽)
+- 기록일: 2026-11-09 (UTC 15:30\~16:00 사이 조회, KST 2026-11-10 새벽)
 - 기록자: 사람(프로젝트 소유자)이 명령 실행·출력 제공, AI가 정리
 - 조회 위치: `master-1` 셸 (kubectl 관리자 컨텍스트), 노드별 셸
 
@@ -55,9 +55,9 @@
 
 | 노드 | Online Boutique (`online-boutique`) | Pod IP |
 |---|---|---|
-| master-1 | checkoutservice, emailservice, frontend, recommendationservice | 10.42.0.49~52 |
-| master-2 | paymentservice, redis-cart | 10.42.1.47~48 |
-| master-3 | adservice, cartservice, currencyservice, productcatalogservice, shippingservice | 10.42.2.33~37 |
+| master-1 | checkoutservice, emailservice, frontend, recommendationservice | 10.42.0.49\~52 |
+| master-2 | paymentservice, redis-cart | 10.42.1.47\~48 |
+| master-3 | adservice, cartservice, currencyservice, productcatalogservice, shippingservice | 10.42.2.33\~37 |
 
 - kube-system 배치는 이번에 다시 조회하지 않았다.
 - Service ClusterIP는 모두 새 값이다(예: frontend `10.43.193.37`, frontend-external `10.43.218.152`, NodePort 30349 유지). 이전 전 실측(ADR-011 등)에 적힌 Pod IP·ClusterIP는 과거 값이다.
@@ -65,9 +65,9 @@
 
 **Service ClusterIP (2026-11-20, `kubectl get svc -A`, 사람 실행)**
 
-- 정적 할당 구간(`10.43.0.1`~`10.43.1.0`)에서 쓰는 주소: `10.43.0.1`(default/kubernetes), `10.43.0.10`(kube-system/kube-dns). 나머지 Service(metrics-server, traefik, Online Boutique 12개)는 모두 이 구간 밖의 자동 배정 주소다.
+- 정적 할당 구간(`10.43.0.1`\~`10.43.1.0`)에서 쓰는 주소: `10.43.0.1`(default/kubernetes), `10.43.0.10`(kube-system/kube-dns). 나머지 Service(metrics-server, traefik, Online Boutique 12개)는 모두 이 구간 밖의 자동 배정 주소다.
 - `10.43.0.50`은 Hub Service용으로 예약한다(ADR-005 D1, ADR-008 D1).
-- NodePort 30080은 대시보드 조회 포트용으로 예약한다(ADR-009 D5). NodePort 정적 구간(30000~30085)에서 쓰는 번호는 아직 없다.
+- NodePort 30080은 대시보드 조회 포트용으로 예약한다(ADR-009 D5). NodePort 정적 구간(30000\~30085)에서 쓰는 번호는 아직 없다.
 - `frontend-external`은 `LoadBalancer`, ClusterIP `10.43.218.152`, NodePort 30349, EXTERNAL-IP `<pending>`. traefik은 `LoadBalancer`, EXTERNAL-IP는 세 노드 IP, NodePort 31500·30375.
 
 ### 2.2 노드 자원 (2026-11-09 15:5x UTC)
@@ -103,7 +103,7 @@ loadgenerator가 없어 사용자 트래픽이 없는 상태의 값이다.
 
 | # | 내용 | 상태 |
 |---|---|---|
-| 1 | metrics-server가 master-1 kubelet 스크랩에서 `401 Unauthorized` (15:37~15:42 UTC 로그). 이후 `/metrics/resource` 토큰 요청 3노드 200, `kubectl top` 정상, 최근 5분 401 0건 | 해소. 원인 미확인 (VM 일시정지 관련 추정, 미검증) |
+| 1 | metrics-server가 master-1 kubelet 스크랩에서 `401 Unauthorized` (15:37\~15:42 UTC 로그). 이후 `/metrics/resource` 토큰 요청 3노드 200, `kubectl top` 정상, 최근 5분 401 0건 | 해소. 원인 미확인 (VM 일시정지 관련 추정, 미검증) |
 | 2 | master-3 Pod 다수와 svclb-traefik의 재시작 시각이 `<invalid> ago`로 표시 (kubectl 실행 노드 기준 미래 시각) | 현재 노드 시각은 일치. 과거 시계 점프 의심, 미검증 |
 | 3 | 첫 조회의 master-1 Summary 측정 시각이 2026-10-28로 표시. 재조회 시 정상 갱신(약 6초 간격) | 해소. 원인 미확인 |
 | 4 | `svclb-frontend-external` 3개 Pending, `frontend-external` EXTERNAL-IP `<pending>` | traefik의 hostPort 80 점유로 추정, 미검증. 접속은 NodePort 30349 사용 가능. 이전 뒤(2026-11-17)에도 EXTERNAL-IP `<pending>` 그대로 |
@@ -116,7 +116,7 @@ loadgenerator가 없어 사용자 트래픽이 없는 상태의 값이다.
 
 ## 4. 실험 절차에 반영할 사항
 
-- 실험 중 UTM 호스트(Mac)가 잠자기에 들어가지 않게 한다. VM 일시정지는 시계와 Heartbeat를 함께 왜곡할 수 있다(3-1~3 참고).
+- 실험 중 UTM 호스트(Mac)가 잠자기에 들어가지 않게 한다. VM 일시정지는 시계와 Heartbeat를 함께 왜곡할 수 있다(3-1\~3 참고).
 - 실험 직전 Pod 배치와 노드 자원을 다시 기록한다.
 
 ## 5. 원본 출력 (발췌, 정제)

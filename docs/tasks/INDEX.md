@@ -16,13 +16,13 @@
 | TASK-009 | 탐지 엔진 — Heartbeat·노드, 서비스·자원 판정, Incident | DONE (2026-11-22, Human) | ADR-005, ADR-006, ADR-007 | [completed/TASK-009-detection-engine.md](completed/TASK-009-detection-engine.md) |
 | TASK-010 | Dashboard — 조회 API, 읽기 전용 토큰, 직접 그린 SVG 화면 | DONE (2026-11-22, Human) | ADR-009, ADR-007, ADR-001 | [completed/TASK-010-dashboard.md](completed/TASK-010-dashboard.md) |
 | TASK-011 | 배포 매니페스트와 적용·검증 스크립트 | DONE (2026-11-21, Human) | ADR-008, ADR-001, ADR-005, ADR-009, ADR-010 | [completed/TASK-011-deploy-manifests.md](completed/TASK-011-deploy-manifests.md) |
-| TASK-012 | 통합 — Agent·Hub `main` 연결, 리스너 분리(헬스 무인증·`/diag` 토큰), 인증 켜기, 노드 Network I/O, 배포 이미지. **Agent의 `MaxBodyBytes`는 Hub와 같은 `OBSERVER_MAX_BODY_BYTES`에서 읽는다**(어긋나면 Agent는 줄여 보냈다고 보는데 Hub가 `413`으로 버린다). **`cmd/hub/main.go`의 `AuthDisabled`를 끄고 `auth.Verifier`·K8s 캐시·`targets.Build`를 Collector에 연결한다**(TASK-008이 `AuthDisabled: true`로 두었다. 빠뜨리면 E1~E5가 인증 없는 Hub로 돌아 ADR-008 D5를 어긴다). DB 저장·재시작 복구는 TASK-015로 뗐다(2026-11-22, Human) | DONE (2026-11-22, Human) | ADR-001, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009, ADR-010 | [completed/TASK-012-integration.md](completed/TASK-012-integration.md) |
-| TASK-013 | E1~E5·E5-H 실험 절차서와 기록 스크립트 | DONE (2026-11-23, Human) | ADR-005, ADR-006, ADR-007, ADR-011 | [completed/TASK-013-experiment-procedures.md](completed/TASK-013-experiment-procedures.md) |
-| TASK-014 | conntrack 수집기와 서비스 토폴로지 (보너스 L1~L3). wire 흐름 배치는 별도 PR 먼저 | APPROVED (2026-11-24, Human) | ADR-011, ADR-009, ADR-008, ADR-007, ADR-001, ADR-010 | [active/TASK-014-topology.md](active/TASK-014-topology.md) |
+| TASK-012 | 통합 — Agent·Hub `main` 연결, 리스너 분리(헬스 무인증·`/diag` 토큰), 인증 켜기, 노드 Network I/O, 배포 이미지. **Agent의 `MaxBodyBytes`는 Hub와 같은 `OBSERVER_MAX_BODY_BYTES`에서 읽는다**(어긋나면 Agent는 줄여 보냈다고 보는데 Hub가 `413`으로 버린다). **`cmd/hub/main.go`의 `AuthDisabled`를 끄고 `auth.Verifier`·K8s 캐시·`targets.Build`를 Collector에 연결한다**(TASK-008이 `AuthDisabled: true`로 두었다. 빠뜨리면 E1\~E5가 인증 없는 Hub로 돌아 ADR-008 D5를 어긴다). DB 저장·재시작 복구는 TASK-015로 뗐다(2026-11-22, Human) | DONE (2026-11-22, Human) | ADR-001, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009, ADR-010 | [completed/TASK-012-integration.md](completed/TASK-012-integration.md) |
+| TASK-013 | E1\~E5·E5-H 실험 절차서와 기록 스크립트 | DONE (2026-11-23, Human) | ADR-005, ADR-006, ADR-007, ADR-011 | [completed/TASK-013-experiment-procedures.md](completed/TASK-013-experiment-procedures.md) |
+| TASK-014 | conntrack 수집기와 서비스 토폴로지 (보너스 L1\~L3). wire 흐름 배치는 별도 PR 먼저 | APPROVED (2026-11-24, Human) | ADR-011, ADR-009, ADR-008, ADR-007, ADR-001, ADR-010 | [active/TASK-014-topology.md](active/TASK-014-topology.md) |
 | TASK-015 | Incident·상태 전이·관측자 이벤트 DB 저장과 Hub 재시작 복구 (TASK-012에서 분할, 2026-11-22, Human). 메트릭 DB 저장은 3단계 | DONE (2026-11-24, Human) | ADR-007, ADR-005, ADR-010 | [completed/TASK-015-incident-persistence.md](completed/TASK-015-incident-persistence.md) |
 | TASK-016 | 대시보드 가독성·정보 위계 개편 적용 (디자인 세션 산출물 `dashboard-redesign/`). ADR-009 D6 개정 질문(Q1) 포함. 캐시 버스터 `assetver`는 제안상 제외 | APPROVED (2026-11-26, Human) | ADR-009, ADR-011, ADR-001, ADR-010 | [active/TASK-016-dashboard-redesign.md](active/TASK-016-dashboard-redesign.md) |
 | TASK-017 | 장애 판정 근거 보존 — 개시 근거 고정, 복구 근거(`recovery_evidence`) 분리, points 중복 제거. 탐지 규칙·전이 로직은 바꾸지 않음 | APPROVED (2026-11-28, Human) | ADR-006, ADR-005, ADR-007 | [active/TASK-017-incident-evidence.md](active/TASK-017-incident-evidence.md) |
-| TASK-018 | 장애 실험 스크립트(E0~E5): `scripts/exp/`, 결과 위치와 E4 방식(iptables)·대상 서비스 절차서 반영 | APPROVED (2026-11-28, Human, 사후 승인) | ADR-002, ADR-005, ADR-006, ADR-007 | [active/TASK-018-experiment-scripts.md](active/TASK-018-experiment-scripts.md) |
+| TASK-018 | 장애 실험 스크립트(E0\~E5): `scripts/exp/`, 결과 위치와 E4 방식(iptables)·대상 서비스 절차서 반영 | APPROVED (2026-11-28, Human, 사후 승인) | ADR-002, ADR-005, ADR-006, ADR-007 | [active/TASK-018-experiment-scripts.md](active/TASK-018-experiment-scripts.md) |
 | TASK-019 | 대시보드 외부 리뷰 반영 — 종료 장애 심각도, 판정 문구 한국어화, 토폴로지 글자 하한·RTT 겹침·구간 보기. 화면 표시만 바꾸고 API·저장 값은 그대로 | APPROVED (2026-11-28, Human, 사후 승인) | ADR-009 | [active/TASK-019-dashboard-external-review.md](active/TASK-019-dashboard-external-review.md) |
 
 ## 묶음과 병렬 진행 (2026-11-20, 묶음 3·4는 2026-11-22 갱신)
@@ -31,11 +31,11 @@
 
 | 묶음 | Task | 시작 조건 |
 |---|---|---|
-| 0 | TASK-001 마무리(H1~H5), TASK-003 | 지금 |
+| 0 | TASK-001 마무리(H1\~H5), TASK-003 | 지금 |
 | 1 | TASK-004 | TASK-003 머지 |
 | 2 | TASK-002·005·006·007·008·009·010·011 | TASK-004 머지(011은 불필요) |
 | 3 | TASK-012, TASK-013, TASK-015 | 묶음 2의 코드 Task 머지. 013은 문서라 언제든. 015는 012와 겹쳐 시작하되 `internal/hub` 연결은 012 머지 뒤 |
-| 4 | 실험 E1~E5 실행(사람), TASK-014 | TASK-012 머지. E5-H는 TASK-015 머지 뒤 |
+| 4 | 실험 E1\~E5 실행(사람), TASK-014 | TASK-012 머지. E5-H는 TASK-015 머지 뒤 |
 
 ADR 의존: 009 ← ADR-005·006, 008(인증)·011·002(인증 헤더) ← ADR-008, 010 ← ADR-009, 014 ← ADR-011. **2026-11-20 모두 승인됨**(ADR-008 D8 보류, ADR-011 조건부).
 

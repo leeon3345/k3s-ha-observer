@@ -1,22 +1,22 @@
-# TASK-014: conntrack 수집기와 서비스 토폴로지 (보너스 L1~L3)
+# TASK-014: conntrack 수집기와 서비스 토폴로지 (보너스 L1\~L3)
 
 - Status: APPROVED (2026-11-24, Human)
-- Related ADR: [ADR-011](../../decisions/ADR-011-observed-communication.md) D0~D6 (Accepted, 조건부 — D2 개정 조건: V1·V12 (c)), [ADR-009](../../decisions/ADR-009-dashboard.md) D3·D6 (Accepted), [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D1·D2·D4·D5·D6·D7 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) K7 (Accepted), [ADR-001](../../decisions/ADR-001-observer-architecture.md) D2·D3 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) 라이브러리 정책 (Accepted)
+- Related ADR: [ADR-011](../../decisions/ADR-011-observed-communication.md) D0\~D6 (Accepted, 조건부 — D2 개정 조건: V1·V12 (c)), [ADR-009](../../decisions/ADR-009-dashboard.md) D3·D6 (Accepted), [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D1·D2·D4·D5·D6·D7 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) K7 (Accepted), [ADR-001](../../decisions/ADR-001-observer-architecture.md) D2·D3 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) 라이브러리 정책 (Accepted)
 - Date: 2026-11-24
 - Branch: `task/014-topology` (wire 변경은 먼저 `task/014-wire-flows`로 별도 PR, Scope 2)
-- 선행: TASK-012·015 머지(2026-11-23). 사람이 할 사전 확인 S1~S4(아래)
-- 패키지: 새 `internal/conntrack`(덤프·분류 전 요약), 새 `internal/topology`(Hub 쪽 Edge 집계), `internal/wire`(흐름 배치, 별도 PR), `internal/collector`(`/v1/flows` 수신·수집기 상태), `internal/hub`(연결), `internal/api`(`TopologyEdge` 필드 추가·화면 토폴로지 탭), `cmd/agent`(`--mode=conntrack`), `internal/config`, `internal/archtest`(경계 표 두 줄), `deploy/`(새 `60-collector-daemonset.yaml`, `00`·`10`·`30`), `go.mod`·`go.sum`(`ti-mo/conntrack`), `scripts/`(S1~S4·검증 스크립트)
-- 마감: 12/1 제출. 실험(E1~E5)과 보고서 시간을 남기려면 이 Task는 **11/27까지 머지**가 목표다. 그래서 범위를 필수(L1·L3 + L2 최소)와 선택으로 나눴다(Scope 끝 "자르는 선")
+- 선행: TASK-012·015 머지(2026-11-23). 사람이 할 사전 확인 S1\~S4(아래)
+- 패키지: 새 `internal/conntrack`(덤프·분류 전 요약), 새 `internal/topology`(Hub 쪽 Edge 집계), `internal/wire`(흐름 배치, 별도 PR), `internal/collector`(`/v1/flows` 수신·수집기 상태), `internal/hub`(연결), `internal/api`(`TopologyEdge` 필드 추가·화면 토폴로지 탭), `cmd/agent`(`--mode=conntrack`), `internal/config`, `internal/archtest`(경계 표 두 줄), `deploy/`(새 `60-collector-daemonset.yaml`, `00`·`10`·`30`), `go.mod`·`go.sum`(`ti-mo/conntrack`), `scripts/`(S1\~S4·검증 스크립트)
+- 마감: 12/1 제출. 실험(E1\~E5)과 보고서 시간을 남기려면 이 Task는 **11/27까지 머지**가 목표다. 그래서 범위를 필수(L1·L3 + L2 최소)와 선택으로 나눴다(Scope 끝 "자르는 선")
 
 > `APPROVED` 전에는 구현하지 않는다(Playbook §4). `observer-net` Namespace와 수집기 DaemonSet 적용은 사람이 한다(Playbook §7 Level 3).
 
 ## Objective
 
-과제 보너스 L1~L3(최대 +75)를 실제 통신 관측으로 얻는다. 각 노드의 conntrack 수집기가 연결 흐름을 보내고, Hub가 Pod·Service 캐시로 `호출 workload → 백엔드 workload` 방향성 Edge를 만들어 갱신하며, 대시보드 토폴로지 탭이 Edge를 관측·Probe 출처로 구분해 그린다. 정적 목록 없이 트래픽(ADR-011 D6 `curl` 스크립트)에서 Edge가 생기고 사라지는 것을 E1~E5와 같은 기록 방식으로 증빙한다.
+과제 보너스 L1\~L3(최대 +75)를 실제 통신 관측으로 얻는다. 각 노드의 conntrack 수집기가 연결 흐름을 보내고, Hub가 Pod·Service 캐시로 `호출 workload → 백엔드 workload` 방향성 Edge를 만들어 갱신하며, 대시보드 토폴로지 탭이 Edge를 관측·Probe 출처로 구분해 그린다. 정적 목록 없이 트래픽(ADR-011 D6 `curl` 스크립트)에서 Edge가 생기고 사라지는 것을 E1\~E5와 같은 기록 방식으로 증빙한다.
 
-## 사람이 먼저 할 확인 (S1~S4, 구현 첫 단계)
+## 사람이 먼저 할 확인 (S1\~S4, 구현 첫 단계)
 
-ADR-011이 "TASK 첫 단계"로 남긴 검증이다. Claude가 스크립트(`scripts/task-014-precheck.sh`)를 주고 사람이 master 노드에서 돌린다. 결과에 따라 Scope 3·4의 세부가 바뀌므로 **S1~S3 결과를 받기 전에는 분류 규칙을 확정하지 않는다.**
+ADR-011이 "TASK 첫 단계"로 남긴 검증이다. Claude가 스크립트(`scripts/task-014-precheck.sh`)를 주고 사람이 master 노드에서 돌린다. 결과에 따라 Scope 3·4의 세부가 바뀌므로 **S1\~S3 결과를 받기 전에는 분류 규칙을 확정하지 않는다.**
 
 | # | ADR-011 | 확인 | 결과에 따라 바뀌는 것 |
 |---|---|---|---|
@@ -64,13 +64,13 @@ S1·S2는 수집기 바이너리가 있어야 하므로, Claude는 진단 모드
    - `60-collector-daemonset.yaml`: `hostNetwork: true`, `drop:[ALL]`·`add:[NET_ADMIN]`, `privileged: false`, `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, seccomp `RuntimeDefault`, `automountServiceAccountToken: false`, UID는 S2 결과, 이미지는 Hub·Agent와 같은 digest, 인자 `--mode=conntrack`, Hub 주소 `10.43.0.50`. requests·limits는 Agent와 같은 수준으로 시작하고 V9로 조정.
    - `30-networkpolicy-hub.yaml`: Hub ingress에 수집기 출발 주소 `ipBlock`(S4). 값을 넓게 잡아야 하면 멈추고 보고한다(ADR-008 D6 후퇴 조건).
    - `verify.sh`에 수집기 항목(Ready 3/3, 권한·보안 필드, `/v1/flows` 토큰 구분)을 추가한다.
-8. **사람용 스크립트**: `scripts/task-014-precheck.sh`(S1~S4), `scripts/task-014-check.sh`(아래 AC8~AC10과 ADR-011 V2·V6·V7·V9·V15 기록). 클러스터를 바꾸는 명령은 보여 주기만 한다.
+8. **사람용 스크립트**: `scripts/task-014-precheck.sh`(S1\~S4), `scripts/task-014-check.sh`(아래 AC8\~AC10과 ADR-011 V2·V6·V7·V9·V15 기록). 클러스터를 바꾸는 명령은 보여 주기만 한다.
 
 **자르는 선 (마감 대비, 사람 결정 대상 Q5)**
 
 | 등급 | 항목 | 점수 |
 |---|---|---|
-| 필수 | Scope 1~4의 Edge 발견·방향·갱신, Scope 5의 실선·점선·색·라벨·범례, Scope 7 | L1 +20, L3 +30, L2 일부 |
+| 필수 | Scope 1\~4의 Edge 발견·방향·갱신, Scope 5의 실선·점선·색·라벨·범례, Scope 7 | L1 +20, L3 +30, L2 일부 |
 | 필수 | 응답 없는 시도 → 빨간 점선, Probe Timeout 표시 | L2 +25의 "장애 Edge" |
 | 선택 | 굵기 3단계, 클릭 상세, 경로 강조, 검색, Observer 발 토글 | 권장 항목 |
 | 선택 | V9 부하 1시간 측정, V13·V15 | 보고서 한계 절 |
@@ -108,11 +108,11 @@ S1·S2는 수집기 바이너리가 있어야 하므로, Claude는 진단 모드
 ## Test Plan
 
 - AI: 분류·매핑·세기·갱신 표 테스트(실측 값 fixture), 인증 구분 통합 테스트, wire 퍼징, 읽기 전용 검사, CI.
-- 사람: S1~S4, 이미지 빌드·배포·`observer-net` 적용, AC8~AC10, V9 부하(선택).
+- 사람: S1\~S4, 이미지 빌드·배포·`observer-net` 적용, AC8\~AC10, V9 부하(선택).
 
 ## Expected Evidence
 
-- CI 링크(wire PR·본 PR), S1~S4 출력, `verify.sh` 출력, 토폴로지 탭 스크린샷(정상·E4·L3 갱신 전후), ADR-011 V2 재현율 표
+- CI 링크(wire PR·본 PR), S1\~S4 출력, `verify.sh` 출력, 토폴로지 탭 스크린샷(정상·E4·L3 갱신 전후), ADR-011 V2 재현율 표
 
 ## Security Considerations
 
@@ -135,7 +135,7 @@ S1·S2는 수집기 바이너리가 있어야 하므로, Claude는 진단 모드
 
 ## Evidence
 
-작성: 구현 세션(2026-11-25). Status는 `APPROVED`로 둔다. `DONE`은 사람이 정한다. 아래는 AC8~AC10(사람 실행)을 제외하고 2026-11-25까지 한 일이다. deploy 매니페스트와 사람용 스크립트는 이 문서와 같은 PR에 들어간다.
+작성: 구현 세션(2026-11-25). Status는 `APPROVED`로 둔다. `DONE`은 사람이 정한다. 아래는 AC8\~AC10(사람 실행)을 제외하고 2026-11-25까지 한 일이다. deploy 매니페스트와 사람용 스크립트는 이 문서와 같은 PR에 들어간다.
 
 ### PR과 CI
 
@@ -154,11 +154,11 @@ S1·S2는 수집기 바이너리가 있어야 하므로, Claude는 진단 모드
 
 | 결정 | 근거 |
 |---|---|
-| TASK-014 APPROVED, Q1~Q6 제안대로 | 2026-11-24, Human |
+| TASK-014 APPROVED, Q1\~Q6 제안대로 | 2026-11-24, Human |
 | 경계 표: 새 두 행(`internal/conntrack`→wire만, `internal/topology`) 외에 기존 행 `cmd/agent`에 `internal/conntrack`, `internal/hub`에 `internal/topology` 허용을 한 항목씩 더함 | 2026-11-24, Human. 두 줄만이면 `cmd/agent`가 conntrack을 부를 수 없어 멈추고 물어 승인받았다 |
 | 외부 라이브러리는 `ti-mo/conntrack v0.6.0`만 직접 추가. `go.mod`의 전이 의존 `ti-mo/netfilter`, `mdlayher/netlink`·`socket`, `josharian/native`, `golang.org/x/{net,sys,sync}`, `pkg/errors`, `go-cmp`는 그 라이브러리가 끌고 온 것 | Q1 |
 
-### 사람 사전 확인 S1~S4 (2026-11-24, 사람 실행, master-1, 이미지 `sha256:6f983162…`)
+### 사람 사전 확인 S1\~S4 (2026-11-24, 사람 실행, master-1, 이미지 `sha256:6f983162…`)
 
 수집기 이미지의 진단 모드(`--mode=conntrack --once`, 개수만 출력)와 `scripts/task-014-precheck.sh`로 했다. Namespace는 임시 `observer-net-precheck`(PSA `privileged`)다.
 
@@ -220,7 +220,7 @@ S1·S2는 수집기 바이너리가 있어야 하므로, Claude는 진단 모드
 
 ### 남는 일과 제한
 
-- **사람**: 새 이미지 빌드(`scripts/build-push.sh`)와 digest 커밋, `observer-net` 등 적용, AC8~AC10, V9 부하(선택), V13·V15(선택). 이미지가 바뀌면 Hub·Agent가 재시작되므로 실험 기록 시점에 맞춘다.
+- **사람**: 새 이미지 빌드(`scripts/build-push.sh`)와 digest 커밋, `observer-net` 등 적용, AC8\~AC10, V9 부하(선택), V13·V15(선택). 이미지가 바뀌면 Hub·Agent가 재시작되므로 실험 기록 시점에 맞춘다.
 - **제한 1 — 전송 실패한 배치의 세기 누락**: 수집기는 재시도하지 않는다(배치가 전체 표라서 다음 것이 대신한다). 전송이 실패한 그 한 번의 `new`·`unanswered` 표시는 다음 배치로 넘어가지 않아 새 연결 수·응답 없는 시도 수가 그만큼 빠진다.
 - **제한 2 — Probe만 대상은 선이 아니라 상자**: Probe는 호출자가 누군지 알려 주지 않아 "Probe만 알려진" Edge를 만들 수 없다. 그래서 모든 Edge는 `source: observed`이고, ADR-009 D6의 "Probe로만 알려진 대상은 연한 점선"은 관측된 연결이 없는 서비스를 연한 점선 상자로 그리는 것으로 구현했다.
 - **제한 3 — DaemonSet 소유자 이름**: Task 본문은 소유자가 없거나 ReplicaSet이 아니면 Pod 이름을 쓰라고 했지만, 기존 `k8s.WorkloadName`과 같게 DaemonSet·StatefulSet Pod는 소유자 이름을 쓴다. 재시작마다 Edge가 새로 생기지 않게 하려는 것이다(사람 확인 대기).
@@ -304,6 +304,6 @@ PR #97의 `ob-traffic.sh`(주문마다 `GET /cart`)와 `task-014-check.sh v2`(sy
 
 - **관찰**: 08:32·08:42 KST의 `v2`에서 `frontend → productcatalogservice`만 `idle`(새 연결 0, 열린 연결 1, `last_seen_at` 최신).
 - **Development의 확인**: ① master-1에서 `conntrack -L -d <productcatalog ClusterIP>`를 10초 간격으로 두 번: frontend Pod의 ESTABLISHED 항목의 남은 timeout이 86399 → 86398로, 패킷이 오가며 최대값으로 돌아온다. ② `nf_conntrack_tcp_timeout_established`와 세 수집기 로그의 `established_timeout_s`가 모두 86400이다. ③ 같은 입력(남은 timeout 86399, 최대 86400, 새 연결 없음)을 15분 동안 `topology.Build`에 넣는 임시 테스트는 Edge를 `active`로 둔다. 즉 판정 규칙·최대값 읽기는 원인이 아니다.
-- **Design의 확인**(09:02~09:04 KST, `/api/v1/topology` 8회 조회): 이 Edge는 매번 `active`였고 Edge 34개가 모두 `active`였다. 08:32·08:42의 idle은 지속되지 않았고 09:02 이전에 저절로 풀렸다. `last_seen_at`은 모든 Edge에서 같은 값(배치 수신 시각)이라 Edge별 활동 근거로 쓸 수 없다.
-- **유력하지만 검증하지 않은 원인**: 08:03 KST의 노드 시계 조정(맥북 슬립 뒤 UTM VM 시계 보정). idle 관찰이 조정 뒤 30~40분 안에만 있었다. 인과는 검증하지 않았고, 이 Edge 하나만 idle이었던 이유는 설명되지 않는다.
+- **Design의 확인**(09:02\~09:04 KST, `/api/v1/topology` 8회 조회): 이 Edge는 매번 `active`였고 Edge 34개가 모두 `active`였다. 08:32·08:42의 idle은 지속되지 않았고 09:02 이전에 저절로 풀렸다. `last_seen_at`은 모든 Edge에서 같은 값(배치 수신 시각)이라 Edge별 활동 근거로 쓸 수 없다.
+- **유력하지만 검증하지 않은 원인**: 08:03 KST의 노드 시계 조정(맥북 슬립 뒤 UTM VM 시계 보정). idle 관찰이 조정 뒤 30\~40분 안에만 있었다. 인과는 검증하지 않았고, 이 Edge 하나만 idle이었던 이유는 설명되지 않는다.
 - **제한 4로 기록**(위 "남는 일과 제한").

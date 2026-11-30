@@ -68,7 +68,7 @@ ADR-001 D2는 `cmd/agent`·`cmd/hub` 두 바이너리와 단일 이미지를 정
 | 2 | `kubectl debug -it <pod> --image=<도구 이미지> --target=<container>` | **사람** | AI 계정에는 이 권한을 주지 않는다(Playbook §7.2, `pods/ephemeralcontainers`). `--target`은 권한을 더 주지 않으며, Pod 전체가 nonroot면 debug 프로필의 일부 capability가 동작하지 않을 수 있다([kubectl debug](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_debug/)). 낮은 권한부터 시도한다(review-log DR-4) |
 | 3 | `debug-nonroot` 변형 이미지(`sha-<SHA>-debug`) | 사람 | **`observer-dev`에서만** 쓴다. 공개 저장소라 Pull 자체는 막을 수 없으므로, 이것은 운영상 사용 제한이다. 비밀정보를 넣지 않는 것은 운영 이미지와 같다(review-log DR-5) |
 
-- **디버그 이미지는 E1~E5 실험에 쓰지 않는다.** 실험 기록에 사용한 이미지 digest를 남겨 확인한다.
+- **디버그 이미지는 E1\~E5 실험에 쓰지 않는다.** 실험 기록에 사용한 이미지 digest를 남겨 확인한다.
 - **실험 전 Hub Pod 교체**: 임시 디버그 컨테이너는 한 번 붙이면 Pod에서 제거할 수 없다([Ephemeral Containers](https://kubernetes.io/docs/concepts/workloads/pods/ephemeral-containers/)). 디버그 작업 뒤 실험을 시작하기 전에는 이 순서를 지킨다: ① 증거 번들·로그 저장(ADR-007 D5) → ② Hub Pod 교체 → ③ Ready 확인 → ④ Agent 3개 재연결 확인(최근 수신 2주기 이내, ADR-001 Verification).
 
 ### D5. 공개 저장소와 이미지 내용 제한
@@ -137,7 +137,7 @@ ADR-001 D2는 `cmd/agent`·`cmd/hub` 두 바이너리와 단일 이미지를 정
 
 ## 교차 검증 질문
 
-1. 과제 요구사항이나 E1~E5 중 이 결정이 만족시키지 못하는 것은? (예: 교수자가 digest 고정 Manifest만으로 재현할 수 있는가? 실험 전 Hub 교체가 E5 측정값에 영향을 주는가?)
+1. 과제 요구사항이나 E1\~E5 중 이 결정이 만족시키지 못하는 것은? (예: 교수자가 digest 고정 Manifest만으로 재현할 수 있는가? 실험 전 Hub 교체가 E5 측정값에 영향을 주는가?)
 2. 3GB VM 3대·ARM64 환경에서 실제로 실패할 지점은? (예: E5 재스케줄 시 새 노드에 이미지 캐시가 없는 경우, Docker Hub 익명 Pull 제한, 런타임이 `--target`을 지원하지 않는 경우)
 3. 권장안보다 더 단순한 대안은? (예: scratch, 노드별 `ctr import`, 디버그 변형 이미지 없이 2단계까지만 운영)
 4. 확인되지 않았는데 사실처럼 쓴 주장은? (예: `golang:1.27.3` 태그가 있다는 가정, SA `ca.crt`로 kubelet 인증서를 검증할 수 있다는 가정)
@@ -150,7 +150,7 @@ ADR-001 D2는 `cmd/agent`·`cmd/hub` 두 바이너리와 단일 이미지를 정
 | 2026-11-11 | Verification "이미지 플랫폼" 통과 기준을 "실행 가능한 플랫폼은 `linux/arm64` 하나, attestation manifest 제외"로 명확히 함 | buildx는 Push 시 기본으로 provenance attestation을 index에 붙인다. 원래 문구("`linux/arm64`만 있음")를 문자 그대로 읽으면 attestation을 끄라는 뜻이 되지만, 이 ADR의 의도는 amd64 등 다른 실행 플랫폼을 만들지 않는 것이다(D3) |
 | 2026-11-20 | Decision 첫 줄의 "권장안 (Proposed — …)" 표기를 승인 상태에 맞춤 | 표기 정리. 결정 내용은 바뀌지 않음(검토 [16], [adr-review-2026-11-20.md](../architecture/adr-review-2026-11-20.md)) |
 
-- 상태(`Accepted (2026-11-10, Human)`)는 바꾸지 않는다. 결정(D1~D5)의 내용은 그대로이고, D1이 정한 갱신 규칙을 적용한 것과 검증 문구 정리다.
+- 상태(`Accepted (2026-11-10, Human)`)는 바꾸지 않는다. 결정(D1\~D5)의 내용은 그대로이고, D1이 정한 갱신 규칙을 적용한 것과 검증 문구 정리다.
 - "승인할 항목"과 "교차 검증 질문"의 `1.27.3`은 승인 당시 기록이므로 고치지 않는다.
 
 ## References

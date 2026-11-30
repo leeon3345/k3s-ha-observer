@@ -1,11 +1,11 @@
 # TASK-012: 통합 — Agent·Hub `main` 연결, 리스너 분리, 인증 켜기, 배포 이미지
 
 - Status: DONE (2026-11-22, Human)
-- Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1·D2·D3 (Accepted), [ADR-002](../../decisions/ADR-002-probe-strategy.md) D4·D5 (Accepted), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D1·D4·U1 (Accepted), [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D4·D5 (Accepted), [ADR-009](../../decisions/ADR-009-dashboard.md) D3·D5 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) D3~D5 (Accepted)
+- Related ADR: [ADR-001](../../decisions/ADR-001-observer-architecture.md) D1·D2·D3 (Accepted), [ADR-002](../../decisions/ADR-002-probe-strategy.md) D4·D5 (Accepted), [ADR-005](../../decisions/ADR-005-heartbeat-node-failure.md) D1 (Accepted), [ADR-006](../../decisions/ADR-006-detection-engine.md) D1 (Accepted), [ADR-007](../../decisions/ADR-007-storage-durability.md) D1·D4·U1 (Accepted), [ADR-008](../../decisions/ADR-008-permissions-isolation.md) D4·D5 (Accepted), [ADR-009](../../decisions/ADR-009-dashboard.md) D3·D5 (Accepted), [ADR-010](../../decisions/ADR-010-go-build-image.md) D3\~D5 (Accepted)
 - Date: 2026-11-22
 - Branch: `task/012-integration`
-- 선행: 묶음 2(TASK-002·005~010) 머지. 2026-11-22 모두 머지됨
-- 후행: TASK-015(DB 저장·재시작 복구)는 이 Task가 만든 Hub 배선 위에 붙는다. E1~E4 실험(TASK-013 절차)은 이 Task 머지 뒤 시작할 수 있다
+- 선행: 묶음 2(TASK-002·005\~010) 머지. 2026-11-22 모두 머지됨
+- 후행: TASK-015(DB 저장·재시작 복구)는 이 Task가 만든 Hub 배선 위에 붙는다. E1\~E4 실험(TASK-013 절차)은 이 Task 머지 뒤 시작할 수 있다
 - 패키지: `cmd/agent`, `cmd/hub`, `internal/config`, 새 `internal/hub`(Q1), `internal/collector`(배치 전달 훅만, Q2), `internal/api`(노드 Network I/O 필드만, Scope 5), `internal/archtest`(경계 표 한 줄), `deploy/40`·`50`(이미지 digest만)
 - 분할 (사람 결정 2026-11-22): 원래 예약한 TASK-012의 "Incident·K4 DB 저장·재시작 복구"는 TASK-015로 뗐다. 이 Task에서 Hub는 메모리 저장소만 쓰고 `storage degraded`로 보고한다(ADR-007 U1, "제공자를 고르지 못할 때"와 같은 동작)
 
@@ -13,7 +13,7 @@
 
 ## Objective
 
-묶음 2에서 패키지별로 만든 부품을 두 바이너리에 연결해 클러스터에서 실제로 돌게 한다. 이 Task가 끝나면 Agent 3개가 Probe·메트릭을 Hub로 보내고, Hub가 인증·대상 목록·탐지·대시보드를 메모리만으로 제공한다. 그 상태에서 E1~E4 실험과 묶음 2가 미뤄 둔 사람 검증을 시작할 수 있다.
+묶음 2에서 패키지별로 만든 부품을 두 바이너리에 연결해 클러스터에서 실제로 돌게 한다. 이 Task가 끝나면 Agent 3개가 Probe·메트릭을 Hub로 보내고, Hub가 인증·대상 목록·탐지·대시보드를 메모리만으로 제공한다. 그 상태에서 E1\~E4 실험과 묶음 2가 미뤄 둔 사람 검증을 시작할 수 있다.
 
 ## Scope / Out of Scope
 
@@ -69,7 +69,7 @@
 
 ## 머지 뒤 사람 검증 (`scripts/task-012-check.sh`)
 
-DONE 조건은 AC1~AC7이다. 아래는 다른 Task·ADR이 이 Task 뒤로 미뤄 둔 검증으로, 결과는 각 문서의 Evidence·Verification에 적는다. 실험(TASK-013)보다 먼저 한다.
+DONE 조건은 AC1\~AC7이다. 아래는 다른 Task·ADR이 이 Task 뒤로 미뤄 둔 검증으로, 결과는 각 문서의 Evidence·Verification에 적는다. 실험(TASK-013)보다 먼저 한다.
 
 | 하위 명령 | 출처 | 내용 |
 |---|---|---|
@@ -93,7 +93,7 @@ DONE 조건은 AC1~AC7이다. 아래는 다른 Task·ADR이 이 Task 뒤로 미�
 
 - 인증이 켜진 이미지만 `observer-system`에 배포한다. AC1의 "검증기 없이 시작 실패"가 이 조건을 코드로 막는다.
 - 토큰 파일 경로만 환경변수로 받고 토큰 값은 환경변수·로그·`/diag`에 두지 않는다(ADR-008 D5, ADR-009 D5).
-- 이미지와 build-arg에 자격 증명을 넣지 않는다(ADR-010 D3~D5). 스크립트는 Docker Hub 로그인을 사람이 미리 해 둔 상태를 전제로 하고 자격 증명을 읽지 않는다.
+- 이미지와 build-arg에 자격 증명을 넣지 않는다(ADR-010 D3\~D5). 스크립트는 Docker Hub 로그인을 사람이 미리 해 둔 상태를 전제로 하고 자격 증명을 읽지 않는다.
 
 ## 승인 전 확인할 질문
 
@@ -176,7 +176,7 @@ Status는 `APPROVED`(2026-11-22, Human)에서 `DONE`(2026-11-22, Human)으로 �
 
 | 하위 명령 | 결과 | 핵심 값 |
 |---|---|---|
-| `preflight` | PASS 7, FAIL 0 | Hub 1/1, Agent 3/3, Hub와 Agent가 같은 이미지, `/healthz` 200, 토큰 없는 `/diag` 401, `/diag` `auth.enabled=true`, `storage.degraded=true`, Heartbeat 3개(last_seq 13~14) |
+| `preflight` | PASS 7, FAIL 0 | Hub 1/1, Agent 3/3, Hub와 Agent가 같은 이미지, `/healthz` 200, 토큰 없는 `/diag` 401, `/diag` `auth.enabled=true`, `storage.degraded=true`, Heartbeat 3개(last_seq 13\~14) |
 | `verify.sh` (AC7) | PASS 20, **FAIL 1**, SKIP 1 | V1(PSA)·V2(RBAC)·V6(Hub Ready 1/1, 재시작 없음) 통과. **V4: 허용 출발지(`observer.k3s/hub-client` 라벨, observer-system)의 수집 포트 8080 = BLOCKED(기대 REACHED)**, 조회 포트와 차단 출발지(`default`: 8080 BLOCKED, 8090 REACHED)는 통과. V10은 `default`에 PSA 라벨이 없어 SKIP(적용 여부는 사람이 정한다) |
 | `netpol` | PASS 4, FAIL 0 | 허용 출발지가 수집 포트에 닿음(Ready 직후 REACHED, 15초 뒤 REACHED), 조회 포트 REACHED, 차단 출발지(`default`)는 수집 포트 BLOCKED·조회 포트 REACHED |
 | `targets` | PASS 6, FAIL 0 | `/diag` 대상 11개(앱 10 + redis-cart)가 `kubectl get svc,pods -n online-boutique`와 일치. Service 12개 중 `frontend-external`은 `frontend`에 묶임. Pod 목록 11개 일치. ClusterIP·포트 일치 |
@@ -189,8 +189,8 @@ Status는 `APPROVED`(2026-11-22, Human)에서 `DONE`(2026-11-22, Human)으로 �
 
 | 측정 (UTC) | 노드 CPU 차이 (Agent − top, %p) | 노드 메모리 차이 | 서비스 CPU 차이 | 서비스 메모리 차이 |
 |---|---|---|---|---|
-| 03:32:16 | master-1 −12.5, master-2 −1.8, master-3 −0.4 | −2.8, −6.1, −3.7 | −2.5 ~ +0.9 | 0.0 ~ +0.7 |
-| 03:45:14 | master-1 +4.9, master-2 −1.1, master-3 +1.2 | −3.4, −6.1, −2.9 | −1.3 ~ 0.0 | 0.0 ~ +0.7 |
+| 03:32:16 | master-1 −12.5, master-2 −1.8, master-3 −0.4 | −2.8, −6.1, −3.7 | −2.5 \~ +0.9 | 0.0 \~ +0.7 |
+| 03:45:14 | master-1 +4.9, master-2 −1.1, master-3 +1.2 | −3.4, −6.1, −2.9 | −1.3 \~ 0.0 | 0.0 \~ +0.7 |
 
 - 노드 메모리는 두 값의 정의가 다르다(top은 allocatable 대비, Agent는 `(MemTotal−MemAvailable)/MemTotal`). 서비스 값은 같은 정의(컨테이너 limit 대비 최댓값)라 차이가 CPU 2.5%p 이내, 메모리 0.7%p 이내였다.
 - 첫 측정의 master-1 CPU −12.5%p는 두 번째에서 +4.9%p로 부호가 바뀌었다. `kubectl top`의 평균 창과 Agent의 5초 읽기 시차로 보이지만 원인은 확인하지 않았다.
@@ -201,9 +201,9 @@ Status는 `APPROVED`(2026-11-22, Human)에서 `DONE`(2026-11-22, Human)으로 �
 
 | 항목 | 결과 | 근거 |
 |---|---|---|
-| ADR-009 V3 (5초 갱신) | **확인함**. 사람이 브라우저에서 직접 확인했다(2026-11-22). 측정값(요청 간격 숫자)은 전달받지 못했다 | 화면 스크린샷에서도 "3초 전 갱신", 노드별 Heartbeat 1~5초 전이 보였다. `app.js`의 `POLL_MS = 5000` |
+| ADR-009 V3 (5초 갱신) | **확인함**. 사람이 브라우저에서 직접 확인했다(2026-11-22). 측정값(요청 간격 숫자)은 전달받지 못했다 | 화면 스크린샷에서도 "3초 전 갱신", 노드별 Heartbeat 1\~5초 전이 보였다. `app.js`의 `POLL_MS = 5000` |
 | 업무 호출 부하 (ADR-002 V2 재측정) | **허용, 5초 주기 유지** | 2026-11-17 판단("허용, 5초 주기 유지")의 조건이 "구현 뒤 Agent 출발로 다시 잰다"였고 이번이 그 재측정이다. Agent 3개 × 5초 = 초당 0.6회로 이전 측정(초당 0.6회)과 같은 호출률이다. frontend의 `kubectl top`은 9m(limit 200m의 4.5%)로 이전 최대 증가량 약 7m과 같은 수준이고 서비스별 CPU는 limit의 5.5% 이하였다. 호출은 홈 화면 읽기뿐이라 대상을 수정하지 않는다(ADR-002 D8, 과제 문서 §7의 "소스코드 수정 금지"와 충돌 없음). 117건 전부 성공 |
-| 업무 호출 지연 | 기록: p50 30~42ms(2026-11-17 워크스테이션 출발은 23ms), p95 129~244ms, master-3의 최대 1394.7ms 1건 | Agent 출발은 노드 간 경로를 지나므로 p50이 높은 것은 예상 범위다. 1394.7ms는 117건 중 1건이고 원인은 확인하지 않았다. 엔진은 업무 호출 지연에 2회 연속 느린 라운드를 요구해 단발 값으로는 WARN이 열리지 않는다(대시보드에 열린 장애 0). E1~E3 실험 중 같은 현상이 반복되면 다시 본다 |
+| 업무 호출 지연 | 기록: p50 30\~42ms(2026-11-17 워크스테이션 출발은 23ms), p95 129\~244ms, master-3의 최대 1394.7ms 1건 | Agent 출발은 노드 간 경로를 지나므로 p50이 높은 것은 예상 범위다. 1394.7ms는 117건 중 1건이고 원인은 확인하지 않았다. 엔진은 업무 호출 지연에 2회 연속 느린 라운드를 요구해 단발 값으로는 WARN이 열리지 않는다(대시보드에 열린 장애 0). E1\~E3 실험 중 같은 현상이 반복되면 다시 본다 |
 | `default` PSA (V10) | **적용한다**. 이미 ADR-008 D3에서 `baseline` 적용을 정했다(사람 동의 2026-11-17). 클러스터 적용은 사람이 한다 | 적용: master-1에서 `scripts/default-ns-psa.sh`, 확인: `scripts/verify.sh`의 V10(PASS 기대). 적용 뒤 `kubectl debug node/…`는 `default`에서 거부되므로 `-n observer-net`으로 실행한다(ADR-008 D3). `observer-net` Namespace는 TASK-014가 만든다 |
 | `deploy/40` 머리 주석 | **고쳤다** | "TASK-001 이미지"라는 설명을 이 이미지(커밋 `f7f4612`)로 바꿨다. 같은 이유로 `deploy/40`의 환경변수 주석과 `deploy/50`의 토큰 주석("TASK-012가 맞춰야 하는 계약")도 사실에 맞췄다. `image:` 줄과 스펙은 바꾸지 않았다. `deploy/README.md`는 이 Task의 범위 밖이라 그대로다 |
 
@@ -211,7 +211,7 @@ Status는 `APPROVED`(2026-11-22, Human)에서 `DONE`(2026-11-22, Human)으로 �
 
 - **V4 허용 출발지 FAIL의 원인**: `verify.sh`의 프로브 Pod는 컨테이너 시작 순간에 `nc`를 실행한다. NetworkPolicy가 새 Pod의 라벨을 알기 전의 거절이라는 가설은 `netpol`의 Ready 직후 첫 확인이 REACHED여서 확인되지 않았다. 규칙은 허용·차단 양쪽이 맞게 동작한다(`netpol`, `tokens`, 실제 Agent 연결). `verify.sh`를 고치거나 다시 돌릴지는 사람이 정한다(`scripts/verify.sh`는 이 Task 범위 밖). V10 적용 뒤 `verify.sh`를 한 번 더 돌리면 V4가 다시 나오는지 볼 수 있다.
 - **응답 시간 차트의 "p95" 라벨**: 차트 시리즈는 Agent들의 헬스 결과 원값을 시간순으로 합친 선이고 헤더 숫자는 그 마지막 점이다. 서비스 카드의 값은 15초 창의 p95라 서로 다르다(예: 카드 34ms, 헤더 3ms). 화면 문구는 TASK-010 범위이므로 이 Task에서는 고치지 않았다. 후속 작업 후보.
-- **다른 문서 반영**: 했다(PR #67). TASK-005 AC5, TASK-007 AC4, TASK-002·006, ADR-001~004·008·009에 옮겼다. ADR-008 V10은 적용 전이라 ⏳로 남아 있다.
+- **다른 문서 반영**: 했다(PR #67). TASK-005 AC5, TASK-007 AC4, TASK-002·006, ADR-001\~004·008·009에 옮겼다. ADR-008 V10은 적용 전이라 ⏳로 남아 있다.
 - **`default` PSA 적용(V10)**: 적용·확인했다(2026-11-22). `--remove`로 한 번 뗐다가 `--apply`를 다시 실행해 현재 `default`에 PSA `baseline`이 적용되어 있고, 고친 `verify.sh`의 V10이 PASS(hostNetwork Pod이 `baseline:latest`로 거부)다. 적용하면 `kubectl debug node/…`는 `default`에서 거부되므로 `-n observer-net`으로 실행한다(`observer-net`은 TASK-014가 만든다).
 - **`verify.sh` V4**: 원인을 확인하고 고쳤고(2026-11-22) 재실행이 통과했다(PASS 22, FAIL 0, SKIP 0). 원인은 허용 라벨 Pod의 컨테이너가 뜬 직후 `t=0`에 수집 포트 BLOCKED, `t=1`부터 REACHED인 NetworkPolicy의 라벨 인식 지연이고, `verify.sh`가 Pod 시작 즉시 확인한 것이었다. 규칙은 올바르다. 수정은 프로브 Pod가 `PROBE_SETTLE`초(기본 5) 기다린 뒤 확인하는 것이다.
 - 스크립트의 `netpol` 정리 trap 결함(`allow: unbound variable`, 수정함)으로 테스트 Pod `observer-task012-netpol-allow`(observer-system)와 `observer-task012-netpol-deny`(default)가 남았을 수 있다. 사람이 지운다.

@@ -1,6 +1,6 @@
-# 실험 절차서 (E1~E5, E1-b, E2-a·E2-b, E5-H)
+# 실험 절차서 (E1\~E5, E1-b, E2-a·E2-b, E5-H)
 
-- 근거: [TASK-013](../tasks/completed/TASK-013-experiment-procedures.md), [experiments/INDEX.md](INDEX.md) "절차서에 넣을 조건", [ADR-005](../decisions/ADR-005-heartbeat-node-failure.md) D3, [ADR-006](../decisions/ADR-006-detection-engine.md) D1~D8, [ADR-003](../decisions/ADR-003-metrics-collection-path.md) V6, [ADR-007](../decisions/ADR-007-storage-durability.md) D5, [ADR-011](../decisions/ADR-011-observed-communication.md) D6, [Playbook §9](../../ENGINEERING_PLAYBOOK.md#9-검증과-증거)
+- 근거: [TASK-013](../tasks/completed/TASK-013-experiment-procedures.md), [experiments/INDEX.md](INDEX.md) "절차서에 넣을 조건", [ADR-005](../decisions/ADR-005-heartbeat-node-failure.md) D3, [ADR-006](../decisions/ADR-006-detection-engine.md) D1\~D8, [ADR-003](../decisions/ADR-003-metrics-collection-path.md) V6, [ADR-007](../decisions/ADR-007-storage-durability.md) D5, [ADR-011](../decisions/ADR-011-observed-communication.md) D6, [Playbook §9](../../ENGINEERING_PLAYBOOK.md#9-검증과-증거)
 - 장애 주입과 복구 조치는 **사람이 실행**한다(Playbook §7 Level 3, §7.4, §7.5). 이 문서의 스크립트는 클러스터를 바꾸지 않는다. 명령을 보여 주고, 사람이 친 시각을 기록하고, Hub에서 증거 번들을 내려받는다.
 - 실험 실행은 TASK-012 머지·배포 뒤, E5-H 실행은 TASK-015 머지 뒤다(TASK-013 선행 항목).
 
@@ -14,13 +14,13 @@
 | 대시보드 토큰 | 사람이 보관 중인 값 | `exp.sh`가 실행할 때마다 묻는다. 파일·인자·환경 변수에 두지 않는다 |
 | `python3`, `curl` | 위 쉘 노드 | `exp.sh`가 JSON과 시각 계산에 쓴다 |
 
-**어느 노드에서 실행하나.** E5는 master-1(2026-11-20 기준 Hub·CoreDNS가 없는 노드)을, E5-H는 Hub 노드(master-3 선호)를 정지한다. 정지 대상 노드에서 `exp.sh`를 돌리면 기록과 `kubectl`이 함께 죽는다. 그래서 **E5·E5-H는 정지 대상이 아닌 노드에서 쉘을 연다**(`exp.sh begin`이 거부한다). **E2-c·E3는 반대로 대상 Pod가 있는 노드**에서 쉘을 연다. `crictl`과 `nsenter`를 그 노드에서 쳐야 하고, 주입 명령과 `mark`를 한 줄로 묶어 기록 오차를 줄이려면 `exp.sh`도 같은 노드에 있어야 한다(`begin`이 점검한다. 대상 노드는 이 실험에서 정지하지 않는다). E1·E1-b·E2-a·E2-b·E4는 어느 노드든 된다. **한 실험의 begin~end는 같은 노드에서 끝낸다.**
+**어느 노드에서 실행하나.** E5는 master-1(2026-11-20 기준 Hub·CoreDNS가 없는 노드)을, E5-H는 Hub 노드(master-3 선호)를 정지한다. 정지 대상 노드에서 `exp.sh`를 돌리면 기록과 `kubectl`이 함께 죽는다. 그래서 **E5·E5-H는 정지 대상이 아닌 노드에서 쉘을 연다**(`exp.sh begin`이 거부한다). **E2-c·E3는 반대로 대상 Pod가 있는 노드**에서 쉘을 연다. `crictl`과 `nsenter`를 그 노드에서 쳐야 하고, 주입 명령과 `mark`를 한 줄로 묶어 기록 오차를 줄이려면 `exp.sh`도 같은 노드에 있어야 한다(`begin`이 점검한다. 대상 노드는 이 실험에서 정지하지 않는다). E1·E1-b·E2-a·E2-b·E4는 어느 노드든 된다. **한 실험의 begin\~end는 같은 노드에서 끝낸다.**
 
 **조회 주소.** 기본은 `http://127.0.0.1:30080`(NodePort 30080, ADR-009 D5). 응답이 없으면 `OBSERVER_QUERY_URL=http://<노드 IP>:30080`으로 바꾼다. 정지될 노드의 주소는 쓰지 않는다.
 
 **기록 폴더.** `docs/experiments/<E#>/<UTC 날짜>-r<N>/`. `exp.sh begin`이 만든다. 한 실험을 여러 번 하면 `-r1`, `-r2`, `-r3`이 된다.
 
-**자동 실행 스크립트(TASK-018).** `scripts/exp/e0-baseline.sh`~`e5-node.sh`가 이 절차(주입·탐지 대기·복구·오탐/미탐 기록)를 Mac에서 한 줄로 실행한다. 결과는 `docs/experiments/<E#>/runs/<UTC시각>/`에 쌓인다(`<E#>`는 E0, E1, E2-a, E2-b, E3, E4, E5). 사용법과 처음 실행 순서는 [scripts/exp/README.md](../../scripts/exp/README.md)다. 실험 번호는 스크립트 기준이다(2026-11-28 사람 결정): **E2-a 서비스 중지**(Pod 삭제·scale 0 두 변형, `e2-stop.sh`), **E2-b 응답 없음**(SIGSTOP, `e2-hang.sh`). 이전 번호는 E2-a Pod 삭제, E2-b 지속 중단, E2-c 먹통이다. 수동 기록기 `scripts/exp.sh`·`scripts/exp-summary.py`는 이 번호 정리에서 바꾸지 않았으므로 **`exp.sh mark`에는 이전 번호를 쓴다**(4~6절의 명령이 그렇다: Pod 삭제 E2-a, scale 0 E2-b, SIGSTOP E2-c). 아래 절은 수동 절차이고 대상·방식은 스크립트와 같다.
+**자동 실행 스크립트(TASK-018).** `scripts/exp/e0-baseline.sh`\~`e5-node.sh`가 이 절차(주입·탐지 대기·복구·오탐/미탐 기록)를 Mac에서 한 줄로 실행한다. 결과는 `docs/experiments/<E#>/runs/<UTC시각>/`에 쌓인다(`<E#>`는 E0, E1, E2-a, E2-b, E3, E4, E5). 사용법과 처음 실행 순서는 [scripts/exp/README.md](../../scripts/exp/README.md)다. 실험 번호는 스크립트 기준이다(2026-11-28 사람 결정): **E2-a 서비스 중지**(Pod 삭제·scale 0 두 변형, `e2-stop.sh`), **E2-b 응답 없음**(SIGSTOP, `e2-hang.sh`). 이전 번호는 E2-a Pod 삭제, E2-b 지속 중단, E2-c 먹통이다. 수동 기록기 `scripts/exp.sh`·`scripts/exp-summary.py`는 이 번호 정리에서 바꾸지 않았으므로 **`exp.sh mark`에는 이전 번호를 쓴다**(4\~6절의 명령이 그렇다: Pod 삭제 E2-a, scale 0 E2-b, SIGSTOP E2-c). 아래 절은 수동 절차이고 대상·방식은 스크립트와 같다.
 
 ## 1. 공통 절차
 
@@ -41,8 +41,8 @@ Playbook §9의 5개 시각을 한 시계(UTC)로 남긴다. 탐지 지연은 **
 
 **주입 시각의 기록 오차 (Q3).** 스크립트는 주입 명령을 실행하지 않는다. 주입 시각은 사람이 `mark`를 친 시각이라 오차가 생긴다.
 
-- 권장: 한 줄로 `scripts/exp.sh mark <E#> inject && <주입 명령>`. `mark`가 먼저 끝나므로 기록 시각이 실제 주입보다 **이르다**(수백 ms~1초). 탐지 지연이 그만큼 길게 나온다(보수적 쪽).
-- UTM 버튼처럼 한 줄로 못 묶는 주입(E5)은 `mark`를 먼저 치고 곧바로 누른다. 1~3초 이르다.
+- 권장: 한 줄로 `scripts/exp.sh mark <E#> inject && <주입 명령>`. `mark`가 먼저 끝나므로 기록 시각이 실제 주입보다 **이르다**(수백 ms\~1초). 탐지 지연이 그만큼 길게 나온다(보수적 쪽).
+- UTM 버튼처럼 한 줄로 못 묶는 주입(E5)은 `mark`를 먼저 치고 곧바로 누른다. 1\~3초 이르다.
 - 주입 명령을 친 뒤에 `mark`를 치면 수 초 늦어 탐지 지연이 **짧게** 나온다. 하지 않는다.
 - E1-b는 Mac에서 주입하므로 `ob-traffic.sh burst`가 출력하는 시작 시각을 `--at`으로 넣는다. 두 컴퓨터의 시계 차이가 오차에 더해진다(1.4).
 
@@ -516,5 +516,5 @@ python3 -I scripts/exp-summary.py docs/experiments/E2-a/2026-11-24-r1
 | Q1 정상 1시간 + 실험 앞뒤 5분 | 1.5 |
 | Q2 E3 주입 위치 | 7절 |
 | Q3 스크립트는 명령을 보여 주기만, 기록 오차 명시 | 머리말, 1.1 |
-| Q4 E2를 셋으로 | 4~6절 |
+| Q4 E2를 셋으로 | 4\~6절 |
 | Q5 반복 횟수 | 1.7 |

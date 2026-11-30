@@ -9,7 +9,7 @@
 
 앞선 ADR들이 넘긴 권한 문제를 한곳에서 정한다: 어느 Namespace에 무엇을 두는가, 각 워크로드의 Pod 보안 수준과 RBAC, Hub 수집 API를 누가 쓸 수 있는가, NetworkPolicy를 어디까지 거는가, AI 계정을 만드는가.
 
-이 ADR의 결정은 과제 채점 항목에 직접 대응하지 않는다. Agent가 수집할 권한(기본 "Agent·메트릭 수집" 25점), conntrack 수집기의 실행(보너스 L1~L3), 보고서의 한계·보안 서술을 받쳐 준다. 그래서 기준은 "실험을 깨뜨리지 않는 가장 싼 통제"다.
+이 ADR의 결정은 과제 채점 항목에 직접 대응하지 않는다. Agent가 수집할 권한(기본 "Agent·메트릭 수집" 25점), conntrack 수집기의 실행(보너스 L1\~L3), 보고서의 한계·보안 서술을 받쳐 준다. 그래서 기준은 "실험을 깨뜨리지 않는 가장 싼 통제"다.
 
 사실
 
@@ -207,7 +207,7 @@
 
 ## 교차 검증 질문
 
-1. 이 권한 구성으로 과제 요구(Agent 수집, Probe, Heartbeat, 보너스 관측)와 E1~E5 중 막히는 것은? E5에서 Hub 재배치 직후 토큰 재검증 때문에 노드 장애 탐지 지연 목표(20초)를 넘기지 않는가?
+1. 이 권한 구성으로 과제 요구(Agent 수집, Probe, Heartbeat, 보너스 관측)와 E1\~E5 중 막히는 것은? E5에서 Hub 재배치 직후 토큰 재검증 때문에 노드 장애 탐지 지연 목표(20초)를 넘기지 않는가?
 2. 3노드·K3s·flannel 환경에서 실제로 실패할 지점은? (내장 NetworkPolicy 컨트롤러가 kubelet Probe를 막는 경우, hostNetwork 수집기의 출발 주소가 노드마다 다른 경우, `restricted`에서 distroless nonroot 이미지가 거부되는 필드)
 3. 더 단순한 대안은? (NetworkPolicy 없이 인증만, AI 계정 없이 사람이 출력 전달, `default` PSA 미적용)
 4. 확인되지 않았는데 사실처럼 쓴 주장은? (검증 응답에 노드 이름이 들어 있다는 점, Hub 전용 audience 토큰을 kubelet이 거부한다는 점, Online Boutique 서비스가 Namespace가 바뀌어도 서로를 찾는다는 점)
