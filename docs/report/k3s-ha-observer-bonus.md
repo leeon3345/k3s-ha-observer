@@ -1,4 +1,4 @@
-# k3s-ha-observer — 보너스 구현 증빙 (서비스 통신 토폴로지 L1~L3)
+# k3s-ha-observer — 보너스 구현 증빙 (서비스 통신 토폴로지 L1\~L3)
 
 - **과목명**: 분산처리 (프로그래밍 과제 02 — 보너스 평가 기준 +75점)
 - **소속**: 컴퓨터공학과 · 학번 `32203345` · 이름 `이온`
@@ -73,7 +73,7 @@
 | 시각 채널 | 데이터 출처 및 계산 규칙 | 화면 표시 |
 |---|---|---|
 | **Edge 색 · 점선** | 커널 conntrack 연결 실패(`failed_attempts_1m > 0`) 및 대상 서비스 상태 | **빨간 점선(`실패`)**: 무응답 SYN 2회+ 덤프 관측 / **진한 회색 실선**: 정상 / **노란 실선**: 대상 지연·WARN / **빨간 실선**: 대상 DOWN / **연한 회색 점선**: 유휴(`idle`)·사라짐(`gone`) |
-| **Edge 굵기** | conntrack 연결 수(`active_conns` · `new_conns_1m`) | 얇음: 유휴 · 중간: 연결 1~2개 · 굵음: 연결 3개+ 또는 새 연결 다수 |
+| **Edge 굵기** | conntrack 연결 수(`active_conns` · `new_conns_1m`) | 얇음: 유휴 · 중간: 연결 1\~2개 · 굵음: 연결 3개+ 또는 새 연결 다수 |
 | **Edge 라벨** | 대상 Service로의 **Agent Probe TCP 연결 RTT p95** | `p95 …ms·probe` 또는 `시간 초과` 표시. **무수정 원칙상 같은 대상 Service를 향한 Edge들은 호출자 노드 Agent의 Probe 값을 공유한다.** Probe 무응답 시 `시간 초과`를 표출하도록 구현(`app.js`)되어 있으며, 본 증빙은 E3(지연) 및 E4(실패) 실측 화면을 수록함 (실제 앱 요청 RTT 아님) |
 
 ### 2.2 증빙 1 — 전체 Edge RTT 라벨 및 연결 수 굵기 (`RTT 모두 표시` ON)
@@ -106,6 +106,8 @@
 1. **정적 호출 목록 없음**: Hub·Agent 설정 어디에도 Online Boutique의 서비스 간 호출 그래프를 하드코딩하지 않았다. `observer-collector`가 `nf_conntrack_netlink`로 10초마다 덤프한 커널 연결의 `(출발 Pod → ClusterIP → 응답 백엔드 Pod)` 매핑만으로 서비스 노드와 방향성 Edge를 자동 생성한다.
 2. **메타데이터 존재 관계 vs 실제 관측 구분 (과제 §9)**: Kubernetes API로 조회한 서비스·타깃 메타데이터는 존재하더라도 실제 통신이 관측되지 않은 노드는 화면 범례(`연한 점선 상자 = 관측된 연결 없음(메타데이터·Probe만)`)로 구분해 정적 토폴로지 오인을 방지한다.
 3. **Keep-Alive 연결 하에서의 동적 유휴 판정**: gRPC/HTTP2 연결(`open=1`)은 트래픽이 끊겨도 커널 테이블에 `ESTABLISHED`로 남아 있다. 본 클러스터의 `/proc/sys/net/netfilter/nf_conntrack_tcp_timeout_established` 실측값(`86,400초`)에서 잔여 timeout이 줄어드는지 감시해 실제 패킷 왕복이 멈춘 `last_activity_at`을 추출하고, 무활동 10분 경과 시 `active → idle`로, 엔트리 소멸 시 `gone`으로 자동 갱신한다.
+
+토폴로지(L1\~L3)를 만드는 코드에는 서비스 이름 목록이나 호출 그래프가 없다. 서비스 이름이 들어간 곳은 기본 탐지 쪽뿐으로, 업무 호출 대상 `frontend`와 홈 화면 의존 서비스 5개(E4 원인 후보 안내용 힌트), 토폴로지 화면 루트 배치 힌트다.
 
 ### 3.2 유휴 전환 검증(AC10) 실측 결과 (`scripts/task-014-check.sh v6`)
 - 원본 로그 및 스냅샷: [watch.log](../experiments/AC10/runs/20261129T030012Z/watch.log) · [summary.md](../experiments/AC10/runs/20261129T030012Z/summary.md)

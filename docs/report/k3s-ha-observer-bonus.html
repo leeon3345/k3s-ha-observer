@@ -164,6 +164,7 @@
     <li><strong>메타데이터 존재 관계 vs 실제 관측 구분 (과제 §9):</strong> Kubernetes API로 조회한 서비스·타깃 메타데이터는 존재하더라도 실제 통신이 관측되지 않은 노드는 화면 범례(<code>연한 점선 상자 = 관측된 연결 없음(메타데이터·Probe만)</code>)로 구분해 정적 토폴로지 오인을 방지한다.</li>
     <li><strong>Keep-Alive 연결 하 유휴 감지:</strong> gRPC/HTTP2 연결(<code>active_conns=1</code>)은 트래픽이 끊겨도 <code>ESTABLISHED</code>로 남는다. 클러스터의 <code>nf_conntrack_tcp_timeout_established</code> 실측값(<code>86,400초</code>) 대비 잔여 timeout이 감소하기 시작한 시점을 <code>last_activity_at</code>으로 추적해, 무활동 10분이 지나면 자동으로 <code>active → idle</code> 상태로 전환한다.</li>
   </ul>
+  <p class="foot-note" style="margin: 4px 0 8px 0;">토폴로지(L1~L3)를 만드는 코드에는 서비스 이름 목록이나 호출 그래프가 없다. 서비스 이름이 들어간 곳은 기본 탐지 쪽뿐으로, 업무 호출 대상 <code>frontend</code>와 홈 화면 의존 서비스 5개(E4 원인 후보 안내용 힌트), 토폴로지 화면 루트 배치 힌트다.</p>
 
   <h2>3.2 유휴 전환 검증(AC10) 명령 및 실측 결과</h2>
   <p style="margin-bottom: 4px; font-size: 8.6pt;">원본 로그·스냅샷: <code>docs/experiments/AC10/runs/20261129T030012Z/{watch.log,summary.md}</code> · 30초 간격 폴링 기준 1주기 이내 전환 확인</p>
