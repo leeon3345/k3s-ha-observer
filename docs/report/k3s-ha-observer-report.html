@@ -67,30 +67,30 @@
       <div class="toc-group">
         <div class="toc-h1"><span>2. 시스템 아키텍처</span><span>§2</span></div>
         <div class="toc-item"><span>2.1 전체 구조 및 컴포넌트 다이어그램</span><span class="t-sub">[그림 1]</span></div>
-        <div class="toc-item"><span>2.2 컴포넌트 역할 · 격리 · 보안 설계</span><span class="t-sub">ADR-001 · 008</span></div>
+        <div class="toc-item"><span>2.2 컴포넌트 역할 · 격리 · 보안 설계</span><span class="t-sub">HA · 최소 권한</span></div>
       </div>
       <div class="toc-group">
         <div class="toc-h1"><span>3. 수집 (Metrics · Probe · conntrack)</span><span>§3</span></div>
         <div class="toc-item"><span>3.1 3경로 독립 수집 메커니즘</span><span class="t-sub">[그림 2]</span></div>
-        <div class="toc-item"><span>3.2 Collector 수신 · 정규화 · 저장 · 식별자</span><span class="t-sub">ADR-007</span></div>
+        <div class="toc-item"><span>3.2 Collector 수신 · 정규화 · 저장 · 식별자</span><span class="t-sub">2계층 저장</span></div>
       </div>
       <div class="toc-group">
         <div class="toc-h1"><span>4. 탐지 알고리즘</span><span>§4</span></div>
-        <div class="toc-item"><span>4.1 평가 단위와 다수결 원칙 (3지점 중 2지점)</span><span class="t-sub">ADR-006</span></div>
+        <div class="toc-item"><span>4.1 평가 단위와 다수결 원칙 (3지점 중 2지점)</span><span class="t-sub">1초 주기 평가</span></div>
         <div class="toc-item"><span>4.2 장애 유형별 규칙 · 임계값 · Heartbeat 2단계</span><span class="t-sub">[그림 3]</span></div>
-        <div class="toc-item"><span>4.3 상태 전이 · 중복 억제 · 판정 근거 기록</span><span class="t-sub">TASK-017</span></div>
+        <div class="toc-item"><span>4.3 상태 전이 · 중복 억제 · 판정 근거 기록</span><span class="t-sub">개시·복구 분리</span></div>
       </div>
       <div class="toc-group">
         <div class="toc-h1"><span>5. 기본 대시보드</span><span>§5</span></div>
-        <div class="toc-item"><span>5.1 과제 요구사항 충족 매트릭스</span><span class="t-sub">ADR-009</span></div>
-        <div class="toc-item"><span>5.2 원스크린 화면 · 수집 중단 개선</span><span class="t-sub">[그림 4~5]</span></div>
+        <div class="toc-item"><span>5.1 과제 요구사항 충족 매트릭스</span><span class="t-sub">Pure SVG</span></div>
+        <div class="toc-item"><span>5.2 원스크린 화면 · 수집 중단 개선</span><span class="t-sub">[그림 4]</span></div>
       </div>
     </div>
 
     <div>
       <div class="toc-group">
         <div class="toc-h1"><span>6. 장애 실험 E0 · E1~E5</span><span>§6</span></div>
-        <div class="toc-item"><span>6.0 기준선 E0 (30분 무장애 운전)</span><span class="t-sub">0.00건/h</span></div>
+        <div class="toc-item"><span>6.0 기준선 E0 (30분 무장애 운전 · 조회 API)</span><span class="t-sub">[그림 5] · 0.00건/h</span></div>
         <div class="toc-item"><span>6.1 E1 CPU 과부하 &amp; 6.1b E1-b 요청 폭주</span><span class="t-sub">3회 + 버스트</span></div>
         <div class="toc-item"><span>6.2 E2-a 서비스 중지 (scale=0 · delete pod)</span><span class="t-sub">각 3회</span></div>
         <div class="toc-item"><span>6.3 E2-b 프로세스 먹통 (SIGSTOP / 무한루프)</span><span class="t-sub">3회</span></div>
@@ -102,20 +102,21 @@
         <div class="toc-h1"><span>7. 결과 분석 종합</span><span>§7</span></div>
         <div class="toc-item"><span>7.1 실험별 탐지 · 복구 지연 집계 비교</span><span class="t-sub">[그림 13]</span></div>
         <div class="toc-item"><span>7.2 오탐 · 미탐 정리 및 지연 요인 분해</span><span class="t-sub">분석표</span></div>
+        <div class="toc-item"><span>7.3 관측기 자체 오버헤드 및 처리량 측정</span><span class="t-sub">CPU 40m · 73 MiB</span></div>
       </div>
       <div class="toc-group">
         <div class="toc-h1"><span>8. 한계와 개선</span><span>§8</span></div>
         <div class="toc-item"><span>8.1 설계 한계 및 실측 한계 · 개선 방향</span><span class="t-sub">10개 항목</span></div>
       </div>
       <div class="toc-group">
-        <div class="toc-h1"><span>9. 개발 방식</span><span>§9</span></div>
-        <div class="toc-item"><span>9.1 사람 승인 기반 ADR · Task · 검증 체계</span><span class="t-sub">Playbook §7</span></div>
+        <div class="toc-h1"><span>9. 개발 방식 &amp; 부록</span><span>§9</span></div>
+        <div class="toc-item"><span>9.1 사람 승인 기반 설계 · 검증 체계 &amp; ADR 목록</span><span class="t-sub">권한 분리</span></div>
       </div>
     </div>
   </div>
 
   <div class="callout-tint" style="margin-top: 16px;">
-    <strong>별도 제출 문서 안내:</strong> 보너스 과제(상용 APM 스타일 서비스 토폴로지 L1 · Edge 품질 시각화 L2 · 동적 발견/유휴 전환 L3, +75점)의 구현 여부 판정, <code>/api/v1/topology</code> JSON 발췌, AC10 실측 로그 및 L1~L3 대조 스크린샷은 별도 문서 <code>k3s-ha-observer-bonus.pdf</code>에 수록했습니다.
+    <strong>별도 제출 문서 안내:</strong> 보너스 과제(상용 APM 스타일 서비스 토폴로지 L1 · Edge 품질 시각화 L2 · 동적 발견/유휴 전환 L3, +75점)의 구현 여부 판정, <code>/api/v1/topology</code> JSON 발췌, 유휴 전환 검증(AC10) 실측 로그 및 L1~L3 대조 스크린샷은 별도 문서 <code>k3s-ha-observer-bonus.pdf</code>에 수록했습니다.
   </div>
 </section>
 
@@ -202,242 +203,202 @@
 <!-- ==================== 2. 시스템 아키텍처 ==================== -->
 <section class="arch-fullpage">
   <h1 class="sec-title">2. 시스템 아키텍처 <span class="sec-en">(System Architecture · 3-Node HA)</span></h1>
-  <p style="margin-bottom: 8px;"><code>k3s-ha-observer</code>는 <strong>3노드 K3s HA 클러스터(<code>master-1~3</code>)의 etcd Raft Quorum(2/3 생존)과 노드별 독립 수집기(Agent · conntrack) → 중앙 Hub 4단계 파이프라인 → 외부 PostgreSQL · 원스크린 UI</strong>로 계층을 분리한다. CoreDNS 장애나 단일 노드 정지가 관측 체계 전체를 마비시키지 않도록 통신 경로와 권한을 분리했다(ADR-001 · ADR-005 · ADR-008).</p>
+  <p style="margin-bottom: 8px;"><code>k3s-ha-observer</code>는 <strong>3노드 K3s HA 클러스터(<code>master-1~3</code>)의 etcd Raft Quorum(2/3 생존)과 노드별 독립 수집기(Agent · conntrack) → 중앙 Hub 4단계 파이프라인 → 외부 PostgreSQL · 원스크린 UI</strong>로 계층을 분리한다. CoreDNS 장애나 단일 노드 정지가 관측 체계 전체를 마비시키지 않도록 통신 경로와 권한을 분리했다.</p>
 
   <figure>
-    <div class="svg-frame dark">
-      <svg viewBox="0 0 760 835" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif">
-        <defs>
-          <pattern id="archGrid" width="20" height="20" patternUnits="userSpaceOnUse">
-            <circle cx="1" cy="1" r="0.8" fill="#1f1f29"/>
-          </pattern>
-          <linearGradient id="quorumGrad" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stop-color="#6d28d9"/>
-            <stop offset="50%" stop-color="#a78bfa"/>
-            <stop offset="100%" stop-color="#6d28d9"/>
-          </linearGradient>
-          <marker id="arrV" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#8b5cf6"/>
-          </marker>
-          <marker id="arrV2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa"/>
-          </marker>
-          <marker id="arrE" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981"/>
-          </marker>
-          <marker id="arrS" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#a1a1aa"/>
-          </marker>
-        </defs>
-
-        <!-- Canvas -->
-        <rect x="0" y="0" width="760" height="835" rx="8" fill="#0a0a0d"/>
-        <rect x="0" y="0" width="760" height="835" rx="8" fill="url(#archGrid)"/>
-
-        <!-- Tier 1: External Load -->
-        <rect x="210" y="12" width="340" height="44" rx="8" fill="#141419" stroke="#3f3f46" stroke-width="1.2"/>
-        <text x="380" y="30" text-anchor="middle" font-size="10" font-weight="800" fill="#f4f4f5">외부 부하 생성기 (scripts/ob-traffic.sh · Mac)</text>
-        <text x="380" y="45" text-anchor="middle" font-size="8.2" fill="#a1a1aa">지속 트래픽 + E1-b 버스트(60 workers) → frontend NodePort :30349</text>
-        <line x1="380" y1="56" x2="380" y2="76" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrE)"/>
-
-        <!-- Tier 2: K3s HA 3-Node Cluster -->
-        <rect x="14" y="80" width="732" height="340" rx="10" fill="#101016" stroke="#27272a" stroke-width="1.4"/>
-        <text x="28" y="100" font-size="10.5" font-weight="800" fill="#ffffff">K3s HA Cluster (v1.36.4+k3s1 · ARM64 UTM VM 3대 · 각 vCPU 3 / RAM 2,956 MiB)</text>
-        <rect x="546" y="86" width="186" height="20" rx="10" fill="#1b1332" stroke="#6d28d9" stroke-width="1"/>
-        <text x="639" y="99" text-anchor="middle" font-size="7.8" font-weight="700" fill="#ddd6fe">3노드 control-plane · worker 겸용</text>
-
-        <!-- etcd Raft Quorum Bus -->
-        <line x1="136" y1="129" x2="624" y2="129" stroke="url(#quorumGrad)" stroke-width="2.5"/>
-        <line x1="136" y1="129" x2="136" y2="152" stroke="#8b5cf6" stroke-width="1.6"/>
-        <line x1="380" y1="129" x2="380" y2="152" stroke="#8b5cf6" stroke-width="1.6"/>
-        <line x1="624" y1="129" x2="624" y2="152" stroke="#8b5cf6" stroke-width="1.6"/>
-        <circle cx="136" cy="129" r="4.5" fill="#a78bfa"/>
-        <circle cx="380" cy="129" r="4.5" fill="#a78bfa"/>
-        <circle cx="624" cy="129" r="4.5" fill="#a78bfa"/>
-        <rect x="218" y="117" width="324" height="23" rx="11" fill="#19112b" stroke="#8b5cf6" stroke-width="1.2"/>
-        <text x="380" y="132" text-anchor="middle" font-size="8.2" font-weight="700" fill="#ede9fe">etcd 3-Member Raft Quorum · 1노드 장애 시 2/3 생존 (E5 실측)</text>
-
-        <!-- Node 1: master-1 -->
-        <rect x="24" y="154" width="224" height="252" rx="9" fill="#141419" stroke="#3f3f46" stroke-width="1.3"/>
-        <path d="M 24 163 Q 24 154 33 154 L 239 154 Q 248 154 248 163 L 248 186 L 24 186 Z" fill="#1c1926"/>
-        <text x="36" y="174" font-size="10.2" font-weight="800" fill="#ffffff">master-1</text>
-        <rect x="134" y="161" width="104" height="18" rx="9" fill="#450a0a" stroke="#ef4444" stroke-width="1"/>
-        <text x="186" y="173" text-anchor="middle" font-size="7.4" font-weight="700" fill="#fca5a5">E5 VM 정지 대상</text>
-
-        <rect x="34" y="194" width="204" height="62" rx="7" fill="#0c1914" stroke="#047857" stroke-width="1.1"/>
-        <text x="44" y="210" font-size="8.6" font-weight="800" fill="#34d399">online-boutique (무수정 Pod)</text>
-        <text x="44" y="225" font-size="7.6" fill="#d4d4d8">· frontend · cart · redis-cart 등 분산</text>
-        <text x="44" y="239" font-size="7.6" fill="#a1a1aa">· 정지 시 타 노드로 재스케줄/연결 전환</text>
-
-        <rect x="34" y="264" width="204" height="64" rx="7" fill="#161224" stroke="#6d28d9" stroke-width="1.1"/>
-        <text x="44" y="280" font-size="8.6" font-weight="800" fill="#c4b5fd">observer-agent (DaemonSet)</text>
-        <text x="44" y="295" font-size="7.6" fill="#e4e4e7">· 5s /proc + kubelet :10250 · PSA restricted</text>
-        <text x="44" y="309" font-size="7.6" fill="#a78bfa">· 11종 Probe · 3지점 다수결 1/3</text>
-
-        <rect x="34" y="336" width="204" height="60" rx="7" fill="#1b160c" stroke="#a16207" stroke-width="1.1"/>
-        <text x="44" y="352" font-size="8.6" font-weight="800" fill="#fde047">observer-collector (DS)</text>
-        <text x="44" y="367" font-size="7.6" fill="#e4e4e7">· observer-net · NET_ADMIN만 보유</text>
-        <text x="44" y="381" font-size="7.6" fill="#d4d4d8">· 10s nf_conntrack_netlink 덤프</text>
-
-        <!-- Node 2: master-2 -->
-        <rect x="268" y="154" width="224" height="252" rx="9" fill="#141419" stroke="#3f3f46" stroke-width="1.3"/>
-        <path d="M 268 163 Q 268 154 277 154 L 483 154 Q 492 154 492 163 L 492 186 L 268 186 Z" fill="#1c1926"/>
-        <text x="280" y="174" font-size="10.2" font-weight="800" fill="#ffffff">master-2</text>
-        <rect x="358" y="161" width="124" height="18" rx="9" fill="#1e1b4b" stroke="#6366f1" stroke-width="1"/>
-        <text x="420" y="173" text-anchor="middle" font-size="7.2" font-weight="700" fill="#c7d2fe">CoreDNS (관측 시점)</text>
-
-        <rect x="278" y="194" width="204" height="62" rx="7" fill="#0c1914" stroke="#047857" stroke-width="1.1"/>
-        <text x="288" y="210" font-size="8.6" font-weight="800" fill="#34d399">CoreDNS + online-boutique</text>
-        <text x="288" y="225" font-size="7.6" fill="#d4d4d8">· 클러스터 DNS 단일 Replica 상주</text>
-        <text x="288" y="239" font-size="7.6" fill="#a1a1aa">· OB 마이크로서비스 무수정 분산 배치</text>
-
-        <rect x="278" y="264" width="204" height="64" rx="7" fill="#161224" stroke="#6d28d9" stroke-width="1.1"/>
-        <text x="288" y="280" font-size="8.6" font-weight="800" fill="#c4b5fd">observer-agent (DaemonSet)</text>
-        <text x="288" y="295" font-size="7.6" fill="#e4e4e7">· 고정 ClusterIP 직접 보고 (DNS 우회)</text>
-        <text x="288" y="309" font-size="7.6" fill="#a78bfa">· 11종 Probe · 3지점 다수결 2/3</text>
-
-        <rect x="278" y="336" width="204" height="60" rx="7" fill="#1b160c" stroke="#a16207" stroke-width="1.1"/>
-        <text x="288" y="352" font-size="8.6" font-weight="800" fill="#fde047">observer-collector (DS)</text>
-        <text x="288" y="367" font-size="7.6" fill="#e4e4e7">· hostNetwork · UID 0 · NET_ADMIN</text>
-        <text x="288" y="381" font-size="7.6" fill="#d4d4d8">· DNAT 전후 5-tuple 호출자 1회 집계</text>
-
-        <!-- Node 3: master-3 -->
-        <rect x="512" y="154" width="224" height="252" rx="9" fill="#141419" stroke="#8b5cf6" stroke-width="1.4"/>
-        <path d="M 512 163 Q 512 154 521 154 L 727 154 Q 736 154 736 163 L 736 186 L 512 186 Z" fill="#251646"/>
-        <text x="524" y="174" font-size="10.2" font-weight="800" fill="#ffffff">master-3</text>
-        <rect x="610" y="161" width="116" height="18" rx="9" fill="#2e1065" stroke="#a78bfa" stroke-width="1"/>
-        <text x="668" y="173" text-anchor="middle" font-size="7.4" font-weight="700" fill="#ede9fe">Hub 선호 노드 (w=100)</text>
-
-        <rect x="522" y="194" width="204" height="62" rx="7" fill="#0c1914" stroke="#047857" stroke-width="1.1"/>
-        <text x="532" y="210" font-size="8.6" font-weight="800" fill="#34d399">Hub 기본 호스트 · OB Pod</text>
-        <text x="532" y="225" font-size="7.6" fill="#d4d4d8">· nodeAffinity 선호 배치 (장애 시 이동)</text>
-        <text x="532" y="239" font-size="7.6" fill="#a1a1aa">· 30s toleration 후 타 생존 노드 재기동</text>
-
-        <rect x="522" y="264" width="204" height="64" rx="7" fill="#161224" stroke="#6d28d9" stroke-width="1.1"/>
-        <text x="532" y="280" font-size="8.6" font-weight="800" fill="#c4b5fd">observer-agent (DaemonSet)</text>
-        <text x="532" y="295" font-size="7.6" fill="#e4e4e7">· Ring Buffer 재전송 · 단조 시계 측정</text>
-        <text x="532" y="309" font-size="7.6" fill="#a78bfa">· 11종 Probe · 3지점 다수결 3/3</text>
-
-        <rect x="522" y="336" width="204" height="60" rx="7" fill="#1b160c" stroke="#a16207" stroke-width="1.1"/>
-        <text x="532" y="352" font-size="8.6" font-weight="800" fill="#fde047">observer-collector (DS)</text>
-        <text x="532" y="367" font-size="7.6" fill="#e4e4e7">· 연속 SYN_SENT 무응답 실패 추적</text>
-        <text x="532" y="381" font-size="7.6" fill="#d4d4d8">· ESTABLISHED 잔여 timeout 유휴 판정</text>
-
-        <!-- Tier 3: Ingest Routing Bus (dedicated gutter y=406..510) -->
-        <line x1="136" y1="406" x2="136" y2="444" stroke="#8b5cf6" stroke-width="1.8"/>
-        <line x1="380" y1="406" x2="380" y2="444" stroke="#8b5cf6" stroke-width="1.8"/>
-        <line x1="624" y1="406" x2="624" y2="444" stroke="#8b5cf6" stroke-width="1.8"/>
-        <path d="M 624 444 L 105 444 L 105 504" fill="none" stroke="#8b5cf6" stroke-width="2" marker-end="url(#arrV)"/>
-        <!-- Pill placed strictly between x=105 drop and x=624 drop so zero line-text collision -->
-        <rect x="192" y="432" width="414" height="22" rx="11" fill="#0a0a0d" stroke="#7c3aed" stroke-width="1.2"/>
-        <text x="399" y="446" text-anchor="middle" font-size="7.7" font-weight="700" fill="#ddd6fe">POST /v1/batches · /v1/flows → 고정 &lt;hub-cluster-ip&gt;:8080 (DNS 우회 · TokenReview)</text>
-
-        <!-- Tier 4: Hub Pipeline Container -->
-        <rect x="14" y="478" width="732" height="192" rx="10" fill="#131020" stroke="#8b5cf6" stroke-width="1.6"/>
-        <text x="28" y="498" font-size="10.2" font-weight="800" fill="#ffffff">observer-hub Deployment (observer-system · Go 단일 바이너리 · UID 65532 · ReadOnlyRootFS · CPU limit 미설정)</text>
-
-        <!-- Stage 1 -->
-        <rect x="24" y="510" width="162" height="146" rx="8" fill="#191923" stroke="#6d28d9" stroke-width="1.3"/>
-        <path d="M 24 518 Q 24 510 32 510 L 178 510 Q 186 510 186 518 L 186 534 L 24 534 Z" fill="#2e1065"/>
-        <text x="34" y="526" font-size="8.8" font-weight="800" fill="#ffffff">① Ingest &amp; Auth (:8080)</text>
-        <text x="34" y="552" font-size="7.8" fill="#e4e4e7">· TokenReview 검증 (5분 캐시)</text>
-        <text x="34" y="569" font-size="7.8" fill="#e4e4e7">· (agent_id, boot_id, seq)</text>
-        <text x="34" y="581" font-size="7.6" fill="#a1a1aa">  메모리 15분 캐시 중복 차단</text>
-        <text x="34" y="598" font-size="7.8" fill="#e4e4e7">· 지연 배치(≥5s) 실시간 제외</text>
-        <text x="34" y="615" font-size="7.8" fill="#e4e4e7">· 3종 UTC 타임스탬프 분리</text>
-        <text x="34" y="632" font-size="7.8" fill="#c4b5fd">· Pod limit 결합·정규화</text>
-
-        <!-- Stage 2 -->
-        <rect x="206" y="510" width="162" height="146" rx="8" fill="#191923" stroke="#3f3f46" stroke-width="1.2"/>
-        <path d="M 206 518 Q 206 510 214 510 L 360 510 Q 368 510 368 518 L 368 534 L 206 534 Z" fill="#27272a"/>
-        <text x="216" y="526" font-size="8.8" font-weight="800" fill="#ffffff">② 1차 메모리 저장소</text>
-        <text x="216" y="552" font-size="7.8" fill="#e4e4e7">· K1·K2 메트릭·Probe 인메모리</text>
-        <text x="216" y="569" font-size="7.8" fill="#e4e4e7">· 최근 15분 링 (시계열 ≤2,000)</text>
-        <text x="216" y="586" font-size="7.8" fill="#e4e4e7">· 지점별 최신 Probe · Heartbeat</text>
-        <text x="216" y="603" font-size="7.8" fill="#e4e4e7">· Topology Edge 캐시 (≤1,000)</text>
-        <text x="216" y="620" font-size="7.8" fill="#c4b5fd">· 열린 Incident 맵 · 초기 기준선</text>
-        <text x="216" y="637" font-size="7.6" fill="#a1a1aa">  5s 폴링 시 DB 조회 0 유지</text>
-
-        <!-- Stage 3 -->
-        <rect x="388" y="510" width="162" height="146" rx="8" fill="#19152d" stroke="#8b5cf6" stroke-width="1.4"/>
-        <path d="M 388 518 Q 388 510 396 510 L 542 510 Q 550 510 550 518 L 550 534 L 388 534 Z" fill="#4c1d95"/>
-        <text x="398" y="526" font-size="8.8" font-weight="800" fill="#ffffff">③ 1초 탐지 엔진·토폴로지</text>
-        <text x="398" y="552" font-size="7.8" fill="#ede9fe">· 3지점 중 2곳 다수결 · 2연속</text>
-        <text x="398" y="569" font-size="7.8" fill="#ede9fe">· Heartbeat 2단계 (10s / 15s)</text>
-        <text x="398" y="586" font-size="7.8" fill="#ede9fe">· P·K·B 교차 근거 원인 분류</text>
-        <text x="398" y="603" font-size="7.8" fill="#ede9fe">· 개시·복구 근거 불변 분리</text>
-        <text x="398" y="620" font-size="7.8" fill="#ddd6fe">· active / idle(10m) / fail 집계</text>
-        <text x="398" y="637" font-size="7.6" fill="#c4b5fd">· 유한 큐(≤1,000) 비동기 영속</text>
-
-        <!-- Stage 4 -->
-        <rect x="570" y="510" width="162" height="146" rx="8" fill="#191923" stroke="#10b981" stroke-width="1.2"/>
-        <path d="M 570 518 Q 570 510 578 510 L 724 510 Q 732 510 732 518 L 732 534 L 570 534 Z" fill="#064e3b"/>
-        <text x="580" y="526" font-size="8.8" font-weight="800" fill="#ecfdf5">④ Query API &amp; UI (:8090)</text>
-        <text x="580" y="552" font-size="7.8" fill="#e4e4e7">· /api/v1/{summary,services,</text>
-        <text x="580" y="564" font-size="7.6" fill="#e4e4e7">  nodes,incidents,topology}</text>
-        <text x="580" y="581" font-size="7.8" fill="#e4e4e7">· /api/v1/export 실험 번들</text>
-        <text x="580" y="598" font-size="7.8" fill="#e4e4e7">· 상태 없는 HMAC 세션 쿠키</text>
-        <text x="580" y="615" font-size="7.8" fill="#34d399">· Go embed 정적 대시보드</text>
-        <text x="580" y="632" font-size="7.6" fill="#a1a1aa">  NodePort :30080 읽기 전용</text>
-
-        <!-- Pipeline Arrows -->
-        <line x1="186" y1="583" x2="203" y2="583" stroke="#a78bfa" stroke-width="1.8" marker-end="url(#arrV2)"/>
-        <line x1="368" y1="583" x2="385" y2="583" stroke="#a78bfa" stroke-width="1.8" marker-end="url(#arrV2)"/>
-        <line x1="550" y1="583" x2="567" y2="583" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrE)"/>
-
-        <!-- Tier 5: Wires Hub <-> Bottom 3 Cards (y=656..708) -->
-        <!-- Left wire: K8s API -> Stage 1/2 -->
-        <line x1="136" y1="708" x2="136" y2="660" stroke="#a1a1aa" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrS)"/>
-        <rect x="66" y="675" width="140" height="20" rx="10" fill="#0a0a0d" stroke="#52525b" stroke-width="1"/>
-        <text x="136" y="688" text-anchor="middle" font-size="7.6" font-weight="700" fill="#e4e4e7">5s LIST · TokenReview</text>
-
-        <!-- Center wire: Stage 3 -> DB (x=420, clean vertical drop directly into PostgreSQL top at x=268..492) -->
-        <line x1="420" y1="656" x2="420" y2="704" stroke="#8b5cf6" stroke-width="1.8" marker-end="url(#arrV)"/>
-        <rect x="330" y="675" width="180" height="20" rx="10" fill="#0a0a0d" stroke="#6d28d9" stroke-width="1"/>
-        <text x="420" y="688" text-anchor="middle" font-size="7.6" font-weight="700" fill="#ddd6fe">비동기 큐 TX (K3·K4 · 재시도)</text>
-
-        <!-- Right wire: Stage 4 <-> Browser (x=651) -->
-        <line x1="651" y1="656" x2="651" y2="704" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrE)"/>
-        <rect x="577" y="675" width="148" height="20" rx="10" fill="#0a0a0d" stroke="#10b981" stroke-width="1"/>
-        <text x="651" y="688" text-anchor="middle" font-size="7.6" font-weight="700" fill="#6ee7b7">NodePort :30080 · 5s JSON</text>
-
-        <!-- Bottom Cards (y=708..802, h=94) -->
-        <!-- Bottom Left: K8s API -->
-        <rect x="24" y="708" width="224" height="94" rx="9" fill="#141419" stroke="#52525b" stroke-width="1.2"/>
-        <text x="36" y="728" font-size="9.2" font-weight="800" fill="#f4f4f5">Kubernetes Control Plane API</text>
-        <text x="36" y="746" font-size="7.8" fill="#d4d4d8">· Hub SA만 5초 LIST (Nodes·Pods·Services)</text>
-        <text x="36" y="762" font-size="7.8" fill="#d4d4d8">· Agent/Collector는 API LIST 권한 없음</text>
-        <text x="36" y="778" font-size="7.8" fill="#a1a1aa">· Projected TokenAudience 검증 제공</text>
-        <text x="36" y="793" font-size="7.4" font-weight="700" fill="#c4b5fd">API 서버 부하 Hub 단일 집중 (ADR-001)</text>
-
-        <!-- Bottom Center: External PostgreSQL -->
-        <rect x="268" y="708" width="224" height="94" rx="9" fill="#171226" stroke="#8b5cf6" stroke-width="1.3"/>
-        <text x="280" y="728" font-size="9.2" font-weight="800" fill="#ede9fe">외부 관리형 PostgreSQL (5테이블)</text>
-        <text x="280" y="746" font-size="7.8" fill="#e4e4e7">· Incident·전이(K3) · 이벤트(K4) · 대상 상태</text>
-        <text x="280" y="762" font-size="7.8" fill="#e4e4e7">· 최근 1,000건 기준 정리 (K1·K2 3단계)</text>
-        <text x="280" y="778" font-size="7.8" fill="#d4d4d8">· Hub 재시작 시 기준선·열린 장애 복원</text>
-        <text x="280" y="793" font-size="7.4" font-weight="700" fill="#34d399">TLS sslmode=verify-full (CA 인증서 고정)</text>
-
-        <!-- Bottom Right: Operator Browser -->
-        <rect x="512" y="708" width="224" height="94" rx="9" fill="#141419" stroke="#10b981" stroke-width="1.3"/>
-        <text x="524" y="728" font-size="9.2" font-weight="800" fill="#ffffff">운영자 브라우저 (1440×900)</text>
-        <text x="524" y="746" font-size="7.8" fill="#e4e4e7">· 대시보드 탭 (원스크린 · 무스크롤)</text>
-        <text x="524" y="762" font-size="7.8" fill="#e4e4e7">· 토폴로지 탭 (BFS 5열 계층 SVG)</text>
-        <text x="524" y="778" font-size="7.8" fill="#d4d4d8">· 판정/복구 근거 드로어 (5초 자동 갱신)</text>
-        <text x="524" y="793" font-size="7.4" font-weight="700" fill="#34d399">외부 CDN · 차트 라이브러리 0 (≤96 KiB)</text>
-
-        <!-- Legend Bar -->
-        <line x1="24" y1="818" x2="48" y2="818" stroke="#8b5cf6" stroke-width="2.2"/>
-        <text x="54" y="821" font-size="7.6" fill="#d4d4d8">수집·저장 경로 (ClusterIP/DB)</text>
-        <line x1="205" y1="818" x2="229" y2="818" stroke="#10b981" stroke-width="2.2"/>
-        <text x="235" y="821" font-size="7.6" fill="#d4d4d8">트래픽·조회 UI 경로</text>
-        <line x1="365" y1="818" x2="389" y2="818" stroke="#a1a1aa" stroke-width="1.8" stroke-dasharray="4 3"/>
-        <text x="395" y="821" font-size="7.6" fill="#d4d4d8">K8s 제어/인증 조회</text>
-        <rect x="515" y="812" width="12" height="12" rx="3" fill="#1b160c" stroke="#a16207"/>
-        <text x="533" y="821" font-size="7.6" fill="#fde047">최소 권한 NET_ADMIN 격리 (observer-net)</text>
-      </svg>
+    <div class="svg-frame">
+      <svg viewBox="0 0 760 935" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Noto Sans CJK KR', sans-serif" role="img" aria-label="k3s-ha-observer 시스템 아키텍처">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#52525b"/></marker><marker id="arrv" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8b5cf6"/></marker></defs>
+<rect width="760" height="935" fill="#ffffff"/>
+<rect x="8" y="8" width="744" height="353" rx="14" fill="#fafafa" stroke="#e4e4e7" stroke-width="1"/>
+<text x="24.0" y="33.0" font-size="15" fill="#111111" font-weight="700" text-anchor="start">K3s HA 클러스터</text>
+<text x="146.0" y="33.0" font-size="11.5" fill="#52525b" text-anchor="start">Mac(Apple Silicon) 위 UTM VM 3대 · ARM64</text>
+<text x="499.5" y="33.0" font-size="11.5" fill="#52525b" text-anchor="start">etcd 3중화(Raft) — 1대가 멈춰도 쿼럼 2/3 유지</text>
+<rect x="20" y="48" width="228" height="303" rx="12" fill="#ffffff" stroke="#e4e4e7" stroke-width="1"/>
+<text x="34.0" y="72.0" font-size="14" fill="#111111" font-weight="700" text-anchor="start">master-1</text>
+<text x="34.0" y="88.0" font-size="10.5" fill="#52525b" text-anchor="start">컨트롤 플레인 · etcd 멤버</text>
+<rect x="163.71125" y="59" width="72.28875" height="18" rx="9" fill="#fef2f2" stroke="#fca5a5" stroke-width="1"/>
+<text x="199.9" y="71.8" font-size="10.5" fill="#b91c1c" font-weight="700" text-anchor="middle">E5 정지 대상</text>
+<rect x="32" y="100" width="204" height="46" rx="8" fill="#f4f4f5" stroke="#d4d4d8" stroke-width="1"/>
+<text x="44.0" y="119.0" font-size="12" fill="#111111" font-weight="700" text-anchor="start">Online Boutique Pod</text>
+<text x="44.0" y="136.0" font-size="10.5" fill="#52525b" text-anchor="start">관측 대상 · 애플리케이션 코드 무수정</text>
+<rect x="32" y="156" width="204" height="113" rx="8" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1"/>
+<text x="44.0" y="175.0" font-size="12" fill="#6d28d9" font-weight="700" text-anchor="start">Agent</text>
+<text x="84.6" y="175.0" font-size="10.5" fill="#52525b" text-anchor="start">DaemonSet</text>
+<text x="44.0" y="194.0" font-size="10.3" fill="#27272a" text-anchor="start">· /proc → 노드 CPU·메모리</text>
+<text x="44.0" y="209.5" font-size="10.3" fill="#27272a" text-anchor="start">· kubelet 통계 API → Pod·디스크·망</text>
+<text x="44.0" y="225.0" font-size="10.0" fill="#27272a" text-anchor="start">· TCP/HTTP/gRPC 직접 호출 5초 → Probe</text>
+<text x="51.4" y="240.5" font-size="10.3" fill="#27272a" text-anchor="start">헬스 + 업무 호출(frontend 홈)</text>
+<text x="44.0" y="256.0" font-size="10.3" fill="#27272a" text-anchor="start">· Heartbeat 5초</text>
+<circle cx="222" cy="171" r="9" fill="#8b5cf6"/>
+<text x="222.0" y="175.0" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<rect x="32" y="279" width="204" height="62" rx="8" fill="#ffffff" stroke="#a78bfa" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="44.0" y="298.0" font-size="12" fill="#6d28d9" font-weight="700" text-anchor="start">conntrack 수집기</text>
+<text x="144.0" y="298.0" font-size="9.5" fill="#52525b" text-anchor="start">NET_ADMIN 격리</text>
+<text x="44.0" y="315.0" font-size="10.5" fill="#27272a" text-anchor="start">커널 연결 추적 테이블 10초마다 읽기</text>
+<text x="44.0" y="331.0" font-size="10.5" fill="#27272a" text-anchor="start">→ 실제 호출 관계(Edge) 자동 발견</text>
+<rect x="266" y="48" width="228" height="303" rx="12" fill="#ffffff" stroke="#e4e4e7" stroke-width="1"/>
+<text x="280.0" y="72.0" font-size="14" fill="#111111" font-weight="700" text-anchor="start">master-2</text>
+<text x="280.0" y="88.0" font-size="10.5" fill="#52525b" text-anchor="start">컨트롤 플레인 · etcd 멤버</text>
+<rect x="408" y="59" width="74" height="18" rx="9" fill="#f4f4f5" stroke="#d4d4d8" stroke-width="1"/>
+<text x="445.0" y="71.8" font-size="10.5" fill="#52525b" font-weight="700" text-anchor="middle">CoreDNS 배치</text>
+<rect x="278" y="100" width="204" height="46" rx="8" fill="#f4f4f5" stroke="#d4d4d8" stroke-width="1"/>
+<text x="290.0" y="119.0" font-size="12" fill="#111111" font-weight="700" text-anchor="start">Online Boutique Pod</text>
+<text x="290.0" y="136.0" font-size="10.5" fill="#52525b" text-anchor="start">관측 대상 · 애플리케이션 코드 무수정</text>
+<rect x="278" y="156" width="204" height="113" rx="8" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1"/>
+<text x="290.0" y="175.0" font-size="12" fill="#6d28d9" font-weight="700" text-anchor="start">Agent</text>
+<text x="330.6" y="175.0" font-size="10.5" fill="#52525b" text-anchor="start">DaemonSet</text>
+<text x="290.0" y="194.0" font-size="10.3" fill="#27272a" text-anchor="start">· /proc → 노드 CPU·메모리</text>
+<text x="290.0" y="209.5" font-size="10.3" fill="#27272a" text-anchor="start">· kubelet 통계 API → Pod·디스크·망</text>
+<text x="290.0" y="225.0" font-size="10.0" fill="#27272a" text-anchor="start">· TCP/HTTP/gRPC 직접 호출 5초 → Probe</text>
+<text x="297.4" y="240.5" font-size="10.3" fill="#27272a" text-anchor="start">헬스 + 업무 호출(frontend 홈)</text>
+<text x="290.0" y="256.0" font-size="10.3" fill="#27272a" text-anchor="start">· Heartbeat 5초</text>
+<circle cx="468" cy="171" r="9" fill="#8b5cf6"/>
+<text x="468.0" y="175.0" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<rect x="278" y="279" width="204" height="62" rx="8" fill="#ffffff" stroke="#a78bfa" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="290.0" y="298.0" font-size="12" fill="#6d28d9" font-weight="700" text-anchor="start">conntrack 수집기</text>
+<text x="390.0" y="298.0" font-size="9.5" fill="#52525b" text-anchor="start">NET_ADMIN 격리</text>
+<text x="290.0" y="315.0" font-size="10.5" fill="#27272a" text-anchor="start">커널 연결 추적 테이블 10초마다 읽기</text>
+<text x="290.0" y="331.0" font-size="10.5" fill="#27272a" text-anchor="start">→ 실제 호출 관계(Edge) 자동 발견</text>
+<rect x="512" y="48" width="228" height="303" rx="12" fill="#ffffff" stroke="#e4e4e7" stroke-width="1"/>
+<text x="526.0" y="72.0" font-size="14" fill="#111111" font-weight="700" text-anchor="start">master-3</text>
+<text x="526.0" y="88.0" font-size="10.5" fill="#52525b" text-anchor="start">컨트롤 플레인 · etcd 멤버</text>
+<rect x="646.595" y="59" width="81.405" height="18" rx="9" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1"/>
+<text x="687.3" y="71.8" font-size="10.5" fill="#6d28d9" font-weight="700" text-anchor="middle">Hub 선호 배치</text>
+<rect x="524" y="100" width="204" height="46" rx="8" fill="#f4f4f5" stroke="#d4d4d8" stroke-width="1"/>
+<text x="536.0" y="119.0" font-size="12" fill="#111111" font-weight="700" text-anchor="start">Online Boutique Pod</text>
+<text x="536.0" y="136.0" font-size="10.5" fill="#52525b" text-anchor="start">관측 대상 · 애플리케이션 코드 무수정</text>
+<rect x="524" y="156" width="204" height="113" rx="8" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1"/>
+<text x="536.0" y="175.0" font-size="12" fill="#6d28d9" font-weight="700" text-anchor="start">Agent</text>
+<text x="576.6" y="175.0" font-size="10.5" fill="#52525b" text-anchor="start">DaemonSet</text>
+<text x="536.0" y="194.0" font-size="10.3" fill="#27272a" text-anchor="start">· /proc → 노드 CPU·메모리</text>
+<text x="536.0" y="209.5" font-size="10.3" fill="#27272a" text-anchor="start">· kubelet 통계 API → Pod·디스크·망</text>
+<text x="536.0" y="225.0" font-size="10.0" fill="#27272a" text-anchor="start">· TCP/HTTP/gRPC 직접 호출 5초 → Probe</text>
+<text x="543.4" y="240.5" font-size="10.3" fill="#27272a" text-anchor="start">헬스 + 업무 호출(frontend 홈)</text>
+<text x="536.0" y="256.0" font-size="10.3" fill="#27272a" text-anchor="start">· Heartbeat 5초</text>
+<circle cx="714" cy="171" r="9" fill="#8b5cf6"/>
+<text x="714.0" y="175.0" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<rect x="524" y="279" width="204" height="62" rx="8" fill="#ffffff" stroke="#a78bfa" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="536.0" y="298.0" font-size="12" fill="#6d28d9" font-weight="700" text-anchor="start">conntrack 수집기</text>
+<text x="636.0" y="298.0" font-size="9.5" fill="#52525b" text-anchor="start">NET_ADMIN 격리</text>
+<text x="536.0" y="315.0" font-size="10.5" fill="#27272a" text-anchor="start">커널 연결 추적 테이블 10초마다 읽기</text>
+<text x="536.0" y="331.0" font-size="10.5" fill="#27272a" text-anchor="start">→ 실제 호출 관계(Edge) 자동 발견</text>
+<path d="M134.0 351.0 L134.0 377.0" fill="none" stroke="#8b5cf6" stroke-width="1.4"/>
+<path d="M380.0 351.0 L380.0 377.0" fill="none" stroke="#8b5cf6" stroke-width="1.4"/>
+<path d="M626.0 351.0 L626.0 377.0" fill="none" stroke="#8b5cf6" stroke-width="1.4"/>
+<path d="M134.0 377.0 L626.0 377.0" fill="none" stroke="#8b5cf6" stroke-width="1.4"/>
+<path d="M134.0 377.0 L134.0 421.0" fill="none" stroke="#8b5cf6" stroke-width="1.6" marker-end="url(#arrv)"/>
+<circle cx="250" cy="395" r="9" fill="#8b5cf6"/>
+<text x="250.0" y="399.0" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<text x="264.0" y="399.0" font-size="11" fill="#6d28d9" font-weight="700" text-anchor="start">5초 배치 push</text>
+<text x="340.1" y="399.0" font-size="10.5" fill="#52525b" text-anchor="start">HTTP/JSON · Pod 토큰 인증 · Hub 고정 ClusterIP(CoreDNS 장애와 무관)</text>
+<rect x="8" y="423" width="744" height="200" rx="14" fill="#ffffff" stroke="#8b5cf6" stroke-width="1.6"/>
+<text x="24.0" y="448.0" font-size="15" fill="#6d28d9" font-weight="700" text-anchor="start">Hub</text>
+<text x="63.8" y="448.0" font-size="11.5" fill="#52525b" text-anchor="start">단일 Deployment · master-3 선호 · 노드 장애 시 30초 후 다른 노드로 재스케줄</text>
+<rect x="20" y="463" width="162" height="146" rx="10" fill="#fafafa" stroke="#e4e4e7" stroke-width="1"/>
+<text x="32.0" y="485.0" font-size="12.5" fill="#111111" font-weight="700" text-anchor="start">수신·인증</text>
+<text x="92.5" y="485.0" font-size="10.5" fill="#52525b" text-anchor="start">:8080</text>
+<text x="32.0" y="507.0" font-size="10.5" fill="#27272a" text-anchor="start">· Pod 토큰 검증</text>
+<text x="36.9" y="524.0" font-size="10.5" fill="#27272a" text-anchor="start">(TokenReview)</text>
+<text x="32.0" y="541.0" font-size="10.5" fill="#27272a" text-anchor="start">· 중복 배치 제거</text>
+<text x="32.0" y="558.0" font-size="10.5" fill="#27272a" text-anchor="start">· 노드 시계 대신</text>
+<text x="36.9" y="575.0" font-size="10.5" fill="#27272a" text-anchor="start">Hub 수신 시각 사용</text>
+<path d="M184.0 536.0 L203.0 536.0" fill="none" stroke="#8b5cf6" stroke-width="1.6" marker-end="url(#arrv)"/>
+<rect x="206" y="463" width="162" height="146" rx="10" fill="#fafafa" stroke="#e4e4e7" stroke-width="1"/>
+<text x="218.0" y="485.0" font-size="12.5" fill="#111111" font-weight="700" text-anchor="start">메모리 저장소</text>
+<text x="218.0" y="507.0" font-size="10.5" fill="#27272a" text-anchor="start">· 최근 15분 시계열</text>
+<text x="218.0" y="524.0" font-size="10.5" fill="#27272a" text-anchor="start">· Probe·Heartbeat 결과</text>
+<text x="218.0" y="541.0" font-size="10.5" fill="#27272a" text-anchor="start">· 호출 관계(Edge)</text>
+<text x="218.0" y="558.0" font-size="10.5" fill="#27272a" text-anchor="start">· 화면 조회도 여기서</text>
+<path d="M370.0 536.0 L389.0 536.0" fill="none" stroke="#8b5cf6" stroke-width="1.6" marker-end="url(#arrv)"/>
+<rect x="392" y="463" width="162" height="146" rx="10" fill="#f5f3ff" stroke="#8b5cf6" stroke-width="1.4"/>
+<text x="404.0" y="485.0" font-size="12.5" fill="#6d28d9" font-weight="700" text-anchor="start">탐지 엔진</text>
+<text x="459.7" y="485.0" font-size="10.5" fill="#52525b" text-anchor="start">1초 주기</text>
+<text x="404.0" y="507.0" font-size="10.5" fill="#27272a" text-anchor="start">· 노드 3곳의 Probe 중</text>
+<text x="408.9" y="524.0" font-size="10.5" fill="#27272a" text-anchor="start">2곳 이상 실패 → 장애</text>
+<text x="404.0" y="541.0" font-size="10.5" fill="#27272a" text-anchor="start">· Heartbeat 10초 의심,</text>
+<text x="408.9" y="558.0" font-size="10.5" fill="#27272a" text-anchor="start">15초 도달 불가</text>
+<text x="404.0" y="575.0" font-size="10.5" fill="#27272a" text-anchor="start">· 같은 장애 중복 방지</text>
+<text x="404.0" y="592.0" font-size="10.5" fill="#27272a" text-anchor="start">· 발생·복구 근거 값 저장</text>
+<path d="M556.0 536.0 L575.0 536.0" fill="none" stroke="#8b5cf6" stroke-width="1.6" marker-end="url(#arrv)"/>
+<rect x="578" y="463" width="162" height="146" rx="10" fill="#fafafa" stroke="#e4e4e7" stroke-width="1"/>
+<text x="590.0" y="485.0" font-size="12.5" fill="#111111" font-weight="700" text-anchor="start">조회 API · 웹 UI</text>
+<text x="685.6" y="485.0" font-size="10.5" fill="#52525b" text-anchor="start">:8090</text>
+<text x="590.0" y="507.0" font-size="10.5" fill="#27272a" text-anchor="start">· JSON 조회 API</text>
+<text x="590.0" y="524.0" font-size="10.5" fill="#27272a" text-anchor="start">· 원스크린 대시보드</text>
+<text x="590.0" y="541.0" font-size="10.5" fill="#27272a" text-anchor="start">· 토폴로지 화면</text>
+<text x="590.0" y="558.0" font-size="10.5" fill="#27272a" text-anchor="start">· 장애 상세·판정 근거</text>
+<circle cx="538" cy="480" r="9" fill="#8b5cf6"/>
+<text x="538.0" y="484.0" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<rect x="20" y="663" width="228" height="98" rx="10" fill="#f4f4f5" stroke="#d4d4d8" stroke-width="1"/>
+<text x="32.0" y="685.0" font-size="12.5" fill="#111111" font-weight="700" text-anchor="start">Kubernetes API</text>
+<text x="134.7" y="685.0" font-size="10.5" fill="#52525b" text-anchor="start">컨트롤 플레인</text>
+<text x="32.0" y="707.0" font-size="10.5" fill="#27272a" text-anchor="start">· Pod·Service·Node 5초 조회</text>
+<text x="32.0" y="724.0" font-size="10.5" fill="#27272a" text-anchor="start">· 서비스 이름·위치 식별</text>
+<text x="32.0" y="741.0" font-size="10.5" fill="#27272a" text-anchor="start">· Agent 토큰 검증 응답</text>
+<rect x="266" y="663" width="228" height="98" rx="10" fill="#fafafa" stroke="#e4e4e7" stroke-width="1"/>
+<text x="278.0" y="685.0" font-size="12.5" fill="#111111" font-weight="700" text-anchor="start">PostgreSQL</text>
+<text x="357.0" y="685.0" font-size="10.5" fill="#52525b" text-anchor="start">외부 관리형 · TLS 검증</text>
+<text x="278.0" y="707.0" font-size="10.5" fill="#27272a" text-anchor="start">· 장애·상태 전이·관측자 이벤트</text>
+<text x="278.0" y="724.0" font-size="10.5" fill="#27272a" text-anchor="start">· 최근 1,000건 보존</text>
+<text x="278.0" y="741.0" font-size="10.5" fill="#27272a" text-anchor="start">· Hub 재시작 후 이력 복원</text>
+<rect x="512" y="663" width="228" height="98" rx="10" fill="#fafafa" stroke="#e4e4e7" stroke-width="1"/>
+<text x="524.0" y="685.0" font-size="12.5" fill="#111111" font-weight="700" text-anchor="start">운영자 브라우저</text>
+<text x="615.6" y="685.0" font-size="10.5" fill="#52525b" text-anchor="start">NodePort 30080</text>
+<text x="524.0" y="707.0" font-size="10.5" fill="#27272a" text-anchor="start">· 원스크린 대시보드 (5초 갱신)</text>
+<text x="524.0" y="724.0" font-size="10.5" fill="#27272a" text-anchor="start">· 토폴로지 · 장애 판정 근거</text>
+<text x="524.0" y="741.0" font-size="10.5" fill="#27272a" text-anchor="start">· 읽기 토큰으로 접속</text>
+<path d="M134.0 663.0 L134.0 623.0" fill="none" stroke="#52525b" stroke-width="1.3" marker-end="url(#arr)"/>
+<path d="M134.0 625 L134.0 663" stroke="#52525b" stroke-width="1.3" marker-end="url(#arr)"/>
+<rect x="139.0" y="635.5" width="91.33125" height="17.5" rx="3" fill="#ffffff" stroke="none" stroke-width="1"/>
+<text x="144.0" y="647.0" font-size="10.5" fill="#52525b" text-anchor="start">메타데이터 · 인증</text>
+<path d="M432.0 609.0 L432.0 661.0" fill="none" stroke="#8b5cf6" stroke-width="1.6" marker-end="url(#arrv)"/>
+<circle cx="416" cy="643" r="9" fill="#8b5cf6"/>
+<text x="416.0" y="647.0" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
+<rect x="437" y="635.5" width="62.698750000000004" height="17.5" rx="3" fill="#ffffff" stroke="none" stroke-width="1"/>
+<text x="442.0" y="647.0" font-size="10.5" fill="#6d28d9" font-weight="700" text-anchor="start">비동기 저장</text>
+<path d="M659.0 609.0 L659.0 661.0" fill="none" stroke="#8b5cf6" stroke-width="1.6" marker-end="url(#arrv)"/>
+<circle cx="643.0" cy="643" r="9" fill="#8b5cf6"/>
+<text x="643.0" y="647.0" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
+<rect x="664.0" y="635.5" width="90.08" height="17.5" rx="3" fill="#ffffff" stroke="none" stroke-width="1"/>
+<text x="669.0" y="647.0" font-size="10.5" fill="#6d28d9" font-weight="700" text-anchor="start">5초 폴링 · JSON</text>
+<rect x="8" y="779" width="744" height="92" rx="12" fill="#fef2f2" stroke="#fca5a5" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="22.0" y="800.0" font-size="12" fill="#b91c1c" font-weight="700" text-anchor="start">장애 실험  ·  사람이 스크립트로 주입 (E0 기준선 30분 별도)</text>
+<rect x="22" y="811" width="223.04000000000002" height="18" rx="9" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<text x="133.5" y="823.8" font-size="10.5" fill="#b91c1c" text-anchor="middle">E1 CPU 과부하 → recommendationservice</text>
+<rect x="251.04000000000002" y="811" width="171.44625" height="18" rx="9" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<text x="336.8" y="823.8" font-size="10.5" fill="#b91c1c" text-anchor="middle">E2 중지·먹통 → currencyservice</text>
+<rect x="428.48625000000004" y="811" width="181.0825" height="18" rx="9" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<text x="519.0" y="823.8" font-size="10.5" fill="#b91c1c" text-anchor="middle">E3 지연 180ms → currencyservice</text>
+<rect x="22" y="835" width="225.25" height="18" rx="9" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<text x="134.6" y="847.8" font-size="10.5" fill="#b91c1c" text-anchor="middle">E4 연결 차단 → frontend → productcatalog</text>
+<rect x="253.25" y="835" width="127.36" height="18" rx="9" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<text x="316.9" y="847.8" font-size="10.5" fill="#b91c1c" text-anchor="middle">E5 VM 정지 → master-1</text>
+<rect x="14" y="882" width="16" height="12" rx="3" fill="#f4f4f5" stroke="#d4d4d8" stroke-width="1"/>
+<text x="36.0" y="893.0" font-size="10.5" fill="#52525b" text-anchor="start">관측 대상 (코드 무수정)</text>
+<rect x="159.12125" y="882" width="16" height="12" rx="3" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1"/>
+<text x="181.1" y="893.0" font-size="10.5" fill="#52525b" text-anchor="start">직접 구현한 관측 구성요소 (Prometheus·Grafana 미사용)</text>
+<rect x="467.55500000000006" y="882" width="16" height="12" rx="3" fill="#fef2f2" stroke="#fca5a5" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="489.6" y="893.0" font-size="10.5" fill="#52525b" text-anchor="start">장애 주입 지점</text>
+<circle cx="23" cy="911" r="9" fill="#8b5cf6"/>
+<text x="23.0" y="915.0" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<text x="36.0" y="915.0" font-size="10.5" fill="#52525b" text-anchor="start">수집</text>
+<circle cx="83.08500000000001" cy="911" r="9" fill="#8b5cf6"/>
+<text x="83.1" y="915.0" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<text x="96.1" y="915.0" font-size="10.5" fill="#52525b" text-anchor="start">전송</text>
+<circle cx="143.17000000000002" cy="911" r="9" fill="#8b5cf6"/>
+<text x="143.2" y="915.0" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<text x="156.2" y="915.0" font-size="10.5" fill="#52525b" text-anchor="start">판정</text>
+<circle cx="203.25500000000002" cy="911" r="9" fill="#8b5cf6"/>
+<text x="203.3" y="915.0" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
+<text x="216.3" y="915.0" font-size="10.5" fill="#52525b" text-anchor="start">저장</text>
+<circle cx="263.34000000000003" cy="911" r="9" fill="#8b5cf6"/>
+<text x="263.3" y="915.0" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
+<text x="276.3" y="915.0" font-size="10.5" fill="#52525b" text-anchor="start">표시</text>
+<text x="318.4" y="915.0" font-size="10.5" fill="#52525b" text-anchor="start">노드별 수집 → Hub로 전송 → 1초마다 판정 → 장애 이력 저장 → 화면 표시</text>
+</svg>
     </div>
-    <figcaption>[그림 1] <code>k3s-ha-observer</code> 전체 시스템 아키텍처 — 3노드 K3s HA(etcd Raft Quorum · 노드별 역할 분리), 2종 DaemonSet, Hub 4단계 파이프라인, 외부 PostgreSQL 및 Web UI</figcaption>
+    <figcaption>[그림 1] 시스템 아키텍처 — 3노드 K3s HA 위 관측 구성요소와 데이터 흐름(① 수집 → ⑤ 표시), 장애 주입 지점</figcaption>
   </figure>
 </section>
 
@@ -448,7 +409,7 @@
       <tr>
         <th>컴포넌트 · 배포</th>
         <th>수행 역할</th>
-        <th>권한 · 격리 및 장애 분리 (ADR-005 · ADR-008)</th>
+        <th>권한 · 격리 및 장애 분리</th>
       </tr>
     </thead>
     <tbody>
@@ -470,7 +431,7 @@
       <tr>
         <td><strong>외부 PostgreSQL</strong><br/><code>internal/persist</code></td>
         <td><code>hub_instances</code>, <code>targets_state</code>, <code>incidents</code>, <code>incident_transitions</code>, <code>observer_events</code> 5테이블 영속화</td>
-        <td>유한 큐(1,000건) 비동기 순차 TX 및 최근 1,000건 개수 기준 정리(<code>prune</code>), <code>sslmode=verify-full</code> 고정. 메트릭·Probe DB 저장은 ADR-007 3단계(미구현)</td>
+        <td>유한 큐(1,000건) 비동기 순차 TX 및 최근 1,000건 개수 기준 정리(<code>prune</code>), <code>sslmode=verify-full</code> 고정. 메트릭·Probe DB 저장은 향후 3단계 확장 범위(미구현)</td>
       </tr>
       <tr>
         <td><strong>3노드 HA · etcd 쿼럼</strong><br/><code>master-1 · 2 · 3</code></td>
@@ -508,7 +469,7 @@
         <!-- Card 1: Metrics -->
         <rect x="14" y="12" width="232" height="170" rx="9" fill="#141419" stroke="#3f3f46" stroke-width="1.2"/>
         <path d="M 14 20 Q 14 12 22 12 L 238 12 Q 246 12 246 20 L 246 37 L 14 37 Z" fill="#2e1065"/>
-        <text x="26" y="28" font-size="9" font-weight="800" fill="#ede9fe">① 자원 메트릭 (5초 · ADR-003)</text>
+        <text x="26" y="28" font-size="9" font-weight="800" fill="#ede9fe">① 자원 메트릭 (5초 주기)</text>
         <text x="26" y="55" font-size="8.4" font-weight="700" fill="#f4f4f5">노드 전체: /proc/stat · /proc/meminfo</text>
         <text x="26" y="70" font-size="7.7" fill="#a1a1aa">· hostPath 없이 호스트 CPU · 스왑 측정</text>
         <text x="26" y="90" font-size="8.4" font-weight="700" fill="#f4f4f5">Pod · 디스크 · NIC: kubelet :10250</text>
@@ -521,7 +482,7 @@
         <!-- Card 2: Probe -->
         <rect x="264" y="12" width="232" height="170" rx="9" fill="#141419" stroke="#3f3f46" stroke-width="1.2"/>
         <path d="M 264 20 Q 264 12 272 12 L 488 12 Q 496 12 496 20 L 496 37 L 264 37 Z" fill="#064e3b"/>
-        <text x="276" y="28" font-size="9" font-weight="800" fill="#ecfdf5">② 능동 Probe (5초 · ADR-002)</text>
+        <text x="276" y="28" font-size="9" font-weight="800" fill="#ecfdf5">② 능동 Probe (5초 주기)</text>
         <text x="276" y="55" font-size="8.4" font-weight="700" fill="#f4f4f5">3개 Agent 모두 11개 Service 동시 탐침</text>
         <text x="276" y="70" font-size="7.7" fill="#a1a1aa">· ClusterIP:port 새 TCP 연결 → RTT</text>
         <text x="276" y="84" font-size="7.7" fill="#a1a1aa">· 동일 소켓으로 gRPC Health / HTTP GET</text>
@@ -534,7 +495,7 @@
         <!-- Card 3: conntrack -->
         <rect x="514" y="12" width="232" height="170" rx="9" fill="#141419" stroke="#3f3f46" stroke-width="1.2"/>
         <path d="M 514 20 Q 514 12 522 12 L 738 12 Q 746 12 746 20 L 746 37 L 514 37 Z" fill="#422006"/>
-        <text x="526" y="28" font-size="9" font-weight="800" fill="#fef08a">③ conntrack 관측 (10초 · ADR-011)</text>
+        <text x="526" y="28" font-size="9" font-weight="800" fill="#fef08a">③ conntrack 관측 (10초 덤프)</text>
         <text x="526" y="55" font-size="8.4" font-weight="700" fill="#f4f4f5">nf_conntrack_netlink 읽기 전용 덤프</text>
         <text x="526" y="70" font-size="7.7" fill="#a1a1aa">· orig(client→SvcIP) + reply 매칭</text>
         <text x="526" y="84" font-size="7.7" fill="#a1a1aa">· 호출자 노드에서 Edge 1회 집계</text>
@@ -571,7 +532,7 @@
     <thead>
       <tr>
         <th>관리 항목</th>
-        <th>구현 명세 (ADR-001 · ADR-004 · ADR-007)</th>
+        <th>구현 명세</th>
       </tr>
     </thead>
     <tbody>
@@ -593,7 +554,7 @@
       </tr>
       <tr>
         <td><strong>2계층 보존 · 내보내기</strong></td>
-        <td><strong>1차 메모리</strong>는 메트릭·Probe(K1·K2) 최근 15분 시계열(상한 2,000시계열, Edge 1,000개)을 유지해 5초 UI 폴링을 DB 부하 없이 처리한다. <strong>2차 PostgreSQL</strong>(5개 테이블)에는 Incident·전이(K3), 관측자 이벤트(K4), 대상 상태만 유한 큐(1,000건) 비동기 트랜잭션으로 저장하며 최근 1,000건 개수 기준으로 정리한다(<code>prune</code>). 메트릭·Probe DB 저장은 ADR-007 3단계 계획(미구현)이며, <code>/api/v1/export</code> API로 실험 구간 번들을 추출한다.</td>
+        <td><strong>1차 메모리</strong>는 메트릭·Probe(K1·K2) 최근 15분 시계열(상한 2,000시계열, Edge 1,000개)을 유지해 5초 UI 폴링을 DB 부하 없이 처리한다. <strong>2차 PostgreSQL</strong>(5개 테이블)에는 Incident·전이(K3), 관측자 이벤트(K4), 대상 상태만 유한 큐(1,000건) 비동기 트랜잭션으로 저장하며 최근 1,000건 개수 기준으로 정리한다(<code>prune</code>). 메트릭·Probe DB 저장은 향후 3단계 확장 계획(미구현)이며, <code>/api/v1/export</code> API로 실험 구간 번들을 추출한다.</td>
       </tr>
     </tbody>
   </table>
@@ -604,7 +565,7 @@
   <h1 class="sec-title" style="margin-top: 18px;">4. 탐지 알고리즘 <span class="sec-en">(Detection Engine)</span></h1>
 
   <h2>4.1 지점별 연속 결과와 다수결 원칙</h2>
-  <p>탐지 엔진은 <strong>1초 주기</strong>로 메모리 상태를 평가한다. 전송 주기(5초)와 같은 길이의 시간 창을 쓸 경우 창 경계 분할로 최악 17~22초가 걸리는 문제를 피하기 위해, <strong>Agent(지점)별 연속 결과 카운터</strong>와 <strong>3지점 중 2지점 이상 다수결</strong>을 결합해 E2·E3·E4 탐지 지연을 15초 이내로 억제했다(ADR-006 D1·D2).</p>
+  <p>탐지 엔진은 <strong>1초 주기</strong>로 메모리 상태를 평가한다. 전송 주기(5초)와 같은 길이의 시간 창을 쓸 경우 창 경계 분할로 최악 17~22초가 걸리는 문제를 피하기 위해, <strong>Agent(지점)별 연속 결과 카운터</strong>와 <strong>3지점 중 2지점 이상 다수결</strong>을 결합해 E2·E3·E4 탐지 지연을 15초 이내로 억제했다.</p>
 
   <figure>
     <div class="svg-frame dark">
@@ -628,7 +589,7 @@
 
         <!-- Left Panel: Service Availability State Machine -->
         <rect x="12" y="12" width="416" height="272" rx="10" fill="#141419" stroke="#27272a" stroke-width="1.3"/>
-        <text x="26" y="33" font-size="9.6" font-weight="800" fill="#ffffff">서비스 가용성 다수결 · 히스테리시스 전이 (ADR-006 D2 · D4-1 · D6)</text>
+        <text x="26" y="33" font-size="9.6" font-weight="800" fill="#ffffff">서비스 가용성 다수결 · 히스테리시스 전이 (3지점 중 2지점)</text>
 
         <!-- Curves & Arrows drawn UNDER nodes & pill labels -->
         <!-- UP -> Suspected -->
@@ -684,7 +645,7 @@
 
         <!-- Right Panel: Heartbeat 2-Stage & Cross-Evidence -->
         <rect x="440" y="12" width="308" height="272" rx="10" fill="#171226" stroke="#8b5cf6" stroke-width="1.4"/>
-        <text x="454" y="33" font-size="9.6" font-weight="800" fill="#ffffff">노드 Heartbeat 2단계 &amp; 교차 분류 (ADR-005)</text>
+        <text x="454" y="33" font-size="9.6" font-weight="800" fill="#ffffff">노드 Heartbeat 2단계 &amp; 교차 분류</text>
 
         <!-- Arrows -->
         <line x1="536" y1="72" x2="550" y2="72" stroke="#eab308" stroke-width="1.7" marker-end="url(#a2Amb)"/>
@@ -736,31 +697,31 @@
         <td><strong>컨테이너/노드 자원</strong><br/><span class="badge b-warn">WARN</span></td>
         <td>컨테이너 CPU ≥ 80%, MEM ≥ 90% / 노드 CPU ≥ 90%, 가용 MEM &lt; 10% (<strong>연속 3샘플</strong>)</td>
         <td>컨테이너 CPU &lt; 70%, MEM &lt; 80% / 노드 CPU &lt; 80%, 가용 ≥ 20%</td>
-        <td>일시 스파이크 오탐 억제를 위해 연속 3샘플 요구. pod <code>psi.some.avg10</code>과 limit을 근거에 병기 (ADR-006 D5)</td>
+        <td>일시 스파이크 오탐 억제를 위해 연속 3샘플 요구. pod <code>psi.some.avg10</code>과 limit을 근거에 병기</td>
       </tr>
       <tr>
         <td><strong>서비스 가용성</strong><br/><span class="badge b-down">DOWN</span> <span class="badge b-warn">WARN</span></td>
         <td><strong>2곳+ × 연속 2회</strong> 실패(<code>DOWN</code>), 1곳만 실패(<code>Suspected</code>), 1회+ &amp; ±10s K8s 재시작(<code>short_restart</code>), 1분 오류율 ≥ 20%</td>
         <td><code>UP</code> 상태이면서 2곳+ 1분 오류율 &lt; 10%</td>
-        <td><code>연결 거부</code> vs <code>시간 초과(무응답)</code> vs <code>NOT_SERVING</code>으로 원인 분류. 1분 오류율 창으로 간헐적 손실 포착 (ADR-006 D2~D4-1)</td>
+        <td><code>연결 거부</code> vs <code>시간 초과(무응답)</code> vs <code>NOT_SERVING</code>으로 원인 분류. 1분 오류율 창으로 간헐적 손실 포착</td>
       </tr>
       <tr>
         <td><strong>통신 지연</strong><br/><span class="badge b-warn">WARN</span></td>
         <td>연결·헬스·업무 호출 중 하나라도 <strong>기준선 × 3 AND +50ms</strong> (2곳 × 연속 2회)</td>
         <td>2곳+ <code>기준선 × 2</code> 미만 OR <code>기준선 + 25ms</code> 미만</td>
-        <td>현재 구현은 설정 초기 기준선(연결·헬스 10ms→열기 60ms, 업무 25ms→열기 75ms)을 사용하며, 10분 정상 중앙값 동적 학습은 3단계 계획 (ADR-006 D4 · TASK-009)</td>
+        <td>현재 구현은 설정 초기 기준선(연결·헬스 10ms→열기 60ms, 업무 25ms→열기 75ms)을 사용하며, 10분 정상 중앙값 동적 학습은 향후 3단계 확장 범위</td>
       </tr>
       <tr>
         <td><strong>의존 구간 (E4)</strong><br/><span class="badge b-warn">WARN</span></td>
         <td>헬스 2곳+ 정상 AND <code>frontend GET /</code> 실패·타임아웃(2곳 × 연속 2회)</td>
         <td>2곳+ 업무 호출 연속 2회 성공</td>
-        <td>하위 서비스 DOWN 발생 시 중복 Incident 대신 흡수 연결 (ADR-006 D3·D7)</td>
+        <td>하위 서비스 DOWN 발생 시 중복 Incident 대신 흡수 연결</td>
       </tr>
       <tr>
         <td><strong>중복 억제 · 근거 분리</strong></td>
         <td>키 <code>(대상, 종류)</code>당 열린 Incident <strong>최대 1개</strong>, 60초 내 재발 시 <code>recurrence</code> 표시</td>
         <td>종료 시 <code>recovered_at</code>과 <code>closed_at</code> 분리 기록</td>
-        <td>개시 시점 <code>evidence</code> 고정, 복구 시 <code>recovery_evidence</code> 및 Hub <code>incident transition</code> 로그 분리 (TASK-017)</td>
+        <td>개시 시점 <code>evidence</code> 고정, 복구 시 <code>recovery_evidence</code> 및 Hub <code>incident transition</code> 로그 분리</td>
       </tr>
     </tbody>
   </table>
@@ -775,7 +736,7 @@
     <thead>
       <tr>
         <th>과제 필수 요구사항</th>
-        <th>대시보드 구현 매핑 (ADR-009 · TASK-016 · TASK-019)</th>
+        <th>대시보드 구현 매핑 (Pure SVG · 무스크롤)</th>
       </tr>
     </thead>
     <tbody>
@@ -787,34 +748,50 @@
     </tbody>
   </table>
 
-  <div class="shot-pair">
-    <figure>
-      <div class="shot-frame">
-        <img src="../experiments/E0/screens/E0-baseline-dashboard.png" alt="Baseline dashboard 1440x900" />
-      </div>
-      <figcaption>[그림 4] 정상 상태(E0) 기본 대시보드 (1440×900, 11/11 UP · 3/3 정상 · 무스크롤)</figcaption>
-    </figure>
-    <figure>
-      <div class="shot-frame">
-        <img src="../experiments/E0/screens/dashboard-stale-gap-clean.png" alt="Stale gap chart fix verified" />
-      </div>
-      <figcaption>[그림 5] E5 복구 후 차트 — 다중 시계열(CPU·메모리·디스크) 병합 <code>수집 중단</code> 단일 라벨 (PR #112/#113)</figcaption>
-    </figure>
-  </div>
+  <figure style="margin: 10px 0 6px 0;">
+    <div class="shot-frame" style="width: 84%; margin: 0 auto;">
+      <img src="../experiments/E0/screens/dashboard-stale-gap-clean.png" alt="Stale gap chart fix verified" />
+    </div>
+    <figcaption>[그림 4] 원스크린 대시보드(1440×900) 및 E5 복구 후 시계열 차트 — 다중 시계열(CPU·메모리·디스크) 병합 <code>수집 중단</code> 단일 라벨 · 장애 계층 묶음(PR #112/#113)</figcaption>
+  </figure>
 </section>
 
 <!-- ==================== 6. 장애 실험 E0 · E1~E5 ==================== -->
 <section class="page-break">
   <h1 class="sec-title">6. 장애 실험 E0 · E1~E5 <span class="sec-en">(Chaos Experiments &amp; Results)</span></h1>
-  <p>모든 실험은 Mac에서 <code>scripts/exp/*.sh</code>로 실행했다. 매 라운드 직전 사전 점검(<code>kubectl</code> 도달, 노드 간 시계 편차 1초 이내, Hub-Mac 시계 오차 1초 이내, 잔류 <code>tc</code>/<code>iptables</code>/<code>SIGSTOP</code> 없음)을 통과한 뒤 주입을 진행했으며, 본문의 시각은 모두 <code>summary.md</code>에 기록된 UTC 실측값이다.</p>
+  <p>모든 실험은 Mac에서 <code>scripts/exp/*.sh</code>로 실행했다. 매 라운드 직전 사전 점검(<code>kubectl</code> 도달, 노드 간 시계 편차 1초 이내, Hub-Mac 시계 오차 1초 이내, 잔류 <code>tc</code>/<code>iptables</code>/<code>SIGSTOP</code> 없음)을 통과한 뒤 주입을 진행했으며, 본문의 시각은 모두 각 회차 원본 <code>summary.md</code>에 기록된 UTC 실측값이다.</p>
 
-  <h2>6.0 E0 — 무장애 30분 기준선</h2>
+  <div class="callout-tint" style="margin: 8px 0 12px 0; padding: 8px 12px; font-size: 8.4pt;">
+    <strong>공통 검증 방법 및 시각·수치 출처 (E0~E5 · <code>scripts/exp/exp_tool.py</code> · <code>lib.sh</code>)</strong>
+    <ul style="margin: 4px 0 0 0; padding-left: 16px;">
+      <li><strong>주입 · 복구 조치 시각</strong>: 각 실험 스크립트가 장애 주입·복구 명령 직전에 기록한 UTC 타임스탬프(<code>events.jsonl</code>의 <code>inject_before</code>/<code>recover_before</code>, 실행 전문 <code>commands.log</code>).</li>
+      <li><strong>탐지(<code>opened_at</code>) · 첫 정상(<code>recovered_at</code>) · 닫힘(<code>closed_at</code>) 시각</strong>: 1초 간격 <code>GET /api/v1/incidents?since=&lt;UTC&gt;</code> 폴링(<code>incident-trace.jsonl</code>)과 라운드 종료 후 <code>GET /api/v1/export?since=&lt;UTC&gt;&amp;until=&lt;UTC&gt;</code> 번들에서 추출.</li>
+      <li><strong>상태 전이 · 확정(<code>confirmed_at</code>) 시각</strong>: <code>kubectl -n observer-system logs deploy/observer-hub --since-time=&lt;UTC&gt;</code>로 수집한 Hub <code>incident transition</code> 구조화 로그(<code>snapshots/*-hub-transitions.jsonl</code>).</li>
+      <li><strong>구간 전후 상태 스냅샷</strong>: 주입 전·탐지 시점·복구 후마다 <code>GET /api/v1/{summary,services,nodes,incidents,topology}</code> 응답을 JSON으로 보존.</li>
+      <li><strong>관측자 독립 복구 시각</strong>: E2-a·E2-b·E5는 Kubernetes <code>Pod</code>/<code>Node</code> <code>Ready=True</code>의 <code>lastTransitionTime</code>, E4는 <code>curl</code>로 확인한 <code>frontend GET /</code> HTTP 200 응답 시각.</li>
+    </ul>
+  </div>
+
+  <h2>6.0 E0 — 무장애 30분 기준선 및 조회 명령</h2>
   <div class="exp-meta-bar">
     <span><strong>구간:</strong> 2026-11-29 02:21:09.127Z ~ 02:51:13.561Z (0.50h)</span>
     <span><strong>부하:</strong> <code>scripts/ob-traffic.sh run</code> 상시 트래픽</span>
-    <span><strong>결과:</strong> 열린 장애 <strong>0건</strong> (<strong>0.00건/h</strong>) · 전이 로그 0</span>
+    <span><strong>결과:</strong> 열린 장애 <strong>0건</strong> (<strong>0.00건/h</strong>) · 전이 로그 0줄</span>
   </div>
+  <pre class="cmd-block"># E0 30분 무장애 기준선 검증 조회 명령 (summary · incidents · Hub 전이 로그)
+$ curl -sS -H "Authorization: Bearer $HUB_TOKEN" "http://&lt;ip&gt;:30080/api/v1/summary"
+$ curl -sS -H "Authorization: Bearer $HUB_TOKEN" "http://&lt;ip&gt;:30080/api/v1/incidents?since=2026-11-29T02:21:09Z"
+$ kubectl -n observer-system logs deploy/observer-hub --since-time=2026-11-29T02:20:09Z | grep 'incident transition'  # 출력 0줄</pre>
 
+  <figure style="margin: 8px 0 4px 0;">
+    <div class="shot-frame" style="width: 72%; margin: 0 auto;">
+      <img src="../experiments/E0/screens/E0-baseline-dashboard.png" alt="E0 baseline dashboard" />
+    </div>
+    <figcaption>[그림 5] E0 정상 상태(무장애 30분 기준선) 대시보드 — 열린 장애 0 · 서비스 정상 11/11 · 노드 정상 3/3 · 가장 느린 응답 11 ms</figcaption>
+  </figure>
+</section>
+
+<section class="page-break">
   <h2>6.1 E1 — CPU 과부하 (<code>recommendationservice</code>)</h2>
   <p><strong>목적 및 주입:</strong> 컨테이너 CPU 한계(<code>200m</code>) 포화 시 자원 과부하(<code>≥ 80%</code>, 연속 3샘플) 탐지 및 <code>PSI</code> 기록 검증. 아래 명령은 <code>commands.log</code>의 실제 Python 워커 기동·종료 절차 요약이며, 복구는 대상 PID를 조회해 <code>signal.SIGKILL</code>로 종료했다.</p>
   <pre class="cmd-block"># commands.log 요약 (실측 Python 인라인 워커 실행 및 /proc 스캔 os.kill(pid, signal.SIGKILL) 정리)
@@ -830,7 +807,7 @@ $ kubectl --request-timeout=30s -n online-boutique exec &lt;recommendationservic
       <tr><td>3</td><td>11-28 <span class="ts">03:47:20.078Z</span></td><td><span class="ts">03:48:16.928Z</span></td><td class="num"><strong>56.9s</strong></td><td>98.6% · PSI 91.41</td><td><span class="ts">03:50:20.611Z</span></td><td><span class="ts">03:50:56.928Z</span></td><td class="num">36.3s</td><td>0 / 아니오</td></tr>
     </tbody>
   </table>
-  <p class="foot-note"><strong>지연 분석:</strong> kubelet <code>/stats/summary</code>의 실제 갱신 주기(약 15~20초)마다 새 샘플을 인정하는 중복 제거(ADR-003 D3) × 연속 3샘플 조건으로 평균 58.0s가 소요되었다.</p>
+  <p class="foot-note"><strong>지연 분석:</strong> kubelet <code>/stats/summary</code>의 실제 갱신 주기(약 15~20초)마다 새 샘플을 인정하는 측정 시각 기준 중복 제거 규칙 × 연속 3샘플 조건으로 평균 58.0s가 소요되었다.</p>
 
   <div class="shot-pair">
     <figure>
@@ -929,7 +906,7 @@ $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev
       <tr><td><code>high 180ms</code></td><td>1</td><td>11-28<br/><span class="ts">04:44:19.620Z</span></td><td><span class="ts">04:44:28.927Z</span></td><td class="num"><strong>9.3s</strong></td><td>181.3~184.2 ms</td><td><span class="ts">04:47:20.153Z</span></td><td><span class="ts">04:47:23.928Z</span></td><td class="num">3.8s</td><td>0 (+연관 1) / 아니오</td></tr>
       <tr><td><code>high 180ms</code></td><td>2</td><td>11-29<br/><span class="ts">01:27:36.928Z</span></td><td><span class="ts">01:27:47.543Z</span></td><td class="num"><strong>10.6s</strong></td><td>182.1~215.0 ms</td><td><span class="ts">01:30:37.449Z</span></td><td><span class="ts">01:30:43.542Z</span></td><td class="num">6.1s</td><td>0 (+연관 1) / 아니오</td></tr>
       <tr><td><code>high 180ms</code></td><td>3</td><td>11-29<br/><span class="ts">01:38:03.284Z</span></td><td><span class="ts">01:38:12.542Z</span></td><td class="num"><strong>9.3s</strong></td><td>3/3 slow</td><td><span class="ts">01:41:03.714Z</span></td><td><span class="ts">01:41:08.542Z</span></td><td class="num">4.8s</td><td>0 (+연관 1) / 아니오</td></tr>
-      <tr><td><code>control 20ms</code></td><td>1·2</td><td><span class="ts">04:49:32Z</span> / <span class="ts">01:32:53Z</span></td><td>- (미탐지 PASS)</td><td class="num">-</td><td>currency 정상</td><td><span class="ts">04:52:32Z</span> / <span class="ts">01:35:53Z</span></td><td>-</td><td class="num">-</td><td>0 (+연관 1) / 해당없음</td></tr>
+      <tr><td><code>control 20ms</code></td><td>1·2</td><td><span class="ts">04:49:32Z</span> / <span class="ts">01:32:53Z</span></td><td>알림 없음(정상)</td><td class="num">-</td><td>currency 정상</td><td><span class="ts">04:52:32Z</span> / <span class="ts">01:35:53Z</span></td><td>-</td><td class="num">-</td><td>0 (+연관 1) / 해당없음</td></tr>
     </tbody>
   </table>
   <p class="foot-note"><strong>RPC 증폭 관측:</strong> <code>control 20ms</code>는 <code>currencyservice</code> 임계선(60ms) 아래라 대상 오탐이 0건이었다. 단 <code>frontend</code> 홈이 <code>currencyservice.Convert()</code>를 다수 순차 호출(추정)해 <code>20ms</code>가 <code>frontend</code> 업무 호출 <code>158~230ms</code>로 증폭되는 현상이 연관 기록되었다.</p>
@@ -1124,12 +1101,54 @@ $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev
     <li><strong>E2 계열 복구 확정 지연(45~77s):</strong> 첫 정상 시각(<code>recovered_at</code>)은 즉시 포착되나, 1분 오류율 창이 10% 미만으로 비워질 때까지 <code>WARN(오류율)</code>로 머물러 재발 진동을 막는다.</li>
     <li><strong>E5 노드 복구 지연(43.9~46.5s):</strong> OS 부팅 및 <code>observer-agent</code> 재기동 구간 후 10초 내 연속 2회 배치 수신까지 합산된 시간이며, K8s <code>Ready</code> 전이 대비 지연은 평균 <strong>16.6s</strong>다.</li>
   </ul>
+
+  <div class="page-break"></div>
+  <h2>7.3 관측기 자체 오버헤드 및 처리량 측정</h2>
+  <p style="font-size: 8.8pt; margin-bottom: 8px;">상시 트래픽 유지 · 약 40시간 연속 운전 시점(<code>2026-11-30T16:56~17:01Z</code>)에서 <code>kubectl top nodes/pods --containers</code>와 Hub <code>GET /diag</code> 응답으로 관측기 자체 자원 소모와 처리량을 실측했다(원본: <code>docs/experiments/E0/observer-overhead.md</code>).</p>
+  <table class="data-tbl">
+    <thead>
+      <tr>
+        <th>컴포넌트 (Namespace)</th><th class="num">Pod 수</th><th>요청 / 상한 (Pod당)</th><th class="num">실측 CPU 합계</th><th class="num">실측 메모리 합계</th><th class="num">클러스터 총 용량 대비 (9,000m · 8,868 MiB)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><code>observer-hub</code> (<code>observer-system</code>)</td><td class="num">1</td><td><code>50m / —</code> CPU · <code>64Mi / 256Mi</code></td><td class="num"><strong>28m</strong></td><td class="num"><strong>19 MiB</strong></td><td class="num">0.31% · 0.21%</td></tr>
+      <tr><td><code>observer-agent</code> (<code>observer-system</code>)</td><td class="num">3</td><td><code>10m / —</code> CPU · <code>32Mi / 64Mi</code></td><td class="num">2m × 3 = <strong>6m</strong></td><td class="num">7~8 MiB (<strong>23 MiB</strong>)</td><td class="num">0.07% · 0.26%</td></tr>
+      <tr><td><code>observer-collector</code> (<code>observer-net</code>)</td><td class="num">3</td><td><code>10m / —</code> CPU · <code>32Mi / 64Mi</code></td><td class="num">1~3m (<strong>6m</strong>)</td><td class="num">7~15 MiB (<strong>31 MiB</strong>)</td><td class="num">0.07% · 0.35%</td></tr>
+      <tr class="row-hi"><td><strong>관측기 전체 합계</strong></td><td class="num"><strong>7</strong></td><td>—</td><td class="num"><strong>40m</strong></td><td class="num"><strong>73 MiB</strong></td><td class="num"><strong>CPU 0.44% · 메모리 0.82%</strong></td></tr>
+    </tbody>
+  </table>
+
+  <div class="grid-2" style="margin: 10px 0 8px 0;">
+    <div class="info-box" style="padding: 9px 12px;">
+      <h4>인메모리 저장소 &amp; 전송 처리량 (<code>GET /diag</code>)</h4>
+      <ul style="font-size: 8.4pt;">
+        <li><strong>1차 링 저장소 점유</strong>: <code>196 / 2,000</code> 시계열(<code>9.8%</code>), <code>13,215</code> 샘플, <code>11,879</code> Probe 결과 → 추정 <strong><code>2.79 MiB / 64 MiB (4.4%)</code></strong></li>
+        <li><strong>Agent 수집 배치</strong> (<code>5초</code> · 상한 64 KiB): 누적 <code>25,795</code>건 적용 (초과 <code>0</code>, 탐지 큐 드롭 <strong><code>0</code></strong>)</li>
+        <li><strong>conntrack 덤프</strong> (<code>10초</code>): 누적 <code>12,844</code>건 · <code>20,102,057</code> 엔트리 처리 (노드별 덤프당 <code>992~2,000</code>건, 토폴로지 큐 드롭 <strong><code>0</code></strong>)</li>
+        <li><strong>PostgreSQL 영속화</strong>: <code>storage="ok"</code>, 누적 <code>committed=427</code> · <code>pruned=350</code>, 드롭 <strong><code>0</code></strong></li>
+      </ul>
+    </div>
+    <div class="info-box" style="padding: 9px 12px;">
+      <h4>클러스터 실측 <code>kubectl top</code> 출력 원문</h4>
+      <pre class="cmd-block" style="font-size: 7.1pt; padding: 7px 9px; margin: 4px 0 0 0;"># 3노드 전체 사용량 (master-1/2/3)
+master-1  64m (2%)  1286Mi (43%)
+master-2  53m (1%)  1159Mi (39%)
+master-3  67m (2%)  1338Mi (45%)
+
+# observer-system / observer-net (7 Pods = 40m, 73Mi)
+observer-hub       28m   19Mi
+observer-agent x3   2m    8Mi / 7Mi / 8Mi
+observer-collector  3m·1m·2m  15Mi·7Mi·9Mi</pre>
+    </div>
+  </div>
+  <p class="foot-note">동일 시점 3노드 전체 사용량(<code>184m</code> CPU · <code>3,783 MiB</code> 메모리) 대비 관측기 7개 Pod는 CPU의 <code>21.7%</code>, 메모리의 <code>1.9%</code>만을 점유하며 상시 안정 운전했다.</p>
 </section>
 
 <!-- ==================== 8. 한계와 개선 ==================== -->
 <section class="page-break">
   <h1 class="sec-title">8. 한계와 개선 <span class="sec-en">(Limitations &amp; Future Work)</span></h1>
-  <p>설계 문서(ADR Consequences)의 알려진 한계와 실클러스터 실험 과정에서 새롭게 확인한 한계 9건, 그리고 실험 중 즉시 수정 완료한 UI 결함 1건을 원인·개선 방향과 함께 정리했다.</p>
+  <p>아키텍처 설계 단계에서 의도적으로 제외한 항목과 실클러스터 실험 과정에서 새롭게 확인한 한계 9건, 그리고 실험 중 즉시 수정 완료한 UI 결함 1건을 원인·개선 방향과 함께 정리했다.</p>
 
   <table class="data-tbl dense">
     <thead>
@@ -1144,20 +1163,20 @@ $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev
       <tr>
         <td><span class="badge b-mute">설계</span></td>
         <td>메트릭·Probe DB 저장 및 동적 기준선 미구현</td>
-        <td>현재 PostgreSQL은 Incident·전이·이벤트(최근 1,000건)만 영속화, K1·K2 및 기준선 학습은 ADR-007 3단계 범위</td>
-        <td>ADR-007 3단계(시계열 적재) 및 정상 구간 p95 동적 기준선 학습 추가</td>
+        <td>현재 PostgreSQL은 Incident·전이·이벤트(최근 1,000건)만 영속화하며, 메트릭 적재 및 기준선 학습은 3단계 확장 범위로 남겨둠</td>
+        <td>시계열 테이블 적재 파이프라인 및 정상 구간 p95 동적 기준선 학습 추가</td>
       </tr>
       <tr>
         <td><span class="badge b-mute">설계</span></td>
         <td>단일 Hub SPOF (<code>E5-H</code> 미측정)</td>
-        <td>Hub Pod 장애 시 새 Pod 기동 + grace 기간 동안 수집 공백 발생</td>
+        <td>Active-Standby 리더 선출·쓰기 펜싱이 미구현되어 Hub Pod 장애 시 새 Pod 기동·유예 동안 수집 공백 발생</td>
         <td>K8s <code>leases</code> 기반 Active-Standby 리더 선출과 DB 쓰기 펜싱 도입</td>
       </tr>
       <tr>
         <td><span class="badge b-warn">실측</span></td>
         <td>E1 탐지 지연 55.5~61.5초</td>
         <td>kubelet Summary 갱신 간격(15~20s) × 연속 3샘플 조건 누적</td>
-        <td>Pod <code>cgroup v2 cpu.stat</code> 직접 읽기(ADR-003 D6) 또는 연속 2샘플 조정</td>
+        <td>Pod <code>cgroup v2 cpu.stat</code> 직접 읽기 경로 전환 또는 연속 2샘플 조정</td>
       </tr>
       <tr>
         <td><span class="badge b-warn">실측</span></td>
@@ -1205,17 +1224,17 @@ $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev
   </table>
 
   <!-- ==================== 9. 개발 방식 ==================== -->
-  <h1 class="sec-title" style="margin-top: 22px;">9. 개발 방식 <span class="sec-en">(Development &amp; Verification)</span></h1>
-  <div class="grid-2">
-    <div class="info-box">
-      <h4><span class="badge b-violet">Process</span> 사람 승인 게이트 · ADR · Task 분할</h4>
+  <h1 class="sec-title" style="margin-top: 16px;">9. 개발 방식 <span class="sec-en">(Development &amp; Verification)</span></h1>
+  <div class="grid-2" style="margin: 6px 0 10px 0;">
+    <div class="info-box" style="padding: 8px 11px;">
+      <h4><span class="badge b-violet">Process</span> 사람 승인 게이트 · 설계 · 작업 분할</h4>
       <ul>
-        <li><strong>설계 우선</strong>: 11개 ADR(<code>ADR-001~011</code>)을 사람 검토·승인 후 확정</li>
-        <li><strong>작업 분할</strong>: 19개 Task(<code>TASK-001~019</code>)를 패키지 단위 독립 PR로 병합</li>
-        <li><strong>권한 분리</strong>: 장애 주입·클러스터 배포·비밀값(토큰/DB DSN)은 사람만 실행(Playbook §7)</li>
+        <li><strong>설계 우선</strong>: 11개 아키텍처 결정 문서를 사람 검토·승인 후 확정(부록 참조)</li>
+        <li><strong>작업 분할</strong>: 19개 단위 작업 명세를 패키지별 독립 PR로 순차 병합</li>
+        <li><strong>권한 분리</strong>: 장애 주입·클러스터 배포·비밀값 관리는 사람만 직접 실행</li>
       </ul>
     </div>
-    <div class="info-box">
+    <div class="info-box" style="padding: 8px 11px;">
       <h4><span class="badge b-up">Quality</span> 자동 검증(CI) · 실클러스터 증거</h4>
       <ul>
         <li><strong>정적 경계 검사</strong>: 패키지 역방향 참조 금지(<code>archtest</code>), <code>app.js ≤ 96 KiB</code>, 외부 URL 금지</li>
@@ -1224,6 +1243,21 @@ $ ssh &lt;target-node&gt; -- 'sudo -n nsenter -t &lt;pid&gt; -n tc qdisc del dev
       </ul>
     </div>
   </div>
+
+  <h2 style="margin: 10px 0 4px 0;">부록. 설계 결정 문서 목록 (<code>docs/decisions/</code>)</h2>
+  <table class="data-tbl dense">
+    <thead>
+      <tr><th>문서</th><th>설계 주제</th><th>문서</th><th>설계 주제</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>ADR-001</code></td><td>Observer 아키텍처 · 컴포넌트 분해 · Hub 배치</td><td><code>ADR-007</code></td><td>2계층 저장소 · 3종 시각 · 내구성</td></tr>
+      <tr><td><code>ADR-002</code></td><td>Probe 전략 · 주기 · E4 업무 호출</td><td><code>ADR-008</code></td><td>권한 · PSA · RBAC · Hub 인증 · 격리</td></tr>
+      <tr><td><code>ADR-003</code></td><td>Node·Container 메트릭 수집 경로</td><td><code>ADR-009</code></td><td>원스크린 대시보드 · SVG · Edge 표현</td></tr>
+      <tr><td><code>ADR-004</code></td><td>Kubernetes API 조회 방식 · 범위</td><td><code>ADR-010</code></td><td>Go 단일 바이너리 빌드 · 이미지 배포</td></tr>
+      <tr><td><code>ADR-005</code></td><td>Heartbeat 2단계 및 노드 장애 판정</td><td><code>ADR-011</code></td><td>conntrack 기반 통신 관측 (보너스 L1~L3)</td></tr>
+      <tr><td><code>ADR-006</code></td><td>탐지 엔진 규칙 · 다수결 · Incident 전이</td><td>—</td><td>—</td></tr>
+    </tbody>
+  </table>
 </section>
 
 </body>

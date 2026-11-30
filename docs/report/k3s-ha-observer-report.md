@@ -15,9 +15,10 @@
 4. [탐지 알고리즘](#4-탐지-알고리즘)
 5. [기본 대시보드 (One-Screen Dashboard)](#5-기본-대시보드)
 6. [장애 실험 E0 · E1~E5 (+ E1-b 요청 폭주 · E2-b 먹통)](#6-장애-실험-e0--e1e5)
-7. [결과 분석 종합](#7-결과-분석-종합)
+7. [결과 분석 종합](#7-결과-분석-종합) (오버헤드 측정 7.3 포함)
 8. [한계와 개선](#8-한계와-개선)
 9. [개발 방식](#9-개발-방식)
+10. [부록. 설계 결정 문서 목록](#부록-설계-결정-문서-목록-docsdecisions)
 
 ---
 
@@ -73,62 +74,62 @@
               v                                                 v                       v
    [K8s Control Plane API]         [외부 PostgreSQL (5테이블 · 최근 1,000건 · verify-full)]  [운영자 브라우저]
 ```
-*<small>[그림 1] `k3s-ha-observer` 전체 시스템 아키텍처 (상세 다크 SVG 다이어그램은 HTML/PDF 본문 `[그림 1]` 참조)</small>*
+*<small>[그림 1] `k3s-ha-observer` 전체 시스템 아키텍처 (상세 벡터 다이어그램은 HTML/PDF 본문 `[그림 1]` 참조)</small>*
 
 ### 2.1 컴포넌트 역할 및 HA · 격리 설계
-| 컴포넌트 | 배치 단위 · Namespace | 핵심 역할 | 권한 · HA 및 장애 분리 (ADR-005 · ADR-008) |
+| 컴포넌트 | 배치 단위 · Namespace | 핵심 역할 | 권한 · HA 및 장애 분리 |
 |---|---|---|---|
-| `observer-agent` | 노드당 1 Pod (`observer-system`) | 노드·Pod 자원 수집, 11개 대상 Probe 실행, 5초 주기 배치 전송 (Heartbeat 겸용) | PSA `restricted`, `nodes/stats get`만 보유, K8s API 목록 권한 없음 |
+| `observer-agent` | 노드당 1 Pod (`observer-system`) | `/proc` 기반 노드 CPU·메모리, kubelet 통계 기반 Pod·디스크·네트워크 수집, 11개 대상 Probe 실행, 5초 배치 전송 (Heartbeat 겸용) | PSA `restricted`, `nodes/stats get`만 보유, K8s API 목록 권한 없음 |
 | `observer-collector` | 노드당 1 Pod (`observer-net`) | 호스트 netns에서 `nf_conntrack_netlink` 10초 주기 덤프 및 흐름 요약 전송 | 유일 특권 Namespace `observer-net`(`enforce: privileged`), `hostNetwork: true`, `runAsUser: 0`, `privileged: false` + `NET_ADMIN`만 부여, API 토큰 미마운트 |
 | `observer-hub` | 단일 Pod (`observer-system`, `master-3` 선호 배치) | 인증·정규화, 메모리 1차 캐시 + PostgreSQL 2차 저장, 1초 주기 탐지 엔진, REST API & UI | `pods/services/nodes list` + `tokenreviews create`, 30초 toleration 후 생존 노드로 재스케줄링 가능 |
 | 3노드 HA · etcd | `master-1 · 2 · 3` (전원 server/etcd) | `etcd 3-member Raft` 합의, 관측 시점 `master-2` CoreDNS, 3지점 다수결 교차 관측 | `master-1` 정지(E5) 시에도 `etcd 2/3` 쿼럼 및 생존 2지점 다수결 유지 |
-| 외부 PostgreSQL | 클러스터 외부 관리형 DB | `hub_instances`, `targets_state`, `incidents`, `incident_transitions`, `observer_events` 5테이블 영속화 | 유한 큐(1,000건) 비동기 순차 TX + 최근 1,000건 개수 기준 정리(`prune`), `sslmode=verify-full` 고정. K1·K2 DB 저장은 ADR-007 3단계(미구현) |
+| 외부 PostgreSQL | 클러스터 외부 관리형 DB | `hub_instances`, `targets_state`, `incidents`, `incident_transitions`, `observer_events` 5테이블 영속화 | 유한 큐(1,000건) 비동기 순차 TX + 최근 1,000건 개수 기준 정리(`prune`), `sslmode=verify-full` 고정. 메트릭·Probe DB 저장은 향후 3단계 확장 범위(미구현) |
 
-- **DNS 장애 격리 (ADR-005)**: Agent와 Collector는 CoreDNS 질의 대신 고정 Hub ClusterIP(`<hub-cluster-ip>:8080`)로 직접 전송하여 CoreDNS(단일 Pod) 장애가 전체 노드 오탐으로 번지는 것을 차단한다.
-- **토큰 분리 (ADR-008)**: Agent가 kubelet 호출에 쓰는 기본 SA 토큰과 Hub 인증에 쓰는 projected 토큰(`audience: observer-hub`)을 분리하여 권한 오남용을 차단한다.
+- **DNS 장애 격리**: Agent와 Collector는 CoreDNS 질의 대신 고정 Hub ClusterIP(`<hub-cluster-ip>:8080`)로 직접 전송하여 CoreDNS(단일 Pod) 장애가 전체 노드 오탐으로 번지는 것을 차단한다.
+- **토큰 분리**: Agent가 kubelet 호출에 쓰는 기본 SA 토큰과 Hub 인증에 쓰는 projected 토큰(`audience: observer-hub`)을 분리하여 권한 오남용을 차단한다.
 
 ---
 
 ## 3. 수집
 
 ### 3.1 3개 독립 수집 경로
-1. **노드·컨테이너 자원 (5초 주기, ADR-003)**:
+1. **노드·컨테이너 자원 (5초 주기)**:
    - 노드 CPU(`/proc/stat` 누적 tick 차분)와 메모리·스왑(`/proc/meminfo`)은 일반 Pod에서도 호스트 전체 값을 노출하므로 `hostPath` 없이 수집한다.
    - Pod/컨테이너 CPU(나노초 누적 차분), working set 메모리, 노드 디스크(`node.fs`), 노드 네트워크 I/O(`enp0s1`)는 각 노드의 kubelet(`:10250/stats/summary`)에서 수집한다. Summary의 측정 시각이 이전과 같으면 중복 샘플을 버리고, 컨테이너 재시작으로 누적값이 감소하면 해당 차분 구간을 폐기한다.
-2. **능동 Probe (5초 고정 주기 · 2초 제한 시간, ADR-002)**:
+2. **능동 Probe (5초 고정 주기 · 2초 제한 시간)**:
    - 3개 노드의 Agent가 모두 **11개 대상 ClusterIP:port**로 매번 새 TCP 연결을 열어 TCP 연결 RTT를 재고, 동일 연결 위에서 서비스의 `readinessProbe` 형식에 맞춰 **gRPC Health Check(HTTP/2)** 또는 **HTTP `GET`**을 연속 수행한다.
    - `frontend`에 한해 4초 제한 시간의 **읽기 전용 업무 호출(`GET /`)**을 별도 비동기 고루틴으로 수행하여, 헬스는 정상이나 내부 의존 호출이 막히는 E4 상황을 포착한다.
-3. **커널 `conntrack` 통신 관측 (10초 덤프, ADR-011)**:
+3. **커널 `conntrack` 통신 관측 (10초 덤프)**:
    - `observer-collector`가 `nf_conntrack_netlink`로 현재 연결 엔트리를 덤프해 호출자 측 노드에서 `client → Service ClusterIP`의 DNAT 전후 5-tuple을 읽는다.
    - 클러스터의 `nf_conntrack_tcp_timeout_established` 실측값(`86,400초`) 감소량으로 연결의 최근 패킷 활동(`last_activity_at`)을 추적한다.
 
 ### 3.2 Collector 수신 · 정규화 · 저장 · 식별자
-- **전송·중복 제거·지연 배치 배제 (ADR-001·ADR-007)**:
+- **전송·중복 제거·지연 배치 배제**:
   - Agent는 Ring Buffer를 유지해 일시 전송 실패 시 재시도하며, 모든 배치에 `(agent_id, boot_id, seq)` 3종 키와 Agent 단조 시계 기준 대기 시간 `queue_wait_ms`를 싣는다. Hub 메모리 캐시(최대 5만 키)가 배치 중복을 차단하며, DB(`persist`)는 `hub_instance_id`, `(incident_id, transition_seq)`, `(hub_instance_id, event_seq)` 고유 키와 `INSERT ... ON CONFLICT DO NOTHING`으로 Incident·전이·관측자 이벤트 재시도 중복을 막는다.
   - Hub Collector는 Hub 전용 TokenReview 검증 후 메모리(`15분 캐시`)에 적재하고 즉시 `200 OK`를 반환한다. 단, `queue_wait_ms >= 5000ms`인 지연 재전송 배치나 `lastAppliedSeq` 역전 배치는 **메모리 시계열 이력에는 남기되 실시간 탐지 상태 전이 평가에서만 배제**(`LateQueueWait`)해 과거 장애가 현재를 덮어쓰는 것을 막는다.
-- **2계층 저장 및 타임스탬프 구분 (ADR-007)**:
+- **2계층 저장 및 타임스탬프 구분**:
   - **1차 (메모리)**: 메트릭·Probe(`K1·K2`) 최근 15분 시계열, 실시간 Agent Heartbeat 표, 열린 Incident, 최대 1,000개 Edge가 상주해 1초 평가와 5초 대시보드 폴링을 DB 조회 없이 처리한다.
-  - **2차 (PostgreSQL)**: 5개 테이블(`hub_instances`, `targets_state`, `incidents`, `incident_transitions`, `observer_events`)에 Incident·전이(`K3`), 관측자 이벤트(`K4`), 대상 상태만 유한 큐(상한 1,000건) 기반 비동기 순차 트랜잭션(`ON CONFLICT DO NOTHING` + `SELECT ... FOR UPDATE`)으로 저장하며 최근 1,000건 개수 기준으로 정리(`prune`)한다. 메트릭·Probe DB 저장은 ADR-007 3단계 계획(미구현)이다.
+  - **2차 (PostgreSQL)**: 5개 테이블(`hub_instances`, `targets_state`, `incidents`, `incident_transitions`, `observer_events`)에 Incident·전이(`K3`), 관측자 이벤트(`K4`), 대상 상태만 유한 큐(상한 1,000건) 기반 비동기 순차 트랜잭션(`ON CONFLICT DO NOTHING` + `SELECT ... FOR UPDATE`)으로 저장하며 최근 1,000건 개수 기준으로 정리(`prune`)한다. 메트릭·Probe DB 저장은 향후 3단계 확장 계획(미구현)이다.
   - **3종 UTC 타임스탬프**: `observed_at`(Agent 측정 시각) · `received_at`(Hub 수신 시각, Heartbeat 판단 기준) · `committed_at`(DB 커밋 시각)을 엄격히 분리해 노드 간 미세 시계 편차와 저장 지연을 구분한다.
 
 ---
 
 ## 4. 탐지 알고리즘
 
-### 4.1 판정 단위와 다수결 원칙 (ADR-006 D1·D2)
+### 4.1 판정 단위와 다수결 원칙
 탐지 엔진은 **1초마다** 메모리 상태를 평가한다. 시간 창(window) 경계에 의한 오차(최악 17~22초)를 피하기 위해 **지점(Agent)별 연속 결과 카운터** 방식을 채택했다. 특정 지점의 결과가 15초 이상 만료되거나 해당 Agent가 `Suspected`/`Unreachable`이면 그 지점은 평가 모수에서 제외한다.
 
 ### 4.2 장애 유형별 규칙 및 임계값
-| 장애 종류 | 열기(Open) 조건 | 닫기(Close / 히스테리시스) | 분류(Cause) 및 ADR 근거 |
+| 장애 종류 | 열기(Open) 조건 | 닫기(Close / 히스테리시스) | 분류(Cause) 및 설계 이유 |
 |---|---|---|---|
-| **가용성 DOWN** | 결과 유효 지점 중 **2곳 이상 × 지점별 연속 2회 실패** (또는 1회 실패 + 앞뒤 10초 K8s 재시작·Pod 교체·NotReady 시 `short_restart`) | `UP`이면서 **2곳 이상 1분 오류율 < 10%** + 연속 2회 정상 | `연결 거부`(프로세스 중단/백엔드 없음), `연결 시간 초과`(경로 차단), `헬스 시간 초과`(응답 불능), `NOT_SERVING` (ADR-006 D2·D3) |
-| **가용성 WARN (오류율)** | **2곳 이상**에서 최근 1분(12회) Probe 실패율 **≥ 20%** | `UP` + 2곳 이상 1분 오류율 **< 10%** | 간헐적 패킷 손실·부분 실패 포착 (ADR-006 D4-1) |
-| **통신 지연 WARN** | 연결·헬스·업무 호출 중 하나라도 **`기준선 × 3` AND `기준선 + 50ms`** 이상이 **2곳 × 연속 2회** | 2곳 이상 `기준선 × 2` 미만 OR `기준선 + 25ms` 미만 (연속 2회) | 현재 구현은 설정 초기 기준선(연결·헬스 10ms → 60ms, 업무 25ms → 75ms) 사용; 동적 중앙값 학습은 3단계 계획 (ADR-006 D4 · TASK-009) |
-| **의존 구간 WARN** | 2곳+ 헬스 정상 AND `frontend` 업무 호출 5xx/timeout **2곳 × 연속 2회** | 2곳 이상 업무 호출 연속 2회 성공 | `dependency_suspected`. 하위 서비스 DOWN과 겹치면 흡수 연결 (ADR-006 D3·D7) |
-| **자원 과부하 WARN** | 컨테이너 CPU ≥ 80%, 메모리 ≥ 90% / 노드 CPU ≥ 90%, 가용 메모리 < 10% (**연속 3샘플**) | 컨테이너 CPU < 70%, 메모리 < 80% / 노드 CPU < 80%, 가용 ≥ 20% | `container_cpu` 등. `psi(some.avg10)`와 limit을 근거로 병기 (ADR-006 D5) |
-| **노드 장애 (Heartbeat)** | `/v1/batches` 무수신 **10초 → `Suspected`**, **15초 → `Unreachable`** | **10초 미만 간격으로 연속 2회** 정상 배치 수신 | K8s `Ready`(~40~50초)보다 선제 탐지. P·K·B 교차 근거로 노드/Agent 장애 분류 (ADR-005 D1~D4) |
+| **가용성 DOWN** | 결과 유효 지점 중 **2곳 이상 × 지점별 연속 2회 실패** (또는 1회 실패 + 앞뒤 10초 K8s 재시작·Pod 교체·NotReady 시 `short_restart`) | `UP`이면서 **2곳 이상 1분 오류율 < 10%** + 연속 2회 정상 | `연결 거부`(프로세스 중단/백엔드 없음), `연결 시간 초과`(경로 차단), `헬스 시간 초과`(응답 불능), `NOT_SERVING` |
+| **가용성 WARN (오류율)** | **2곳 이상**에서 최근 1분(12회) Probe 실패율 **≥ 20%** | `UP` + 2곳 이상 1분 오류율 **< 10%** | 간헐적 패킷 손실·부분 실패 포착 |
+| **통신 지연 WARN** | 연결·헬스·업무 호출 중 하나라도 **`기준선 × 3` AND `기준선 + 50ms`** 이상이 **2곳 × 연속 2회** | 2곳 이상 `기준선 × 2` 미만 OR `기준선 + 25ms` 미만 (연속 2회) | 현재 구현은 설정 초기 기준선(연결·헬스 10ms → 60ms, 업무 25ms → 75ms) 사용; 동적 중앙값 학습은 향후 3단계 확장 계획 |
+| **의존 구간 WARN** | 2곳+ 헬스 정상 AND `frontend` 업무 호출 5xx/timeout **2곳 × 연속 2회** | 2곳 이상 업무 호출 연속 2회 성공 | `dependency_suspected`. 하위 서비스 DOWN과 겹치면 흡수 연결 |
+| **자원 과부하 WARN** | 컨테이너 CPU ≥ 80%, 메모리 ≥ 90% / 노드 CPU ≥ 90%, 가용 메모리 < 10% (**연속 3샘플**) | 컨테이너 CPU < 70%, 메모리 < 80% / 노드 CPU < 80%, 가용 ≥ 20% | `container_cpu` 등. `psi(some.avg10)`와 limit을 근거로 병기 |
+| **노드 장애 (Heartbeat)** | `/v1/batches` 무수신 **10초 → `Suspected`**, **15초 → `Unreachable`** | **10초 미만 간격으로 연속 2회** 정상 배치 수신 | K8s `Ready`(~40~50초)보다 선제 탐지. Probe·K8s·Heartbeat 교차 근거로 노드/Agent 장애 분류 |
 
-### 4.3 중복 억제 · 상태 전이 · 판정 근거 기록 (ADR-006 D6·D7, TASK-017)
+### 4.3 중복 억제 · 상태 전이 · 판정 근거 기록
 - **중복 억제**: Incident 키를 `(대상, 종류)`로 정의해 동일 키에서는 동시에 최대 1개의 열린 Incident만 유지한다. `Suspected → DOWN → WARN(오류율)` 전환은 새 Incident가 아니라 기존 Incident의 상태 전이로 기록된다.
 - **노드-서비스 연결**: 노드가 `Unreachable`이 되면 해당 노드에 배치돼 있던 서비스의 가용성 Incident를 억제하지 않고, 대시보드·응답에서 **노드 Incident 아래 자식 행**으로 묶어 파급 범위를 보여준다.
 - **판정 근거 고정·분리**: Incident 개시 시점의 `evidence`(규칙·기준값·실측값·지점별 결과·K8s 상태)는 닫힐 때까지 불변으로 보존하고, 복구 시점의 판단 근거는 별도 `recovery_evidence` 필드와 Hub 구조화 로그(`incident transition`)에 분리 기록한다.
@@ -139,7 +140,7 @@
 
 `internal/api/static/`에 구현한 기본 대시보드(`대시보드` 탭)는 토폴로지 그래프 없이도 `1440×900` 단일 뷰포트 안에서 스크롤 없이 전체 클러스터 상태를 파악할 수 있도록 설계했다.
 
-| 과제 요구사항 (기본 10점) | 구현 방식 (ADR-009 · TASK-016 · TASK-019) |
+| 과제 요구사항 (기본 10점) | 구현 방식 (Pure SVG · 무스크롤) |
 |---|---|
 | **전체 서비스/노드 상태** | 상단 4 KPI 카드(`열린 장애`, `서비스 정상 11/11`, `노드 정상 3/3`, `가장 느린 응답 p95`) + 서비스 11개·노드 3개 상태 카드(이상 항목 최상단 자동 정렬) |
 | **핵심 시계열 추이** | 순수 SVG 15분 시계열 2종(`노드 자원` CPU/메모리/디스크, 선택 서비스 `응답 시간 p95`), `WARN` 임계선, 샘플 공백 시 **`수집 중단`** 음영·단일 라벨 표시 (PR #112/#113에서 다중 시계열 라벨 겹침 해소) |
@@ -147,11 +148,8 @@
 | **심각도·상태 색상 일관성** | 초록(`UP/정상`) · 노랑(`WARN/의심`) · 빨강(`DOWN/도달 불가`) + 텍스트·아이콘 병기(색각 보호), 목업 데이터 배너 색상(`#d946ef`) 분리 |
 | **판정 근거·자동 갱신** | 행 클릭 시 우측 드로어에서 `판정 근거 (개시)`, `복구 근거`, `지점별 결과`, `Kubernetes 상태` 확인; 5초 주기 자동 갱신 및 `N초 전 갱신` 표시 |
 
-![정상 상태의 기본 대시보드 전체 화면](../experiments/E0/screens/E0-baseline-dashboard.png)
-*<small>[그림 4] 정상 상태(`E0`) 기본 대시보드 전체 화면 (1440×900, 11/11 서비스 UP · 3/3 노드 정상 · 스크롤 없음)</small>*
-
-![수집 중단 음영과 라벨 개선이 반영된 대시보드](../experiments/E0/screens/dashboard-stale-gap-clean.png)
-*<small>[그림 5] E5 노드 복구 후 `노드 자원` 및 `응답 시간` 차트 — PR #112/#113 패치 적용 후 `수집 중단` 영역·라벨 단일 정렬 상태</small>*
+![수집 중단 음영과 라벨 개선이 반영된 원스크린 대시보드](../experiments/E0/screens/dashboard-stale-gap-clean.png)
+*<small>[그림 4] 원스크린 대시보드(1440×900) 및 E5 노드 복구 후 차트 — PR #112/#113 패치 적용 후 `수집 중단` 영역·라벨 단일 정렬 상태</small>*
 
 ---
 
@@ -159,10 +157,25 @@
 
 모든 실험은 Mac에서 `scripts/exp/*.sh`를 통해 수행되었으며, 사전 조건(`kubectl` 클러스터 도달, 노드 간 시계 편차 1초 이내, 잔류 `tc`/`iptables`/`SIGSTOP` 없음)을 매 라운드 검증했다.
 
-### 6.0 기준선 — E0 (무장애 30분 정상 운전)
+> **공통 검증 방법 및 시각·수치 출처 (`scripts/exp/exp_tool.py` · `lib.sh`)**
+> - **주입 · 복구 조치 시각**: 실험 스크립트가 주입/복구 명령 직전에 기록한 UTC 시각(`events.jsonl`의 `inject_before`/`recover_before`, 실행 전문 `commands.log`).
+> - **탐지(`opened_at`) · 첫 정상(`recovered_at`) · 닫힘(`closed_at`) 시각**: `GET /api/v1/incidents?since=<UTC>` 1초 폴링(`incident-trace.jsonl`) 및 `GET /api/v1/export?since=<UTC>&until=<UTC>` 번들.
+> - **상태 전이 · 확정(`confirmed_at`) 시각**: `kubectl -n observer-system logs deploy/observer-hub --since-time=<UTC>`에서 추출한 Hub `incident transition` 구조화 로그.
+> - **구간 스냅샷 & 독립 복구 시각**: `GET /api/v1/{summary,services,nodes,incidents,topology}` 전후 스냅샷, E2·E5는 K8s `Ready=True`의 `lastTransitionTime`, E4는 `curl` HTTP 200 응답 시각.
+
+### 6.0 기준선 — E0 (무장애 30분 정상 운전 및 조회 명령)
 - **목적**: 외부 트래픽(`scripts/ob-traffic.sh`)만 유지한 30분 정상 운전 상태에서 오탐(False Positive) 발생률 측정.
 - **실측 구간**: `2026-11-29T02:21:09.127Z ~ 02:51:13.561Z` (0.50시간, Hub−Mac 시계 차 `+9 ms`).
+- **검증 조회 명령**:
+```bash
+curl -sS -H "Authorization: Bearer $HUB_TOKEN" "http://<ip>:30080/api/v1/summary"
+curl -sS -H "Authorization: Bearer $HUB_TOKEN" "http://<ip>:30080/api/v1/incidents?since=2026-11-29T02:21:09Z"
+kubectl -n observer-system logs deploy/observer-hub --since-time=2026-11-29T02:20:09Z | grep 'incident transition'  # 출력 0줄
+```
 - **결과**: 열린 장애 **0건 / 0.50시간 = 시간당 0.00건**, Hub 전이 로그 0줄. ([E0 summary.md](../experiments/E0/runs/20261129T022102Z/summary.md))
+
+![E0 정상 상태 기준선 대시보드](../experiments/E0/screens/E0-baseline-dashboard.png)
+*<small>[그림 5] E0 정상 상태(무장애 30분 기준선) 대시보드 — 열린 장애 0 · 서비스 정상 11/11 · 노드 정상 3/3 · 가장 느린 응답 11 ms</small>*
 
 ---
 
@@ -182,7 +195,7 @@ kubectl --request-timeout=30s -n online-boutique exec <recommendationservice-pod
 | 2 | `2026-11-28 03:41:30.382Z` | `03:42:31.926Z` | **61.5s** | `101.3%` (`PSI 92.58`) | `03:44:31.275Z` | `03:45:11.928Z` | **40.7s** | 0 / 아니오 |
 | 3 | `2026-11-28 03:47:20.078Z` | `03:48:16.928Z` | **56.9s** | `98.6%` (`PSI 91.41`) | `03:50:20.611Z` | `03:50:56.928Z` | **36.3s** | 0 / 아니오 |
 
-- **분석**: 탐지 지연 평균 **58.0s**(최소 `55.5s`, 최대 `61.5s`)는 ADR-003 D3의 kubelet Summary 측정 시각 중복 제거(실제 kubelet 갱신 간격 약 15~20초) × **연속 3샘플** 조건에서 기인한다. 부하 중 `kubectl top` 상 한계치(`200m`)에 도달해 CPU 스로틀링(`PSI 91+`)이 발생했음을 근거에 정확히 남겼다.
+- **분석**: 탐지 지연 평균 **58.0s**(최소 `55.5s`, 최대 `61.5s`)는 kubelet Summary 측정 시각 중복 제거 규칙(실제 kubelet 갱신 간격 약 15~20초) × **연속 3샘플** 조건에서 기인한다. 부하 중 `kubectl top` 상 한계치(`200m`)에 도달해 CPU 스로틀링(`PSI 91+`)이 발생했음을 근거에 정확히 남겼다.
 
 ![E1 CPU 과부하 탐지 대시보드](../experiments/E1/screens/E1-r2-detected.png)
 *<small>[그림 6] E1 탐지 화면 — `recommendationservice` `컨테이너 CPU 높음 (WARN)`과 `개시 근거` 상세</small>*
@@ -344,17 +357,30 @@ kubectl -n online-boutique apply -f deploy/experiments/e4-deny-productcatalog.ya
 | **E2-a** | `currencyservice` `delete pod` | 3 | **7.9s** | **8.1s** | **8.2s** | **36.7s** | 0 | 0 |
 | **E2-b** | `currencyservice` `SIGSTOP` (먹통) | 3 | **8.8s** | **9.6s** *(확정 10.6s)* | **10.3s** | *(Kubelet 55s)* | 0 | 0 |
 | **E3** | `currencyservice` `netem 180ms` | 3 | **9.3s** | **9.7s** | **10.6s** | **4.9s** | 0 | 0 |
-| **E3** | `currencyservice` `netem 20ms` (대조) | 2 | — | *(미탐지 PASS)* | — | — | 0 | — |
+| **E3** | `currencyservice` `netem 20ms` (대조) | 2 | — | 알림 없음(정상) | — | — | 0 | — |
 | **E4** | `frontend → productcatalog` 차단 | 3 | **12.4s** | **13.2s** | **14.6s** | **6.7s** | 0 | 0 |
 | **E5** | `master-1` VM 강제 종료 | 3 | **12.7s** | **14.1s** | **16.6s** | **44.9s** *(Ready +16.6s)* | 0 *(과도기 후보 2)* | 0 |
-| **AC10** | L3 `active → idle` (10분 무활동) | 1 | — | **+23s** *(예상 10분 대비)* | — | — | **AGREE** | 0 |
+| **유휴 전환 검증(AC10)** | L3 `active → idle` (10분 무활동) | 1 | — | **+23s** *(예상 10분 대비)* | — | — | 마지막 활동 03:00:50Z → 03:11:14Z 전환 | 0 |
 
 ### 7.2 탐지 · 복구 지연 요인 분해
 1. **Probe 기반 장애 (E2-a `scale`, E2-b, E3, E4 → 평균 9.6s ~ 13.2s)**: `Probe 주기(5s) × 2회 연속 다수결 + Timeout(최대 2~4s) + 1초 평가` 구조로 인해 일관되게 15초 이내에 수렴했다. E2-a `delete`는 K8s Pod 교체 이벤트와 단기 재시작 규칙 결합으로 **8.1s**까지 단축됐다.
 2. **Heartbeat 기반 장애 (E5 → 평균 14.1s)**: 마지막 수신(최대 5초 전) 이후 `Unreachable 15s + 1초 평가` 합산 이론 범위(10~16초)와 실측이 정확히 일치했다.
-3. **리소스 기반 장애 (E1 → 평균 58.0s)**: kubelet `/stats/summary`의 실제 갱신 주기(약 15~20초)마다 새 샘플을 인정하는 중복 제거 규칙(ADR-003 D3)과 `연속 3샘플`이 곱해져 약 58초가 소요되었다.
+3. **리소스 기반 장애 (E1 → 평균 58.0s)**: kubelet `/stats/summary`의 실제 갱신 주기(약 15~20초)마다 새 샘플을 인정하는 중복 제거 규칙과 `연속 3샘플`이 곱해져 약 58초가 소요되었다.
 4. **E2 계열 복구 확정 지연(45~77s) vs E5 노드 복구 지연(43.9~46.5s)**: E2 계열은 첫 정상 시각(`recovered_at`) 이후에도 1분 오류율 창이 10% 미만으로 비워질 때까지 `WARN(오류율)`를 유지하고, E5는 OS 부팅·Agent 재기동 후 10초 내 연속 2회 수신까지 걸린 시간(K8s `Ready` 전이 대비 평균 **16.6s**)이다.
 5. **오탐/미탐 해석**: E0 30분 기준선 오탐 **0건**, E3 `20ms` 대조군 오탐 **0건**, E1~E5 장애 주입 **21회**(E1-b 1회 · E0 1회 · 대조 2회 포함 총 **25회** 실측)에서 미탐 **0건**을 달성했다.
+
+### 7.3 관측기 자체 오버헤드 및 처리량 측정
+상시 트래픽 유지 · 약 40시간 연속 운전 시점(`2026-11-30T16:56~17:01Z`)에서 `kubectl top nodes/pods --containers`와 Hub `GET /diag` 응답으로 측정했다([원본 측정 기록](../experiments/E0/observer-overhead.md)).
+
+| 컴포넌트 (Namespace) | Pod 수 | 요청 / 상한 (Pod당) | 실측 CPU 합계 | 실측 메모리 합계 | 클러스터 총 용량 대비 (9,000m · 8,868 MiB) |
+|---|---:|---|---:|---:|---:|
+| `observer-hub` (`observer-system`) | 1 | `50m / —` CPU · `64Mi / 256Mi` | **28m** | **19 MiB** | 0.31% · 0.21% |
+| `observer-agent` (`observer-system`) | 3 | `10m / —` CPU · `32Mi / 64Mi` | 2m × 3 = **6m** | 7~8 MiB (**23 MiB**) | 0.07% · 0.26% |
+| `observer-collector` (`observer-net`) | 3 | `10m / —` CPU · `32Mi / 64Mi` | 1~3m (**6m**) | 7~15 MiB (**31 MiB**) | 0.07% · 0.35% |
+| **관측기 전체 합계** | **7** | — | **40m** | **73 MiB** | **CPU 0.44% · 메모리 0.82%** |
+
+- **노드 실사용량 대비 비율**: 동일 시점 3노드 전체 사용량(`184m` CPU · `3,783 MiB` 메모리) 기준 관측기 7 Pod는 CPU `21.7%`, 메모리 `1.9%`만 사용했다.
+- **메모리 · 전송량 · 큐 안정성(`GET /diag`)**: 1차 링 저장소는 시계열 `196 / 2,000`개(`9.8%`)·추정 메모리 **`2.79 MiB / 64 MiB (4.4%)`**만 점유했고, 누적 배치 `25,795`건(상한 64 KiB, 초과 0건) 및 conntrack 덤프 `12,844`건(`2,010만` 엔트리, 덤프당 노드별 `992~2,000`건)을 처리하면서 탐지 엔진·토폴로지·PostgreSQL 큐 드롭은 모두 **0건**을 유지했다.
 
 ---
 
@@ -362,21 +388,40 @@ kubectl -n online-boutique apply -f deploy/experiments/e4-deny-productcatalog.ya
 
 | 구분 | 한계 항목 | 원인 | 개선 방향 |
 |---|---|---|---|
-| **설계 한계** | 메트릭·Probe DB 저장 및 동적 기준선 미구현 | 현재 PostgreSQL은 Incident·전이·이벤트(최근 1,000건)만 영속화, K1·K2 및 기준선 학습은 ADR-007 3단계 범위 | ADR-007 3단계(시계열 적재) 및 정상 구간 p95 동적 기준선 학습 추가 |
-| **설계 한계** | 단일 Hub 배치 (SPOF) & `E5-H` 미측정 | Active-Standby 리더 선출 및 쓰기 펜싱 미구현 (ADR-005 D3) | `leases` 기반 리더 선출 + DB 펜싱 도입으로 Hub 노드 장애 무중단 승계 |
-| **실험 실측** | E1 탐지 지연 55.5~61.5s | kubelet Summary 갱신 간격(15~20s) × 연속 3샘플 조건 | `cgroup v2` CPU stat 직접 읽기(ADR-003 D6) 또는 연속 2샘플로 조정 |
+| **설계 한계** | 메트릭·Probe DB 저장 및 동적 기준선 미구현 | 현재 PostgreSQL은 Incident·전이·이벤트(최근 1,000건)만 영속화하며, 메트릭 적재 및 기준선 학습은 3단계 확장 범위로 남겨둠 | 시계열 테이블 적재 파이프라인 및 정상 구간 p95 동적 기준선 학습 추가 |
+| **설계 한계** | 단일 Hub 배치 (SPOF) & `E5-H` 미측정 | Active-Standby 리더 선출 및 쓰기 펜싱 미구현 | `leases` 기반 리더 선출 + DB 펜싱 도입으로 Hub 노드 장애 무중단 승계 |
+| **실험 실측** | E1 탐지 지연 55.5~61.5s | kubelet Summary 갱신 간격(15~20s) × 연속 3샘플 조건 | `cgroup v2` CPU stat 직접 읽기 경로 전환 또는 연속 2샘플로 조정 |
 | **실험 실측** | E4 `OUTPUT DROP` 시 conntrack 빨간 점선 미표시 | 호출자 Pod netns 내부에서 `SYN`이 버려져 호스트 conntrack 미기록 | 대상 Ingress/호스트 `FORWARD` 차단 또는 eBPF 소켓 훅으로 호출자 내부 실패 관측 |
 | **설계 한계** | L2 동일 대상 Edge 간 Probe TCP RTT 공유 | 무수정 원칙상 실제 앱 요청 RTT 대신 호출자 노드 Agent Probe RTT 사용 | 향후 eBPF `tcp_probe`/HTTP 파싱으로 실제 요청별 RTT 분리 |
 | **실험 실측** | E3 대조군(`20ms`) 시 `frontend` 지연 연쇄 경고 | `frontend` 홈 1회가 `currencyservice.Convert()`를 다수 순차 호출(추정)해 지연 증폭 | 초기값(`25ms`) 대신 정상 구간 p95 기반 동적 기준선과 호출 깊이 반영 |
 | **실험 실측** | E2-a `scale=0` 시 토폴로지 `gone` Edge 회색 덮임 | `edgeFaded` 스타일이 대상의 `DOWN` 빨간색을 덮어 회색 점선으로 표시 | `DOWN`·`Unreachable` 대상 Edge는 `faded`보다 상태 색 우선 적용 |
 | **실험 실측** | E5 VM 재기동 후 노드 시계 편차 (`+8.3~53.7s`) | UTM VM 일시정지/재부팅 후 호스트-게스트 간 시간 점프 | 게스트 `chrony` `makestep` 설정으로 부팅 직후 즉시 동기화 |
+| **설계 한계** | 클러스터 내부 Agent↔Hub 평문 HTTP | 내부 NetworkPolicy + projected Pod 토큰(1시간)만 적용, mTLS 미구현 | 자동 인증서 회전 기반 내부 mTLS 적용으로 전송 구간 암호화 |
 | **실험 수정 완료** | 다중 시계열 `수집 중단` 라벨 겹침 *(해결)* | CPU·메모리·디스크 샘플 시각 미세 차이로 3회 중복 렌더링됨 | **PR #112/#113에서 gap 구간 병합 및 라벨 위치 수정·배포 검증 완료** |
 
 ---
 
 ## 9. 개발 방식
 
-본 프로젝트는 **인간 승인 게이트 기반 설계(ADR 001~011) → 명세 분할(TASK-001~019) → 자동 검증(CI/verify) → 실클러스터 실험(E1~E5 21회 + E1-b 1회 + E0 1회 + E3 대조 2회 = 총 25회 실측)** 흐름으로 수행했다.
+본 프로젝트는 **인간 승인 게이트 기반 설계(11개 아키텍처 결정 문서) → 19개 단위 작업 명세 분할 → 자동 검증(CI/verify) → 실클러스터 실험(E1~E5 21회 + E1-b 1회 + E0 1회 + E3 대조 2회 = 총 25회 실측)** 흐름으로 수행했다.
 
 - **아키텍처·품질 통제**: 모든 패키지 경계 규칙(`internal/archtest`)과 `wire` 퍼징, static 파일 용량·무외부참조 검증을 GitHub Actions `CI/verify` 게이트로 강제해 회귀를 차단했다.
-- **실행 권한 분리 (Playbook §7)**: 클러스터 변경·장애 주입·비밀값(`HUB_TOKEN`, DB DSN) 관리는 사람이 직접 수행하고, AI 세션은 설계·코드 작성·실험 관찰·문서화를 담당하여 실험 무결성과 보안을 동시에 확보했다.
+- **실행 권한 분리**: 클러스터 변경·장애 주입·비밀값(`HUB_TOKEN`, DB DSN) 관리는 사람이 직접 수행하고, AI 세션은 설계·코드 작성·실험 관찰·문서화를 담당하여 실험 무결성과 보안을 동시에 확보했다.
+
+---
+
+## 부록. 설계 결정 문서 목록 (`docs/decisions/`)
+
+| 문서 | 설계 주제 |
+|---|---|
+| `ADR-001` | Observer 전체 아키텍처 — 컴포넌트 분해, 실행 단위, 데이터 흐름, Hub 배치 |
+| `ADR-002` | Probe 전략 — 종류, 대상, 출발지, 주기, E4 대응 |
+| `ADR-003` | Node·Container 메트릭 수집 경로 |
+| `ADR-004` | Kubernetes API 사용 — 조회 방식, 조회 주체, 조회 범위 |
+| `ADR-005` | Heartbeat와 노드 장애 판정 |
+| `ADR-006` | Detection Engine — 판정 규칙, 원인 구분, 상태 전이, Incident |
+| `ADR-007` | Storage와 데이터 내구성 |
+| `ADR-008` | 권한과 격리 — Namespace, PSA, RBAC, Hub 인증, NetworkPolicy, AI 계정 |
+| `ADR-009` | Dashboard — 구현 방식, 화면, 갱신, 노출, Edge 표현 |
+| `ADR-010` | 개발 언어·빌드·이미지 배포 |
+| `ADR-011` | 실제 통신 관측 — 토폴로지 Edge 발견과 Edge 품질 (보너스 L1~L3) |
