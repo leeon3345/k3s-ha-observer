@@ -202,7 +202,7 @@ kubectl --request-timeout=30s -n online-boutique exec <recommendationservice-pod
 
 ---
 
-### 6.1b E1-b — 요청 폭주·드롭 검증 (구두 요구)
+### 6.1b E1-b — 요청 폭주 · 리소스 과다 · 지연 검증
 - **목적**: 다중 클라이언트 요청 폭주 시 리소스 과다 사용·응답 지연·드롭(또는 지연 임계 초과) 탐지 여부 측정. (원본: [burst.log](../experiments/E1-b/runs/20261129T034626Z/burst.log) · [summary.md](../experiments/E1-b/runs/20261129T034626Z/summary.md))
 - **주입 실제 명령 및 부하 출력**:
 ```bash
@@ -248,7 +248,7 @@ kubectl --request-timeout=30s -n online-boutique delete pod <currencyservice-pod
 
 ---
 
-### 6.3 E2-b — 프로세스 먹통 (`currencyservice` `SIGSTOP`, 구두 요구: 무한루프)
+### 6.3 E2-b — 프로세스 먹통 (`currencyservice` `SIGSTOP` · 응답 정지)
 - **목적**: 무수정 원칙상 애플리케이션 코드에 무한루프를 삽입하는 대신 커널 `SIGSTOP`으로 프로세스는 살아있지만 요청을 처리하지 못하는 행(hang) 상태를 재현해, E2-a(`연결 거부`)와 구분하여 `응답 불능(unresponsive)`으로 탐지하는지 검증.
 - **주입/복구 실제 명령 (`summary.md` 기록)**:
 ```bash

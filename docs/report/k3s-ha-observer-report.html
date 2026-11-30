@@ -820,7 +820,7 @@ $ kubectl --request-timeout=30s -n online-boutique exec &lt;recommendationservic
 </section>
 
 <section class="page-break">
-  <h2>6.1b E1-b — 요청 폭주 · 리소스 과다 · 지연 검증 (구두 요구)</h2>
+  <h2>6.1b E1-b — 요청 폭주 · 리소스 과다 · 지연 검증</h2>
   <p><strong>목적 및 주입:</strong> 동시 요청 폭주로 인한 리소스 포화, 응답 지연, 오류·드롭 감지 능력을 검증한다(원본 로그: <code>docs/experiments/E1-b/runs/20261129T034626Z/{burst.log,summary.md}</code>).</p>
   <pre class="cmd-block">$ OB_BASE=http://&lt;ip&gt;:30349 scripts/ob-traffic.sh burst 60 60
 burst start 2026-11-29T03:46:26Z -&gt; burst end 2026-11-29T03:47:27Z (60 workers, 60s)
@@ -865,7 +865,7 @@ $ kubectl --request-timeout=30s -n online-boutique delete pod &lt;currencyservic
 </section>
 
 <section class="page-break">
-  <h2>6.3 E2-b — 프로세스 먹통 (<code>currencyservice</code> <code>SIGSTOP</code>, 구두 요구: 무한루프)</h2>
+  <h2>6.3 E2-b — 프로세스 먹통 (<code>currencyservice</code> <code>SIGSTOP</code> · 응답 정지)</h2>
   <p><strong>목적:</strong> 무수정 원칙상 애플리케이션 코드에 무한루프를 삽입하는 대신 커널 <code>SIGSTOP</code>으로 <strong>프로세스 PID는 살아 있으나 요청을 처리하지 못하는 행(hang)</strong> 상태를 재현해, E2-a(<code>연결 거부</code>)와 구분된 <code>응답 불능(unresponsive)</code> 분류를 검증한다.</p>
   <pre class="cmd-block">$ ssh &lt;target-node&gt; -- 'sudo -n kill -STOP &lt;main-pid&gt;'     # 120s 후 안전망: sudo -n kill -CONT &lt;main-pid&gt;</pre>
   <table class="data-tbl dense">
